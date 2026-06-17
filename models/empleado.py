@@ -1,0 +1,43 @@
+from database.connection import db
+
+
+class Empleado(db.Model):
+    __tablename__ = "empleados"
+
+    id_empleado = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    id_usuario = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), unique=True, nullable=False)
+    id_cargo = db.Column(db.Integer, db.ForeignKey("cargos.id_cargo"), nullable=False)
+    cedula = db.Column(db.String(20), unique=True, nullable=False)
+    nombres = db.Column(db.String(100), nullable=False)
+    apellidos = db.Column(db.String(100), nullable=False)
+    telefono = db.Column(db.String(20), nullable=True)
+    horas_contratadas = db.Column(db.Integer, nullable=False)
+    horas_maximas_semana = db.Column(db.Integer, nullable=False)
+    fecha_ingreso = db.Column(db.Date, nullable=False)
+    activo = db.Column(db.Boolean, nullable=False, default=True)
+    creado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
+    actualizado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
+    fecha_creacion = db.Column(db.DateTime, nullable=True)
+    fecha_actualizacion = db.Column(db.DateTime, nullable=True)
+
+    usuario = db.relationship("Usuario", foreign_keys=[id_usuario], back_populates="empleado", lazy=True)
+    cargo = db.relationship("Cargo", back_populates="empleados", lazy=True)
+    creador = db.relationship(
+        "Usuario",
+        foreign_keys=[creado_por],
+        back_populates="empleados_creados",
+        lazy=True
+    )
+    actualizador = db.relationship(
+        "Usuario",
+        foreign_keys=[actualizado_por],
+        back_populates="empleados_actualizados",
+        lazy=True
+    )
+    disponibilidades = db.relationship("Disponibilidad", back_populates="empleado", lazy=True)
+    preferencias_turno = db.relationship("PreferenciaTurno", back_populates="empleado", lazy=True)
+    horarios = db.relationship("Horario", back_populates="empleado", lazy=True)
+    solicitudes_permiso = db.relationship("SolicitudPermiso", back_populates="empleado", lazy=True)
+
+    def __repr__(self):
+        return f"<Empleado {self.nombres} {self.apellidos}>"

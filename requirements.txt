@@ -1,1 +1,2 @@
 pip freeze > requirements.txt
+# pip install Flask-SQLAlchemy Flask-Migrate PyMySQL > requirements.txt
