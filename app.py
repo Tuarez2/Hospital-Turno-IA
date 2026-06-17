@@ -1,10 +1,23 @@
 from flask import Flask
 
-app = Flask(__name__)
+from config import Config
+from database.connection import db, migrate
 
-@app.route('/')
-def index():
-    return '<h1>Sistema de Turnos Hospitalarios</h1>'
 
-if __name__ == '__main__':
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+
+    # Registrar todos los modelos
+    import models
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
     app.run(debug=True)
