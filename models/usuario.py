@@ -1,7 +1,9 @@
 from database.connection import db
+from flask_login import UserMixin
+from utils.security import hash_password, verify_password
 
 
-class Usuario(db.Model):
+class Usuario(UserMixin, db.Model):
     __tablename__ = "usuarios"
 
     id_usuario = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -15,26 +17,45 @@ class Usuario(db.Model):
     fecha_actualizacion = db.Column(db.DateTime, nullable=True)
 
     rol = db.relationship("Rol", back_populates="usuarios", lazy=True)
-    empleado = db.relationship("Empleado", back_populates="usuario", lazy=True, uselist=False)
+    empleado = db.relationship(
+        "Empleado",
+        foreign_keys="Empleado.id_usuario",
+        back_populates="usuario",
+        lazy=True,
+        uselist=False,
+    )
     empleados_creados = db.relationship(
         "Empleado",
         foreign_keys="Empleado.creado_por",
         back_populates="creador",
-        lazy=True
+        lazy=True,
     )
     empleados_actualizados = db.relationship(
         "Empleado",
         foreign_keys="Empleado.actualizado_por",
         back_populates="actualizador",
-        lazy=True
+        lazy=True,
     )
     horarios = db.relationship("Horario", back_populates="generador", lazy=True)
     permisos_aprobados = db.relationship(
         "SolicitudPermiso",
         foreign_keys="SolicitudPermiso.aprobado_por",
         back_populates="aprobador",
-        lazy=True
+        lazy=True,
     )
+
+    def set_password(self, password: str) -> None:
+        self.password_hash = hash_password(password)
+
+    def check_password(self, password: str) -> bool:
+        return verify_password(self.password_hash, password)
+
+    def get_id(self):
+        return str(self.id_usuario)
+
+    @property
+    def is_active(self):
+        return self.activo
 
     def __repr__(self):
         return f"<Usuario {self.nombre_usuario}>"

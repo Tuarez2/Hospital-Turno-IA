@@ -24,7 +24,12 @@ class Horario(db.Model):
     empleado = db.relationship("Empleado", back_populates="horarios", lazy=True)
     turno = db.relationship("Turno", back_populates="horarios", lazy=True)
     generacion = db.relationship("GeneracionIA", back_populates="horarios", lazy=True)
-    generador = db.relationship("Usuario", back_populates="horarios", lazy=True)
+    generador = db.relationship(
+        "Usuario",
+        foreign_keys=[generado_por],
+        back_populates="horarios",
+        lazy=True,
+    )
 
     def __repr__(self):
         return f"<Horario {self.id_empleado} - {self.fecha}>"
