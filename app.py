@@ -25,11 +25,14 @@ def create_app():
 
     @login_manager.user_loader
     def load_user(id_usuario):
-        return Usuario.query.get(int(id_usuario))
+        return db.session.get(Usuario, int(id_usuario))
 
     # Registrar blueprints
     from routes.auth_routes import auth_bp
+    from routes.cargos_routes import cargos_bp
+
     app.register_blueprint(auth_bp)
+    app.register_blueprint(cargos_bp)
 
     return app
 

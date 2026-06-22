@@ -1,6 +1,7 @@
 from functools import wraps
 from flask import redirect, url_for, flash, request
 from flask_login import current_user
+from utils.request_helpers import is_api_request
 from utils.response import error_response
 
 
@@ -9,7 +10,7 @@ def login_required_custom(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not current_user.is_authenticated:
-            if request.is_json:
+            if is_api_request() or request.is_json:
                 return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
             flash("Por favor, inicie sesión primero", "warning")
             return redirect(url_for("auth.login"))
@@ -23,13 +24,13 @@ def role_required(allowed_roles):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             if not current_user.is_authenticated:
-                if request.is_json:
+                if is_api_request() or request.is_json:
                     return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
                 flash("Por favor, inicie sesión primero", "warning")
                 return redirect(url_for("auth.login"))
 
             if current_user.rol.nombre not in allowed_roles:
-                if request.is_json:
+                if is_api_request() or request.is_json:
                     return error_response("No tiene permiso para acceder a este recurso", "FORBIDDEN", 403)
                 flash("No tiene permiso para acceder a este recurso", "danger")
                 return redirect(url_for("index"))
@@ -44,13 +45,13 @@ def active_user_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not current_user.is_authenticated:
-            if request.is_json:
+            if is_api_request() or request.is_json:
                 return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
             flash("Por favor, inicie sesión primero", "warning")
             return redirect(url_for("auth.login"))
 
         if not current_user.is_active:
-            if request.is_json:
+            if is_api_request() or request.is_json:
                 return error_response("La cuenta está desactivada", "ACCOUNT_DISABLED", 403)
             flash("Su cuenta ha sido desactivada", "danger")
             return redirect(url_for("index"))
