@@ -1,53 +1,57 @@
-from datetime import datetime, timezone
-
+from datetime import datetime
 from models.usuario import Usuario
 from models.rol import Rol
 from database.connection import db
 from utils.validators import validate_username, validate_email, validate_password
 
 
-def _utcnow():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
 class AuthService:
     @staticmethod
     def register_user(username: str, email: str, password: str, id_rol: int = None) -> tuple[Usuario, str]:
+        """
+        Registrar un nuevo usuario
+        Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
+        """
+        # Validar username
         valid_username, msg = validate_username(username)
         if not valid_username:
             return None, msg
 
+        # Validar email
         valid_email, msg = validate_email(email)
         if not valid_email:
             return None, msg
 
+        # Validar password
         valid_password, msg = validate_password(password)
         if not valid_password:
             return None, msg
 
+        # Verificar que username no esté en uso
         if Usuario.query.filter_by(nombre_usuario=username).first():
             return None, "El nombre de usuario ya está en uso"
 
+        # Verificar que email no esté en uso
         if Usuario.query.filter_by(correo=email).first():
             return None, "El correo electrónico ya está registrado"
 
-        if id_rol is not None:
-            if not db.session.get(Rol, id_rol):
-                return None, "El rol especificado no existe"
-        else:
+        # Si no se especifica rol, usar rol por defecto (Usuario regular)
+        if id_rol is None:
             default_rol = Rol.query.filter_by(nombre="Usuario").first()
-            if not default_rol:
+            if default_rol:
+                id_rol = default_rol.id_rol
+            else:
                 return None, "No existe rol por defecto disponible"
-            id_rol = default_rol.id_rol
 
+        # Crear nuevo usuario
         try:
             usuario = Usuario(
                 nombre_usuario=username,
                 correo=email,
                 id_rol=id_rol,
                 activo=True,
-                fecha_creacion=_utcnow(),
-                fecha_actualizacion=_utcnow(),
+                fecha_creacion=datetime.utcnow(),
+                fecha_actualizacion=datetime.utcnow()
             )
             usuario.set_password(password)
 
@@ -55,12 +59,16 @@ class AuthService:
             db.session.commit()
 
             return usuario, None
-        except Exception:
+        except Exception as e:
             db.session.rollback()
-            return None, "Error al registrar usuario. Intente nuevamente"
+            return None, f"Error al registrar usuario: {str(e)}"
 
     @staticmethod
     def login_user(username: str, password: str) -> tuple[Usuario, str]:
+        """
+        Autenticar usuario
+        Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
+        """
         if not username or not password:
             return None, "Usuario y contraseña son requeridos"
 
@@ -75,22 +83,26 @@ class AuthService:
         if not usuario.check_password(password):
             return None, "Usuario o contraseña incorrectos"
 
+        # Actualizar último login
         try:
-            usuario.ultimo_login = _utcnow()
+            usuario.ultimo_login = datetime.utcnow()
             db.session.commit()
-        except Exception:
+        except Exception as e:
             db.session.rollback()
 
         return usuario, None
 
     @staticmethod
     def get_user_by_id(id_usuario: int) -> Usuario:
-        return db.session.get(Usuario, id_usuario)
+        """Obtener usuario por ID"""
+        return Usuario.query.get(id_usuario)
 
     @staticmethod
     def get_user_by_username(username: str) -> Usuario:
+        """Obtener usuario por nombre de usuario"""
         return Usuario.query.filter_by(nombre_usuario=username).first()
 
     @staticmethod
     def get_user_by_email(email: str) -> Usuario:
+        """Obtener usuario por correo"""
         return Usuario.query.filter_by(correo=email).first()
