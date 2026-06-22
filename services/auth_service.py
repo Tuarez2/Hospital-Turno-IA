@@ -42,6 +42,10 @@ class AuthService:
                 id_rol = default_rol.id_rol
             else:
                 return None, "No existe rol por defecto disponible"
+        else:
+            rol_existe = Rol.query.get(id_rol)
+            if rol_existe is None:
+                return None, "El rol especificado no existe"
 
         # Crear nuevo usuario
         try:
