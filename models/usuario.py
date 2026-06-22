@@ -22,26 +22,26 @@ class Usuario(UserMixin, db.Model):
         foreign_keys="Empleado.id_usuario",
         back_populates="usuario",
         lazy=True,
-        uselist=False,
+        uselist=False
     )
     empleados_creados = db.relationship(
         "Empleado",
         foreign_keys="Empleado.creado_por",
         back_populates="creador",
-        lazy=True,
+        lazy=True
     )
     empleados_actualizados = db.relationship(
         "Empleado",
         foreign_keys="Empleado.actualizado_por",
         back_populates="actualizador",
-        lazy=True,
+        lazy=True
     )
     horarios = db.relationship("Horario", back_populates="generador", lazy=True)
     permisos_aprobados = db.relationship(
         "SolicitudPermiso",
         foreign_keys="SolicitudPermiso.aprobado_por",
         back_populates="aprobador",
-        lazy=True,
+        lazy=True
     )
 
     def set_password(self, password: str) -> None:
@@ -54,8 +54,16 @@ class Usuario(UserMixin, db.Model):
         return str(self.id_usuario)
 
     @property
+    def is_authenticated(self):
+        return True
+
+    @property
     def is_active(self):
         return self.activo
+
+    @property
+    def is_anonymous(self):
+        return False
 
     def __repr__(self):
         return f"<Usuario {self.nombre_usuario}>"

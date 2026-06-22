@@ -1,8 +1,8 @@
-from flask import Flask, request
+from flask import Flask
+from flask_login import LoginManager
 
 from config import Config
 from database.connection import db, migrate
-from utils.response import error_response
 
 
 def create_app():
@@ -12,29 +12,27 @@ def create_app():
     db.init_app(app)
     migrate.init_app(app, db)
 
-    import models  # noqa: F401
+    # Registrar todos los modelos
+    import models
     from models.usuario import Usuario
 
-    from flask_login import LoginManager
-
+    # Inicializar Flask-Login
     login_manager = LoginManager()
     login_manager.init_app(app)
-
-    @login_manager.unauthorized_handler
-    def unauthorized():
-        return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
+    login_manager.login_view = "auth.login"
+    login_manager.login_message = "Por favor, inicie sesión para acceder a esta página"
+    login_manager.login_message_category = "info"
 
     @login_manager.user_loader
     def load_user(id_usuario):
         return db.session.get(Usuario, int(id_usuario))
 
+    # Registrar blueprints
     from routes.auth_routes import auth_bp
-    app.register_blueprint(auth_bp)
+    from routes.cargos_routes import cargos_bp
 
-    @app.route("/")
-    def index():
-        from utils.response import success_response
-        return success_response("OptiShift AI API", {"status": "running"})
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(cargos_bp)
 
     return app
 
@@ -43,3 +41,4 @@ app = create_app()
 
 if __name__ == "__main__":
     app.run(debug=True)
+

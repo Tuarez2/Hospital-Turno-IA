@@ -6,5 +6,6 @@ Flask-WTF==1.2.1
 SQLAlchemy==2.0.51
 PyMySQL==1.2.0
 python-dotenv==1.2.2
+flask-session==0.8.0
 Werkzeug==3.1.8
 Alembic==1.18.4

@@ -1,22 +1,89 @@
-# Entorno virtual
+# =========================
+# ENTORNOS VIRTUALES
+# =========================
 venv/
+.venv/
+env/
 
-# Variables de entorno
+# =========================
+# VARIABLES DE ENTORNO
+# =========================
 .env
+.env.*
+!.env.example
 
-# Caché de Python
+# =========================
+# PYTHON
+# =========================
 __pycache__/
 *.py[cod]
+*$py.class
 
-# Archivos de VS Code
+# Distribuciones
+build/
+dist/
+*.egg-info/
+
+# =========================
+# FLASK
+# =========================
+instance/
+.webassets-cache
+
+# =========================
+# TESTING
+# =========================
+.pytest_cache/
+.coverage
+htmlcov/
+
+# =========================
+# TYPE CHECKERS
+# =========================
+.mypy_cache/
+.pyre/
+.ruff_cache/
+
+# =========================
+# JUPYTER
+# =========================
+.ipynb_checkpoints/
+
+# =========================
+# IDEs
+# =========================
 .vscode/
+.idea/
 
-# Archivos del sistema
+# =========================
+# SISTEMA OPERATIVO
+# =========================
 .DS_Store
 Thumbs.db
 
-# Logs
+# =========================
+# LOGS
+# =========================
 *.log
 
-# Base de datos SQLite (si alguna vez la usan)
+# =========================
+# SQLITE
+# =========================
 *.sqlite3
+
+# =========================
+# GIT
+# =========================
+.git/
+
+# =========================
+# CURSOR AI
+# =========================
+.cursor/
+
+# =========================
+# ARCHIVOS TEMPORALES
+# =========================
+*.tmp
+*.bak
+*.swp
