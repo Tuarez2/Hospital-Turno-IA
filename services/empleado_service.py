@@ -1,0 +1,403 @@
+from datetime import date
+
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from database.connection import db
+from models.cargo import Cargo, utc_now
+from models.empleado import Empleado
+from models.usuario import Usuario
+
+
+class EmpleadoServiceError(Exception):
+    def __init__(self, message, error_code, status_code):
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+class EmpleadoService:
+    CREATE_FIELDS = {
+        "id_usuario",
+        "id_cargo",
+        "cedula",
+        "nombres",
+        "apellidos",
+        "telefono",
+        "horas_contratadas",
+        "horas_maximas_semana",
+        "fecha_ingreso",
+    }
+    REQUIRED_FIELDS = CREATE_FIELDS - {"telefono"}
+    UPDATE_FIELDS = CREATE_FIELDS
+
+    @staticmethod
+    def list_empleados(activo=True):
+        query = Empleado.query
+        if activo is not None:
+            query = query.filter(Empleado.activo.is_(activo))
+        return query.order_by(Empleado.id_empleado.asc()).all()
+
+    @staticmethod
+    def get_empleado_by_id(id_empleado):
+        empleado = db.session.get(Empleado, id_empleado)
+        if empleado is None:
+            raise EmpleadoServiceError(
+                "El empleado no existe",
+                "EMPLEADO_NOT_FOUND",
+                404,
+            )
+        return empleado
+
+    @staticmethod
+    def create_empleado(data, actor_id):
+        EmpleadoService._validate_fields(data, EmpleadoService.CREATE_FIELDS)
+        missing_fields = EmpleadoService.REQUIRED_FIELDS - set(data)
+        if missing_fields:
+            raise EmpleadoServiceError(
+                "Campos obligatorios faltantes: "
+                + ", ".join(sorted(missing_fields)),
+                "MISSING_FIELDS",
+                400,
+            )
+
+        id_usuario = EmpleadoService._validate_positive_id(
+            data["id_usuario"], "id_usuario"
+        )
+        id_cargo = EmpleadoService._validate_positive_id(
+            data["id_cargo"], "id_cargo"
+        )
+        EmpleadoService._get_active_usuario(id_usuario)
+        EmpleadoService._ensure_usuario_available(id_usuario)
+        EmpleadoService._get_active_cargo(id_cargo)
+
+        cedula = EmpleadoService._validate_cedula(data["cedula"])
+        EmpleadoService._ensure_unique_cedula(cedula)
+        nombres = EmpleadoService._validate_name(data["nombres"], "nombres")
+        apellidos = EmpleadoService._validate_name(
+            data["apellidos"], "apellidos"
+        )
+        telefono = EmpleadoService._validate_telefono(data.get("telefono"))
+        horas_contratadas = EmpleadoService._validate_hours(
+            data["horas_contratadas"], "horas_contratadas"
+        )
+        horas_maximas_semana = EmpleadoService._validate_hours(
+            data["horas_maximas_semana"], "horas_maximas_semana"
+        )
+        EmpleadoService._validate_hours_relation(
+            horas_contratadas, horas_maximas_semana
+        )
+        fecha_ingreso = EmpleadoService._validate_fecha_ingreso(
+            data["fecha_ingreso"]
+        )
+
+        now = utc_now()
+        empleado = Empleado(
+            id_usuario=id_usuario,
+            id_cargo=id_cargo,
+            cedula=cedula,
+            nombres=nombres,
+            apellidos=apellidos,
+            telefono=telefono,
+            horas_contratadas=horas_contratadas,
+            horas_maximas_semana=horas_maximas_semana,
+            fecha_ingreso=fecha_ingreso,
+            activo=True,
+            creado_por=actor_id,
+            actualizado_por=actor_id,
+            fecha_creacion=now,
+            fecha_actualizacion=now,
+        )
+        db.session.add(empleado)
+        EmpleadoService._commit()
+        return empleado
+
+    @staticmethod
+    def update_empleado(id_empleado, data, actor_id):
+        empleado = EmpleadoService.get_empleado_by_id(id_empleado)
+        EmpleadoService._validate_fields(data, EmpleadoService.UPDATE_FIELDS)
+        if not data:
+            raise EmpleadoServiceError(
+                "Debe proporcionar al menos un campo para actualizar",
+                "MISSING_FIELDS",
+                400,
+            )
+
+        id_usuario = empleado.id_usuario
+        id_cargo = empleado.id_cargo
+        cedula = empleado.cedula
+        nombres = empleado.nombres
+        apellidos = empleado.apellidos
+        telefono = empleado.telefono
+        horas_contratadas = empleado.horas_contratadas
+        horas_maximas_semana = empleado.horas_maximas_semana
+        fecha_ingreso = empleado.fecha_ingreso
+
+        if "id_usuario" in data:
+            id_usuario = EmpleadoService._validate_positive_id(
+                data["id_usuario"], "id_usuario"
+            )
+            EmpleadoService._get_active_usuario(id_usuario)
+            EmpleadoService._ensure_usuario_available(
+                id_usuario, exclude_id=id_empleado
+            )
+
+        if "id_cargo" in data:
+            id_cargo = EmpleadoService._validate_positive_id(
+                data["id_cargo"], "id_cargo"
+            )
+            EmpleadoService._get_active_cargo(id_cargo)
+
+        if "cedula" in data:
+            cedula = EmpleadoService._validate_cedula(data["cedula"])
+            EmpleadoService._ensure_unique_cedula(
+                cedula, exclude_id=id_empleado
+            )
+
+        if "nombres" in data:
+            nombres = EmpleadoService._validate_name(
+                data["nombres"], "nombres"
+            )
+        if "apellidos" in data:
+            apellidos = EmpleadoService._validate_name(
+                data["apellidos"], "apellidos"
+            )
+        if "telefono" in data:
+            telefono = EmpleadoService._validate_telefono(data["telefono"])
+
+        if "horas_contratadas" in data:
+            horas_contratadas = EmpleadoService._validate_hours(
+                data["horas_contratadas"], "horas_contratadas"
+            )
+        if "horas_maximas_semana" in data:
+            horas_maximas_semana = EmpleadoService._validate_hours(
+                data["horas_maximas_semana"], "horas_maximas_semana"
+            )
+        EmpleadoService._validate_hours_relation(
+            horas_contratadas, horas_maximas_semana
+        )
+
+        if "fecha_ingreso" in data:
+            fecha_ingreso = EmpleadoService._validate_fecha_ingreso(
+                data["fecha_ingreso"]
+            )
+
+        empleado.id_usuario = id_usuario
+        empleado.id_cargo = id_cargo
+        empleado.cedula = cedula
+        empleado.nombres = nombres
+        empleado.apellidos = apellidos
+        empleado.telefono = telefono
+        empleado.horas_contratadas = horas_contratadas
+        empleado.horas_maximas_semana = horas_maximas_semana
+        empleado.fecha_ingreso = fecha_ingreso
+        empleado.actualizado_por = actor_id
+        empleado.fecha_actualizacion = utc_now()
+        EmpleadoService._commit()
+        return empleado
+
+    @staticmethod
+    def change_status(id_empleado, activo, actor_id):
+        if not isinstance(activo, bool):
+            raise EmpleadoServiceError(
+                "El campo activo debe ser booleano",
+                "INVALID_ACTIVE_STATUS",
+                400,
+            )
+
+        empleado = EmpleadoService.get_empleado_by_id(id_empleado)
+        empleado.activo = activo
+        empleado.actualizado_por = actor_id
+        empleado.fecha_actualizacion = utc_now()
+        EmpleadoService._commit()
+        return empleado
+
+    @staticmethod
+    def _validate_fields(data, allowed_fields):
+        unknown_fields = set(data) - allowed_fields
+        if unknown_fields:
+            raise EmpleadoServiceError(
+                f"Campos no permitidos: {', '.join(sorted(unknown_fields))}",
+                "INVALID_FIELDS",
+                400,
+            )
+
+    @staticmethod
+    def _validate_positive_id(value, field_name):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise EmpleadoServiceError(
+                f"El campo {field_name} debe ser un entero positivo",
+                "INVALID_ID",
+                400,
+            )
+        return value
+
+    @staticmethod
+    def _get_active_usuario(id_usuario):
+        usuario = db.session.get(Usuario, id_usuario)
+        if usuario is None:
+            raise EmpleadoServiceError(
+                "El usuario no existe",
+                "USUARIO_NOT_FOUND",
+                404,
+            )
+        if not usuario.activo:
+            raise EmpleadoServiceError(
+                "El usuario está inactivo",
+                "USUARIO_INACTIVE",
+                400,
+            )
+        return usuario
+
+    @staticmethod
+    def _ensure_usuario_available(id_usuario, exclude_id=None):
+        query = Empleado.query.filter(Empleado.id_usuario == id_usuario)
+        if exclude_id is not None:
+            query = query.filter(Empleado.id_empleado != exclude_id)
+        if query.first() is not None:
+            raise EmpleadoServiceError(
+                "El usuario ya está asociado a otro empleado",
+                "USUARIO_ALREADY_ASSIGNED",
+                409,
+            )
+
+    @staticmethod
+    def _get_active_cargo(id_cargo):
+        cargo = db.session.get(Cargo, id_cargo)
+        if cargo is None:
+            raise EmpleadoServiceError(
+                "El cargo no existe",
+                "CARGO_NOT_FOUND",
+                404,
+            )
+        if not cargo.activo:
+            raise EmpleadoServiceError(
+                "El cargo está inactivo",
+                "CARGO_INACTIVE",
+                400,
+            )
+        return cargo
+
+    @staticmethod
+    def _validate_cedula(cedula):
+        if not isinstance(cedula, str) or not cedula.strip():
+            raise EmpleadoServiceError(
+                "La cédula es obligatoria",
+                "INVALID_CEDULA",
+                400,
+            )
+        cedula = cedula.strip()
+        if len(cedula) > 20:
+            raise EmpleadoServiceError(
+                "La cédula no puede exceder 20 caracteres",
+                "INVALID_CEDULA",
+                400,
+            )
+        return cedula
+
+    @staticmethod
+    def _ensure_unique_cedula(cedula, exclude_id=None):
+        query = Empleado.query.filter(
+            func.lower(Empleado.cedula) == cedula.lower()
+        )
+        if exclude_id is not None:
+            query = query.filter(Empleado.id_empleado != exclude_id)
+        if query.first() is not None:
+            raise EmpleadoServiceError(
+                "Ya existe un empleado con esa cédula",
+                "CEDULA_ALREADY_EXISTS",
+                409,
+            )
+
+    @staticmethod
+    def _validate_name(value, field_name):
+        label = "Los nombres" if field_name == "nombres" else "Los apellidos"
+        if not isinstance(value, str) or not value.strip():
+            raise EmpleadoServiceError(
+                f"{label} son obligatorios",
+                f"INVALID_{field_name.upper()}",
+                400,
+            )
+        value = value.strip()
+        if len(value) > 100:
+            raise EmpleadoServiceError(
+                f"{label} no pueden exceder 100 caracteres",
+                f"INVALID_{field_name.upper()}",
+                400,
+            )
+        return value
+
+    @staticmethod
+    def _validate_telefono(telefono):
+        if telefono is None:
+            return None
+        if not isinstance(telefono, str):
+            raise EmpleadoServiceError(
+                "El teléfono debe ser texto",
+                "INVALID_TELEFONO",
+                400,
+            )
+        telefono = telefono.strip()
+        if len(telefono) > 20:
+            raise EmpleadoServiceError(
+                "El teléfono no puede exceder 20 caracteres",
+                "INVALID_TELEFONO",
+                400,
+            )
+        return telefono or None
+
+    @staticmethod
+    def _validate_hours(value, field_name):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise EmpleadoServiceError(
+                f"El campo {field_name} debe ser un entero positivo",
+                "INVALID_HOURS",
+                400,
+            )
+        return value
+
+    @staticmethod
+    def _validate_hours_relation(horas_contratadas, horas_maximas_semana):
+        if horas_contratadas > horas_maximas_semana:
+            raise EmpleadoServiceError(
+                "Las horas contratadas no pueden superar las horas máximas semanales",
+                "INVALID_HOURS_RANGE",
+                400,
+            )
+
+    @staticmethod
+    def _validate_fecha_ingreso(value):
+        if not isinstance(value, str):
+            raise EmpleadoServiceError(
+                "La fecha de ingreso debe tener formato YYYY-MM-DD",
+                "INVALID_ENTRY_DATE",
+                400,
+            )
+        try:
+            return date.fromisoformat(value)
+        except ValueError as exc:
+            raise EmpleadoServiceError(
+                "La fecha de ingreso debe tener formato YYYY-MM-DD",
+                "INVALID_ENTRY_DATE",
+                400,
+            ) from exc
+
+    @staticmethod
+    def _commit():
+        try:
+            db.session.commit()
+        except IntegrityError as exc:
+            db.session.rollback()
+            raise EmpleadoServiceError(
+                "La cédula o el usuario ya están asociados a otro empleado",
+                "EMPLOYEE_CONFLICT",
+                409,
+            ) from exc
+        except SQLAlchemyError as exc:
+            db.session.rollback()
+            raise EmpleadoServiceError(
+                "No fue posible guardar el empleado",
+                "DATABASE_ERROR",
+                500,
+            ) from exc

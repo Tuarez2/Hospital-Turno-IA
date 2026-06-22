@@ -1,0 +1,69 @@
+from flask import Blueprint, request
+
+from controllers.empleados_controller import EmpleadosController
+from middleware.auth import active_user_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
+
+
+empleados_bp = Blueprint("empleados", __name__, url_prefix="/api/empleados")
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@empleados_bp.route("", methods=["GET"])
+@active_user_required
+def list_empleados():
+    activo_param = request.args.get("activo", "true").strip().lower()
+    filters = {"true": True, "false": False, "all": None}
+    if activo_param not in filters:
+        return error_response(
+            "El parámetro activo debe ser true, false o all",
+            "INVALID_ACTIVE_FILTER",
+            400,
+        )
+    return EmpleadosController.list_empleados(filters[activo_param])
+
+
+@empleados_bp.route("/<int:id_empleado>", methods=["GET"])
+@active_user_required
+def get_empleado(id_empleado):
+    return EmpleadosController.get_empleado(id_empleado)
+
+
+@empleados_bp.route("", methods=["POST"])
+@active_user_required
+def create_empleado():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.create_empleado(data)
+
+
+@empleados_bp.route("/<int:id_empleado>", methods=["PATCH"])
+@active_user_required
+def update_empleado(id_empleado):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.update_empleado(id_empleado, data)
+
+
+@empleados_bp.route("/<int:id_empleado>/estado", methods=["PATCH"])
+@active_user_required
+def change_status(id_empleado):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.change_status(id_empleado, data)
