@@ -1,3 +1,5 @@
+from flask_login import current_user
+
 from services.cargo_service import CargoService, CargoServiceError
 from utils.response import error_response, success_response
 
@@ -38,8 +40,8 @@ class CargosController:
     def create_cargo(data):
         try:
             cargo = CargoService.create_cargo(
-                nombre=data.get("nombre"),
-                descripcion=data.get("descripcion"),
+                data,
+                current_user.id_usuario,
             )
             return success_response(
                 "Cargo creado correctamente",
@@ -54,7 +56,11 @@ class CargosController:
     @staticmethod
     def update_cargo(id_cargo, data):
         try:
-            cargo = CargoService.update_cargo(id_cargo, data)
+            cargo = CargoService.update_cargo(
+                id_cargo,
+                data,
+                current_user.id_usuario,
+            )
             return success_response(
                 "Cargo actualizado correctamente",
                 cargo.to_dict(),
@@ -81,9 +87,30 @@ class CargosController:
                     400,
                 )
 
-            cargo = CargoService.change_status(id_cargo, data["activo"])
+            cargo = CargoService.change_status(
+                id_cargo,
+                data["activo"],
+                current_user.id_usuario,
+            )
             return success_response(
                 "Estado del cargo actualizado correctamente",
+                cargo.to_dict(),
+                200,
+            )
+        except CargoServiceError as exc:
+            return CargosController._service_error(exc)
+        except Exception:
+            return CargosController._internal_error()
+
+    @staticmethod
+    def deactivate_cargo(id_cargo):
+        try:
+            cargo = CargoService.deactivate_cargo(
+                id_cargo,
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Cargo desactivado correctamente",
                 cargo.to_dict(),
                 200,
             )

@@ -94,4 +94,23 @@ class Empleado(db.Model):
                 if self.fecha_actualizacion
                 else None
             ),
+            "cargo": (
+                {
+                    "id_cargo": self.cargo.id_cargo,
+                    "nombre": self.cargo.nombre,
+                    "activo": self.cargo.activo,
+                }
+                if self.cargo
+                else None
+            ),
+            "usuario": (
+                {
+                    "id_usuario": self.usuario.id_usuario,
+                    "nombre_usuario": self.usuario.nombre_usuario,
+                    "correo": self.usuario.correo,
+                    "activo": self.usuario.activo,
+                }
+                if self.usuario
+                else None
+            ),
         }

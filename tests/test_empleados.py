@@ -136,6 +136,11 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.assertTrue(data["activo"])
         self.assertEqual(data["creado_por"], self.admin.id_usuario)
         self.assertEqual(data["actualizado_por"], self.admin.id_usuario)
+        self.assertEqual(data["cargo"]["nombre"], self.cargo.nombre)
+        self.assertEqual(
+            data["usuario"]["nombre_usuario"],
+            self.usuario.nombre_usuario,
+        )
         self.assertIsNotNone(data["fecha_creacion"])
         self.assertIsNotNone(data["fecha_actualizacion"])
 
@@ -152,8 +157,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
             self.otro_usuario, "10000002"
         ).get_json()["data"]
         changed = self.client.patch(
-            f"/api/empleados/{inactive['id_empleado']}/estado",
-            json={"activo": False},
+            f"/api/empleados/{inactive['id_empleado']}/desactivar",
         )
         self.assertEqual(changed.status_code, 200)
 
@@ -179,7 +183,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.authenticate()
         empleado = self.create_empleado().get_json()["data"]
 
-        response = self.client.patch(
+        response = self.client.put(
             f"/api/empleados/{empleado['id_empleado']}",
             json={
                 "nombres": "María Fernanda",
@@ -240,12 +244,22 @@ class EmpleadoApiTestCase(unittest.TestCase):
 
     def test_rejects_missing_required_and_client_managed_fields(self):
         self.authenticate()
-        payload = self.empleado_payload()
-        del payload["cedula"]
-        self.assertEqual(
-            self.client.post("/api/empleados", json=payload).status_code,
-            400,
-        )
+        for required_field in (
+            "id_usuario",
+            "id_cargo",
+            "cedula",
+            "nombres",
+            "apellidos",
+        ):
+            with self.subTest(required_field=required_field):
+                payload = self.empleado_payload()
+                del payload[required_field]
+                response = self.client.post("/api/empleados", json=payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.get_json()["error_code"],
+                    "MISSING_FIELDS",
+                )
 
         for field in ("activo", "creado_por", "actualizado_por"):
             with self.subTest(field=field):
@@ -256,6 +270,41 @@ class EmpleadoApiTestCase(unittest.TestCase):
                 self.assertEqual(
                     response.get_json()["error_code"], "INVALID_FIELDS"
                 )
+
+    def test_create_uses_model_defaults_for_optional_fields(self):
+        self.authenticate()
+        payload = self.empleado_payload()
+        for field in (
+            "telefono",
+            "horas_contratadas",
+            "horas_maximas_semana",
+            "fecha_ingreso",
+        ):
+            del payload[field]
+
+        response = self.client.post("/api/empleados", json=payload)
+
+        self.assertEqual(response.status_code, 201)
+        data = response.get_json()["data"]
+        self.assertIsNone(data["telefono"])
+        self.assertEqual(data["horas_contratadas"], 40.0)
+        self.assertEqual(data["horas_maximas_semana"], 48.0)
+        self.assertIsNone(data["fecha_ingreso"])
+
+    def test_deactivate_empleado(self):
+        self.authenticate()
+        empleado = self.create_empleado().get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/empleados/{empleado['id_empleado']}/desactivar"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()["data"]["activo"])
+        self.assertEqual(
+            response.get_json()["data"]["actualizado_por"],
+            self.admin.id_usuario,
+        )
 
     def test_rejects_duplicate_cedula_and_assigned_usuario(self):
         self.authenticate()
@@ -339,7 +388,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
             404,
         )
         self.assertEqual(
-            self.client.patch(
+            self.client.put(
                 "/api/empleados/9999", json={"nombres": "No existe"}
             ).status_code,
             404,
@@ -347,6 +396,12 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.assertEqual(
             self.client.patch(
                 "/api/empleados/9999/estado", json={"activo": False}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.patch(
+                "/api/empleados/9999/desactivar"
             ).status_code,
             404,
         )

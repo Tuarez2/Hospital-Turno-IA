@@ -14,6 +14,9 @@ class CargoServiceError(Exception):
 
 
 class CargoService:
+    CREATE_FIELDS = {"nombre", "descripcion"}
+    UPDATE_FIELDS = CREATE_FIELDS
+
     @staticmethod
     def list_cargos(activo=True):
         query = Cargo.query
@@ -33,9 +36,12 @@ class CargoService:
         return cargo
 
     @staticmethod
-    def create_cargo(nombre, descripcion=None):
-        nombre = CargoService._validate_nombre(nombre)
-        descripcion = CargoService._validate_descripcion(descripcion)
+    def create_cargo(data, actor_id=None):
+        CargoService._validate_fields(data, CargoService.CREATE_FIELDS)
+        nombre = CargoService._validate_nombre(data.get("nombre"))
+        descripcion = CargoService._validate_descripcion(
+            data.get("descripcion")
+        )
         CargoService._ensure_unique_nombre(nombre)
 
         now = utc_now()
@@ -43,6 +49,8 @@ class CargoService:
             nombre=nombre,
             descripcion=descripcion,
             activo=True,
+            creado_por=actor_id,
+            actualizado_por=actor_id,
             fecha_creacion=now,
             fecha_actualizacion=now,
         )
@@ -51,40 +59,37 @@ class CargoService:
         return cargo
 
     @staticmethod
-    def update_cargo(id_cargo, data):
+    def update_cargo(id_cargo, data, actor_id=None):
         cargo = CargoService.get_cargo_by_id(id_cargo)
-        allowed_fields = {"nombre", "descripcion"}
-        unknown_fields = set(data) - allowed_fields
-
-        if unknown_fields:
-            raise CargoServiceError(
-                f"Campos no permitidos: {', '.join(sorted(unknown_fields))}",
-                "INVALID_FIELDS",
-                400,
-            )
-        if not (set(data) & allowed_fields):
+        CargoService._validate_fields(data, CargoService.UPDATE_FIELDS)
+        if not data:
             raise CargoServiceError(
                 "Debe proporcionar al menos un campo para actualizar",
                 "MISSING_FIELDS",
                 400,
             )
 
+        nombre = cargo.nombre
+        descripcion = cargo.descripcion
+
         if "nombre" in data:
             nombre = CargoService._validate_nombre(data["nombre"])
             CargoService._ensure_unique_nombre(nombre, exclude_id=id_cargo)
-            cargo.nombre = nombre
 
         if "descripcion" in data:
-            cargo.descripcion = CargoService._validate_descripcion(
+            descripcion = CargoService._validate_descripcion(
                 data["descripcion"]
             )
 
+        cargo.nombre = nombre
+        cargo.descripcion = descripcion
+        cargo.actualizado_por = actor_id
         cargo.fecha_actualizacion = utc_now()
         CargoService._commit()
         return cargo
 
     @staticmethod
-    def change_status(id_cargo, activo):
+    def change_status(id_cargo, activo, actor_id=None):
         if not isinstance(activo, bool):
             raise CargoServiceError(
                 "El campo activo debe ser booleano",
@@ -94,9 +99,24 @@ class CargoService:
 
         cargo = CargoService.get_cargo_by_id(id_cargo)
         cargo.activo = activo
+        cargo.actualizado_por = actor_id
         cargo.fecha_actualizacion = utc_now()
         CargoService._commit()
         return cargo
+
+    @staticmethod
+    def deactivate_cargo(id_cargo, actor_id=None):
+        return CargoService.change_status(id_cargo, False, actor_id)
+
+    @staticmethod
+    def _validate_fields(data, allowed_fields):
+        unknown_fields = set(data) - allowed_fields
+        if unknown_fields:
+            raise CargoServiceError(
+                f"Campos no permitidos: {', '.join(sorted(unknown_fields))}",
+                "INVALID_FIELDS",
+                400,
+            )
 
     @staticmethod
     def _validate_nombre(nombre):
