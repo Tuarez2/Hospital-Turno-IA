@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.cargo import Cargo
 from models.rol import Rol
 from models.usuario import Usuario
 
@@ -183,6 +184,10 @@ class CargoApiTestCase(unittest.TestCase):
             changed.get_json()["data"]["actualizado_por"],
             int(self.user_id),
         )
+
+        persisted = db.session.get(Cargo, cargo["id_cargo"])
+        self.assertIsNotNone(persisted)
+        self.assertFalse(persisted.activo)
 
     def test_invalid_filters_and_payloads_return_400(self):
         self.authenticate()
