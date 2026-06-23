@@ -4,6 +4,9 @@
 venv/
 .venv/
 env/
+ENV/
+venv.bak/
+env.bak/
 
 # =========================
 # VARIABLES DE ENTORNO
@@ -11,6 +14,7 @@ env/
 .env
 .env.*
 !.env.example
+.flaskenv
 
 # =========================
 # PYTHON
@@ -23,19 +27,26 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+.eggs/
 
 # =========================
 # FLASK
 # =========================
 instance/
 .webassets-cache
+flask_session/
 
 # =========================
 # TESTING
 # =========================
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
+.tox/
+.nox/
+.hypothesis/
 
 # =========================
 # TYPE CHECKERS
@@ -54,21 +65,27 @@ htmlcov/
 # =========================
 .vscode/
 .idea/
+.agents/
+.codex/
 
 # =========================
 # SISTEMA OPERATIVO
 # =========================
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # =========================
 # LOGS
 # =========================
 *.log
+*.pid
 
 # =========================
-# SQLITE
+# BASES DE DATOS LOCALES
 # =========================
+*.db
+*.sqlite
 *.sqlite3
 
 # =========================
@@ -87,3 +104,5 @@ Thumbs.db
 *.tmp
 *.bak
 *.swp
+*.orig
+*~

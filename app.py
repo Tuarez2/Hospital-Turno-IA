@@ -30,9 +30,11 @@ def create_app():
     # Registrar blueprints
     from routes.auth_routes import auth_bp
     from routes.cargos_routes import cargos_bp
+    from routes.empleados_routes import empleados_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(cargos_bp)
+    app.register_blueprint(empleados_bp)
 
     return app
 

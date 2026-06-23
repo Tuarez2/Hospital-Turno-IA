@@ -41,3 +41,30 @@ class Empleado(db.Model):
 
     def __repr__(self):
         return f"<Empleado {self.nombres} {self.apellidos}>"
+
+    def to_dict(self):
+        return {
+            "id_empleado": self.id_empleado,
+            "id_usuario": self.id_usuario,
+            "id_cargo": self.id_cargo,
+            "cedula": self.cedula,
+            "nombres": self.nombres,
+            "apellidos": self.apellidos,
+            "telefono": self.telefono,
+            "horas_contratadas": self.horas_contratadas,
+            "horas_maximas_semana": self.horas_maximas_semana,
+            "fecha_ingreso": (
+                self.fecha_ingreso.isoformat() if self.fecha_ingreso else None
+            ),
+            "activo": self.activo,
+            "creado_por": self.creado_por,
+            "actualizado_por": self.actualizado_por,
+            "fecha_creacion": (
+                self.fecha_creacion.isoformat() if self.fecha_creacion else None
+            ),
+            "fecha_actualizacion": (
+                self.fecha_actualizacion.isoformat()
+                if self.fecha_actualizacion
+                else None
+            ),
+        }
