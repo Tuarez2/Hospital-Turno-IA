@@ -51,7 +51,7 @@ def create_cargo():
     return CargosController.create_cargo(data)
 
 
-@cargos_bp.route("/<int:id_cargo>", methods=["PATCH"])
+@cargos_bp.route("/<int:id_cargo>", methods=["PUT", "PATCH"])
 @active_user_required
 def update_cargo(id_cargo):
     data, error = _json_object_body()
@@ -67,3 +67,9 @@ def change_status(id_cargo):
     if error:
         return error
     return CargosController.change_status(id_cargo, data)
+
+
+@cargos_bp.route("/<int:id_cargo>/desactivar", methods=["PATCH"])
+@active_user_required
+def deactivate_cargo(id_cargo):
+    return CargosController.deactivate_cargo(id_cargo)

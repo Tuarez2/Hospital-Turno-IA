@@ -99,6 +99,23 @@ class EmpleadosController:
             return EmpleadosController._internal_error()
 
     @staticmethod
+    def deactivate_empleado(id_empleado):
+        try:
+            empleado = EmpleadoService.deactivate_empleado(
+                id_empleado,
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Empleado desactivado correctamente",
+                empleado.to_dict(),
+                200,
+            )
+        except EmpleadoServiceError as exc:
+            return EmpleadosController._service_error(exc)
+        except Exception:
+            return EmpleadosController._internal_error()
+
+    @staticmethod
     def _service_error(exc):
         return error_response(exc.message, exc.error_code, exc.status_code)
 

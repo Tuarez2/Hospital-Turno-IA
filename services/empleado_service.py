@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -29,7 +30,13 @@ class EmpleadoService:
         "horas_maximas_semana",
         "fecha_ingreso",
     }
-    REQUIRED_FIELDS = CREATE_FIELDS - {"telefono"}
+    REQUIRED_FIELDS = {
+        "id_usuario",
+        "id_cargo",
+        "cedula",
+        "nombres",
+        "apellidos",
+    }
     UPDATE_FIELDS = CREATE_FIELDS
 
     @staticmethod
@@ -80,16 +87,18 @@ class EmpleadoService:
         )
         telefono = EmpleadoService._validate_telefono(data.get("telefono"))
         horas_contratadas = EmpleadoService._validate_hours(
-            data["horas_contratadas"], "horas_contratadas"
+            data.get("horas_contratadas", Decimal("40.00")),
+            "horas_contratadas",
         )
         horas_maximas_semana = EmpleadoService._validate_hours(
-            data["horas_maximas_semana"], "horas_maximas_semana"
+            data.get("horas_maximas_semana", Decimal("48.00")),
+            "horas_maximas_semana",
         )
         EmpleadoService._validate_hours_relation(
             horas_contratadas, horas_maximas_semana
         )
         fecha_ingreso = EmpleadoService._validate_fecha_ingreso(
-            data["fecha_ingreso"]
+            data.get("fecha_ingreso")
         )
 
         now = utc_now()
@@ -212,6 +221,10 @@ class EmpleadoService:
         empleado.fecha_actualizacion = utc_now()
         EmpleadoService._commit()
         return empleado
+
+    @staticmethod
+    def deactivate_empleado(id_empleado, actor_id):
+        return EmpleadoService.change_status(id_empleado, False, actor_id)
 
     @staticmethod
     def _validate_fields(data, allowed_fields):
@@ -349,13 +362,31 @@ class EmpleadoService:
 
     @staticmethod
     def _validate_hours(value, field_name):
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        if isinstance(value, bool) or not isinstance(
+            value, (int, float, Decimal)
+        ):
             raise EmpleadoServiceError(
-                f"El campo {field_name} debe ser un entero positivo",
+                f"El campo {field_name} debe ser un número positivo",
                 "INVALID_HOURS",
                 400,
             )
-        return value
+        try:
+            hours = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            hours = Decimal("0")
+        if (
+            not hours.is_finite()
+            or hours <= 0
+            or hours > Decimal("999.99")
+            or hours.as_tuple().exponent < -2
+        ):
+            raise EmpleadoServiceError(
+                f"El campo {field_name} debe ser un número positivo "
+                "con máximo dos decimales",
+                "INVALID_HOURS",
+                400,
+            )
+        return hours
 
     @staticmethod
     def _validate_hours_relation(horas_contratadas, horas_maximas_semana):
@@ -368,6 +399,8 @@ class EmpleadoService:
 
     @staticmethod
     def _validate_fecha_ingreso(value):
+        if value is None:
+            return None
         if not isinstance(value, str):
             raise EmpleadoServiceError(
                 "La fecha de ingreso debe tener formato YYYY-MM-DD",

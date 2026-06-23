@@ -51,7 +51,7 @@ def create_empleado():
     return EmpleadosController.create_empleado(data)
 
 
-@empleados_bp.route("/<int:id_empleado>", methods=["PATCH"])
+@empleados_bp.route("/<int:id_empleado>", methods=["PUT", "PATCH"])
 @active_user_required
 def update_empleado(id_empleado):
     data, error = _json_object_body()
@@ -67,3 +67,9 @@ def change_status(id_empleado):
     if error:
         return error
     return EmpleadosController.change_status(id_empleado, data)
+
+
+@empleados_bp.route("/<int:id_empleado>/desactivar", methods=["PATCH"])
+@active_user_required
+def deactivate_empleado(id_empleado):
+    return EmpleadosController.deactivate_empleado(id_empleado)

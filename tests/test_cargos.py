@@ -85,6 +85,8 @@ class CargoApiTestCase(unittest.TestCase):
         self.assertTrue(payload["success"])
         self.assertEqual(payload["data"]["nombre"], "Enfermería")
         self.assertTrue(payload["data"]["activo"])
+        self.assertEqual(payload["data"]["creado_por"], int(self.user_id))
+        self.assertEqual(payload["data"]["actualizado_por"], int(self.user_id))
         self.assertIsNotNone(payload["data"]["fecha_creacion"])
         self.assertIsNotNone(payload["data"]["fecha_actualizacion"])
 
@@ -122,8 +124,7 @@ class CargoApiTestCase(unittest.TestCase):
         active = self.create_cargo(nombre="Activo").get_json()["data"]
         inactive = self.create_cargo(nombre="Inactivo").get_json()["data"]
         status_response = self.client.patch(
-            f"/api/cargos/{inactive['id_cargo']}/estado",
-            json={"activo": False},
+            f"/api/cargos/{inactive['id_cargo']}/desactivar",
         )
         self.assertEqual(status_response.status_code, 200)
 
@@ -147,7 +148,7 @@ class CargoApiTestCase(unittest.TestCase):
         self.authenticate()
         cargo = self.create_cargo(nombre="Auxiliar").get_json()["data"]
 
-        updated = self.client.patch(
+        updated = self.client.put(
             f"/api/cargos/{cargo['id_cargo']}",
             json={
                 "nombre": "Auxiliar clínico",
@@ -163,12 +164,25 @@ class CargoApiTestCase(unittest.TestCase):
             cargo["fecha_actualizacion"],
         )
 
+        invalid = self.client.put(
+            f"/api/cargos/{cargo['id_cargo']}",
+            json={"nombre": "No debe persistir", "descripcion": 123},
+        )
+        self.assertEqual(invalid.status_code, 400)
+        unchanged = self.client.get(
+            f"/api/cargos/{cargo['id_cargo']}"
+        ).get_json()["data"]
+        self.assertEqual(unchanged["nombre"], "Auxiliar clínico")
+
         changed = self.client.patch(
-            f"/api/cargos/{cargo['id_cargo']}/estado",
-            json={"activo": False},
+            f"/api/cargos/{cargo['id_cargo']}/desactivar",
         )
         self.assertEqual(changed.status_code, 200)
         self.assertFalse(changed.get_json()["data"]["activo"])
+        self.assertEqual(
+            changed.get_json()["data"]["actualizado_por"],
+            int(self.user_id),
+        )
 
     def test_invalid_filters_and_payloads_return_400(self):
         self.authenticate()
@@ -177,6 +191,13 @@ class CargoApiTestCase(unittest.TestCase):
             400,
         )
         self.assertEqual(self.client.post("/api/cargos", json=[]).status_code, 400)
+        self.assertEqual(
+            self.client.post(
+                "/api/cargos",
+                json={"nombre": "No permitido", "activo": False},
+            ).status_code,
+            400,
+        )
         self.assertEqual(
             self.client.patch(
                 "/api/cargos/1/estado",
@@ -189,8 +210,8 @@ class CargoApiTestCase(unittest.TestCase):
         self.authenticate()
         requests = [
             ("get", "/api/cargos/999", None),
-            ("patch", "/api/cargos/999", {"nombre": "No existe"}),
-            ("patch", "/api/cargos/999/estado", {"activo": False}),
+            ("put", "/api/cargos/999", {"nombre": "No existe"}),
+            ("patch", "/api/cargos/999/desactivar", None),
         ]
 
         for method, path, body in requests:
