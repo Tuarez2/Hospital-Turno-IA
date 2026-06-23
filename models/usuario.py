@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from database.connection import db
 from flask_login import UserMixin
 from utils.security import hash_password, verify_password
@@ -7,14 +9,18 @@ class Usuario(UserMixin, db.Model):
     __tablename__ = "usuarios"
 
     id_usuario = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    id_rol = db.Column(db.Integer, db.ForeignKey("roles.id_rol"), nullable=False)
     nombre_usuario = db.Column(db.String(50), unique=True, nullable=False)
     correo = db.Column(db.String(100), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    id_rol = db.Column(db.Integer, db.ForeignKey("roles.id_rol"), nullable=False)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     ultimo_login = db.Column(db.DateTime, nullable=True)
-    fecha_creacion = db.Column(db.DateTime, nullable=True)
-    fecha_actualizacion = db.Column(db.DateTime, nullable=True)
+    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_actualizacion = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
 
     rol = db.relationship("Rol", back_populates="usuarios", lazy=True)
     empleado = db.relationship(
@@ -36,7 +42,36 @@ class Usuario(UserMixin, db.Model):
         back_populates="actualizador",
         lazy=True
     )
-    horarios = db.relationship("Horario", back_populates="generador", lazy=True)
+    cargos_creados = db.relationship(
+        "Cargo",
+        foreign_keys="Cargo.creado_por",
+        back_populates="creador",
+        lazy=True,
+    )
+    cargos_actualizados = db.relationship(
+        "Cargo",
+        foreign_keys="Cargo.actualizado_por",
+        back_populates="actualizador",
+        lazy=True,
+    )
+    turnos_creados = db.relationship(
+        "Turno",
+        foreign_keys="Turno.creado_por",
+        back_populates="creador",
+        lazy=True,
+    )
+    turnos_actualizados = db.relationship(
+        "Turno",
+        foreign_keys="Turno.actualizado_por",
+        back_populates="actualizador",
+        lazy=True,
+    )
+    horarios_creados = db.relationship(
+        "Horario",
+        foreign_keys="Horario.creado_por",
+        back_populates="creador",
+        lazy=True,
+    )
     permisos_aprobados = db.relationship(
         "SolicitudPermiso",
         foreign_keys="SolicitudPermiso.aprobado_por",
@@ -67,3 +102,23 @@ class Usuario(UserMixin, db.Model):
 
     def __repr__(self):
         return f"<Usuario {self.nombre_usuario}>"
+
+    def to_dict(self):
+        return {
+            "id_usuario": self.id_usuario,
+            "id_rol": self.id_rol,
+            "nombre_usuario": self.nombre_usuario,
+            "correo": self.correo,
+            "activo": self.activo,
+            "ultimo_login": (
+                self.ultimo_login.isoformat() if self.ultimo_login else None
+            ),
+            "fecha_creacion": (
+                self.fecha_creacion.isoformat() if self.fecha_creacion else None
+            ),
+            "fecha_actualizacion": (
+                self.fecha_actualizacion.isoformat()
+                if self.fecha_actualizacion
+                else None
+            ),
+        }
