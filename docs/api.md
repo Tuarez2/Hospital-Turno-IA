@@ -1,4 +1,4 @@
-# API de Cargos y Empleados
+# API de Cargos, Empleados y Turnos
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -102,3 +102,93 @@ relaciones y restricciones de unicidad. No permite modificar desde el cliente
 
 Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
 con Usuario y Cargo se conservan.
+
+## Turnos
+
+### `GET /api/turnos`
+
+Lista los turnos activos ordenados por identificador. El parámetro opcional
+`activo` acepta `true` (valor predeterminado), `false` o `all`.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Turnos obtenidos correctamente",
+  "data": {
+    "turnos": [
+      {
+        "id_turno": 1,
+        "nombre": "Noche",
+        "hora_inicio": "22:00:00",
+        "hora_fin": "06:00:00",
+        "duracion_horas": 8.0,
+        "cruza_medianoche": true,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/turnos/<id>`
+
+Obtiene un turno por su identificador, incluido si está inactivo.
+
+### `POST /api/turnos`
+
+Crea un turno activo.
+
+```json
+{
+  "nombre": "Noche",
+  "hora_inicio": "22:00",
+  "hora_fin": "06:00"
+}
+```
+
+Los tres campos son obligatorios. `nombre` es único sin distinguir
+mayúsculas y minúsculas y admite hasta 50 caracteres. Las horas aceptan los
+formatos `HH:MM` y `HH:MM:SS`; no pueden ser iguales. El servidor calcula
+`cruza_medianoche` y `duracion_horas`. Los nombres de turnos inactivos también
+permanecen reservados.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Turno creado correctamente",
+  "data": {
+    "id_turno": 1,
+    "nombre": "Noche",
+    "hora_inicio": "22:00:00",
+    "hora_fin": "06:00:00",
+    "duracion_horas": 8.0,
+    "cruza_medianoche": true,
+    "activo": true,
+    "creado_por": 1,
+    "actualizado_por": 1,
+    "fecha_creacion": "2026-06-23T10:00:00",
+    "fecha_actualizacion": "2026-06-23T10:00:00"
+  }
+}
+```
+
+### `PUT /api/turnos/<id>`
+
+Actualiza uno o varios de los campos `nombre`, `hora_inicio` y `hora_fin`.
+Cada cambio de horario recalcula la duración y si el turno cruza medianoche.
+No permite modificar desde el cliente el estado, los valores derivados ni
+los campos de auditoría.
+
+### `PATCH /api/turnos/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
+se conservan en la base de datos.
