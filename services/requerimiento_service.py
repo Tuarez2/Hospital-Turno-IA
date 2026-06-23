@@ -1,0 +1,351 @@
+from datetime import date, datetime
+
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from database.connection import db
+from models.cargo import Cargo, utc_now
+from models.requerimiento_turno import RequerimientoTurno
+from models.turno import Turno
+
+
+class RequerimientoServiceError(Exception):
+    def __init__(self, message, error_code, status_code):
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+class RequerimientoService:
+    CREATE_FIELDS = {
+        "fecha",
+        "id_turno",
+        "id_cargo",
+        "cantidad_requerida",
+    }
+    UPDATE_FIELDS = CREATE_FIELDS
+    REQUIRED_FIELDS = CREATE_FIELDS
+    FILTER_FIELDS = {"fecha", "id_turno", "id_cargo", "activo"}
+
+    @staticmethod
+    def listar_requerimientos(filtros=None):
+        filtros = filtros or {}
+        RequerimientoService._validate_fields(
+            filtros,
+            RequerimientoService.FILTER_FIELDS,
+        )
+
+        query = RequerimientoTurno.query
+        if "fecha" in filtros:
+            fecha = RequerimientoService._validate_date(filtros["fecha"])
+            query = query.filter(RequerimientoTurno.fecha == fecha)
+        if "id_turno" in filtros:
+            id_turno = RequerimientoService._validate_id(
+                filtros["id_turno"],
+                "id_turno",
+                "INVALID_SHIFT_FILTER",
+            )
+            query = query.filter(RequerimientoTurno.id_turno == id_turno)
+        if "id_cargo" in filtros:
+            id_cargo = RequerimientoService._validate_id(
+                filtros["id_cargo"],
+                "id_cargo",
+                "INVALID_POSITION_FILTER",
+            )
+            query = query.filter(RequerimientoTurno.id_cargo == id_cargo)
+
+        activo = RequerimientoService._validate_active_filter(
+            filtros.get("activo", "true")
+        )
+        if activo is not None:
+            query = query.filter(RequerimientoTurno.activo.is_(activo))
+
+        return query.order_by(RequerimientoTurno.id_requerimiento.asc()).all()
+
+    @staticmethod
+    def obtener_requerimiento_por_id(id_requerimiento):
+        requerimiento = db.session.get(RequerimientoTurno, id_requerimiento)
+        if requerimiento is None:
+            raise RequerimientoServiceError(
+                "El requerimiento no existe",
+                "REQUERIMIENTO_NOT_FOUND",
+                404,
+            )
+        return requerimiento
+
+    @staticmethod
+    def crear_requerimiento(data, actor_id=None):
+        RequerimientoService._validate_fields(
+            data,
+            RequerimientoService.CREATE_FIELDS,
+        )
+        missing_fields = RequerimientoService.REQUIRED_FIELDS - set(data)
+        if missing_fields:
+            raise RequerimientoServiceError(
+                "Campos obligatorios faltantes: "
+                + ", ".join(sorted(missing_fields)),
+                "MISSING_FIELDS",
+                400,
+            )
+
+        fecha = RequerimientoService._validate_date(data["fecha"])
+        id_turno = RequerimientoService._validate_id(
+            data["id_turno"],
+            "id_turno",
+            "INVALID_SHIFT_ID",
+        )
+        id_cargo = RequerimientoService._validate_id(
+            data["id_cargo"],
+            "id_cargo",
+            "INVALID_POSITION_ID",
+        )
+        cantidad = RequerimientoService._validate_quantity(
+            data["cantidad_requerida"]
+        )
+        RequerimientoService._get_active_shift(id_turno)
+        RequerimientoService._get_active_position(id_cargo)
+        RequerimientoService._ensure_unique_active(
+            fecha,
+            id_turno,
+            id_cargo,
+        )
+
+        now = utc_now()
+        requerimiento = RequerimientoTurno(
+            fecha=fecha,
+            id_turno=id_turno,
+            id_cargo=id_cargo,
+            cantidad_requerida=cantidad,
+            activo=True,
+            creado_por=actor_id,
+            actualizado_por=actor_id,
+            fecha_creacion=now,
+            fecha_actualizacion=now,
+        )
+        db.session.add(requerimiento)
+        RequerimientoService._commit()
+        return requerimiento
+
+    @staticmethod
+    def actualizar_requerimiento(id_requerimiento, data, actor_id=None):
+        requerimiento = RequerimientoService.obtener_requerimiento_por_id(
+            id_requerimiento
+        )
+        RequerimientoService._validate_fields(
+            data,
+            RequerimientoService.UPDATE_FIELDS,
+        )
+        if not data:
+            raise RequerimientoServiceError(
+                "Debe proporcionar al menos un campo para actualizar",
+                "MISSING_FIELDS",
+                400,
+            )
+
+        fecha = requerimiento.fecha
+        id_turno = requerimiento.id_turno
+        id_cargo = requerimiento.id_cargo
+        cantidad = requerimiento.cantidad_requerida
+
+        if "fecha" in data:
+            fecha = RequerimientoService._validate_date(data["fecha"])
+        if "id_turno" in data:
+            id_turno = RequerimientoService._validate_id(
+                data["id_turno"],
+                "id_turno",
+                "INVALID_SHIFT_ID",
+            )
+        if "id_cargo" in data:
+            id_cargo = RequerimientoService._validate_id(
+                data["id_cargo"],
+                "id_cargo",
+                "INVALID_POSITION_ID",
+            )
+        if "cantidad_requerida" in data:
+            cantidad = RequerimientoService._validate_quantity(
+                data["cantidad_requerida"]
+            )
+
+        RequerimientoService._get_active_shift(id_turno)
+        RequerimientoService._get_active_position(id_cargo)
+        if requerimiento.activo:
+            RequerimientoService._ensure_unique_active(
+                fecha,
+                id_turno,
+                id_cargo,
+                exclude_id=id_requerimiento,
+            )
+
+        requerimiento.fecha = fecha
+        requerimiento.id_turno = id_turno
+        requerimiento.id_cargo = id_cargo
+        requerimiento.cantidad_requerida = cantidad
+        requerimiento.actualizado_por = actor_id
+        requerimiento.fecha_actualizacion = utc_now()
+        RequerimientoService._commit()
+        return requerimiento
+
+    @staticmethod
+    def desactivar_requerimiento(id_requerimiento, actor_id=None):
+        requerimiento = RequerimientoService.obtener_requerimiento_por_id(
+            id_requerimiento
+        )
+        requerimiento.activo = False
+        requerimiento.actualizado_por = actor_id
+        requerimiento.fecha_actualizacion = utc_now()
+        RequerimientoService._commit()
+        return requerimiento
+
+    @staticmethod
+    def _validate_fields(data, allowed_fields):
+        if not isinstance(data, dict):
+            raise RequerimientoServiceError(
+                "Los datos deben ser un objeto",
+                "BAD_REQUEST",
+                400,
+            )
+        unknown_fields = set(data) - allowed_fields
+        if unknown_fields:
+            raise RequerimientoServiceError(
+                "Campos no permitidos: "
+                + ", ".join(sorted(unknown_fields)),
+                "INVALID_FIELDS",
+                400,
+            )
+
+    @staticmethod
+    def _validate_id(value, field_name, error_code):
+        if isinstance(value, bool):
+            valid_id = None
+        elif isinstance(value, int):
+            valid_id = value
+        elif isinstance(value, str) and value.isdigit():
+            valid_id = int(value)
+        else:
+            valid_id = None
+        if valid_id is None or valid_id <= 0:
+            raise RequerimientoServiceError(
+                f"El campo {field_name} debe ser un entero positivo",
+                error_code,
+                400,
+            )
+        return valid_id
+
+    @staticmethod
+    def _validate_date(value):
+        if isinstance(value, date) and not isinstance(value, datetime):
+            return value
+        if not isinstance(value, str):
+            raise RequerimientoServiceError(
+                "La fecha debe usar el formato YYYY-MM-DD",
+                "INVALID_DATE",
+                400,
+            )
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise RequerimientoServiceError(
+                "La fecha debe usar el formato YYYY-MM-DD",
+                "INVALID_DATE",
+                400,
+            ) from exc
+
+    @staticmethod
+    def _validate_quantity(value):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise RequerimientoServiceError(
+                "La cantidad requerida debe ser un entero mayor a cero",
+                "INVALID_REQUIRED_QUANTITY",
+                400,
+            )
+        return value
+
+    @staticmethod
+    def _validate_active_filter(value):
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized == "true":
+                return True
+            if normalized == "false":
+                return False
+            if normalized == "all":
+                return None
+        raise RequerimientoServiceError(
+            "El parámetro activo debe ser true, false o all",
+            "INVALID_ACTIVE_FILTER",
+            400,
+        )
+
+    @staticmethod
+    def _get_active_shift(id_turno):
+        turno = db.session.get(Turno, id_turno)
+        if turno is None:
+            raise RequerimientoServiceError(
+                "El turno no existe",
+                "TURNO_NOT_FOUND",
+                404,
+            )
+        if not turno.activo:
+            raise RequerimientoServiceError(
+                "El turno está inactivo",
+                "TURNO_INACTIVE",
+                400,
+            )
+        return turno
+
+    @staticmethod
+    def _get_active_position(id_cargo):
+        cargo = db.session.get(Cargo, id_cargo)
+        if cargo is None:
+            raise RequerimientoServiceError(
+                "El cargo no existe",
+                "CARGO_NOT_FOUND",
+                404,
+            )
+        if not cargo.activo:
+            raise RequerimientoServiceError(
+                "El cargo está inactivo",
+                "CARGO_INACTIVE",
+                400,
+            )
+        return cargo
+
+    @staticmethod
+    def _ensure_unique_active(fecha, id_turno, id_cargo, exclude_id=None):
+        query = RequerimientoTurno.query.filter_by(
+            fecha=fecha,
+            id_turno=id_turno,
+            id_cargo=id_cargo,
+            activo=True,
+        )
+        if exclude_id is not None:
+            query = query.filter(
+                RequerimientoTurno.id_requerimiento != exclude_id
+            )
+        if query.first() is not None:
+            raise RequerimientoServiceError(
+                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "REQUERIMIENTO_ALREADY_EXISTS",
+                409,
+            )
+
+    @staticmethod
+    def _commit():
+        try:
+            db.session.commit()
+        except IntegrityError as exc:
+            db.session.rollback()
+            raise RequerimientoServiceError(
+                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "REQUERIMIENTO_ALREADY_EXISTS",
+                409,
+            ) from exc
+        except SQLAlchemyError as exc:
+            db.session.rollback()
+            raise RequerimientoServiceError(
+                "No fue posible guardar el requerimiento",
+                "DATABASE_ERROR",
+                500,
+            ) from exc

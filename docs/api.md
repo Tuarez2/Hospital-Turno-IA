@@ -1,4 +1,4 @@
-# API de Cargos y Empleados
+# API de Cargos, Empleados, Turnos, Disponibilidades y Requerimientos
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -102,3 +102,250 @@ relaciones y restricciones de unicidad. No permite modificar desde el cliente
 
 Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
 con Usuario y Cargo se conservan.
+
+## Turnos
+
+### `GET /api/turnos`
+
+Lista los turnos activos ordenados por identificador. El parámetro opcional
+`activo` acepta `true` (valor predeterminado), `false` o `all`.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Turnos obtenidos correctamente",
+  "data": {
+    "turnos": [
+      {
+        "id_turno": 1,
+        "nombre": "Noche",
+        "hora_inicio": "22:00:00",
+        "hora_fin": "06:00:00",
+        "duracion_horas": 8.0,
+        "cruza_medianoche": true,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/turnos/<id>`
+
+Obtiene un turno por su identificador, incluido si está inactivo.
+
+### `POST /api/turnos`
+
+Crea un turno activo.
+
+```json
+{
+  "nombre": "Noche",
+  "hora_inicio": "22:00",
+  "hora_fin": "06:00"
+}
+```
+
+Los tres campos son obligatorios. `nombre` es único sin distinguir
+mayúsculas y minúsculas y admite hasta 50 caracteres. Las horas aceptan los
+formatos `HH:MM` y `HH:MM:SS`; no pueden ser iguales. El servidor calcula
+`cruza_medianoche` y `duracion_horas`. Los nombres de turnos inactivos también
+permanecen reservados.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Turno creado correctamente",
+  "data": {
+    "id_turno": 1,
+    "nombre": "Noche",
+    "hora_inicio": "22:00:00",
+    "hora_fin": "06:00:00",
+    "duracion_horas": 8.0,
+    "cruza_medianoche": true,
+    "activo": true,
+    "creado_por": 1,
+    "actualizado_por": 1,
+    "fecha_creacion": "2026-06-23T10:00:00",
+    "fecha_actualizacion": "2026-06-23T10:00:00"
+  }
+}
+```
+
+### `PUT /api/turnos/<id>`
+
+Actualiza uno o varios de los campos `nombre`, `hora_inicio` y `hora_fin`.
+Cada cambio de horario recalcula la duración y si el turno cruza medianoche.
+No permite modificar desde el cliente el estado, los valores derivados ni
+los campos de auditoría.
+
+### `PATCH /api/turnos/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
+se conservan en la base de datos.
+
+## Disponibilidades
+
+Una disponibilidad indica si un empleado puede ser asignado a un turno en
+una fecha concreta. No puede existir más de un registro para la misma
+combinación de empleado, fecha y turno.
+
+### `GET /api/disponibilidades`
+
+Lista disponibilidades ordenadas por identificador. Admite los filtros
+opcionales `id_empleado`, `id_turno`, `fecha` (`YYYY-MM-DD`) y `disponible`
+(`true` o `false`). Los filtros pueden combinarse.
+
+```text
+GET /api/disponibilidades?id_turno=2&disponible=true
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Disponibilidades obtenidas correctamente",
+  "data": {
+    "disponibilidades": [
+      {
+        "id_disponibilidad": 1,
+        "id_empleado": 1,
+        "id_turno": 2,
+        "fecha": "2026-07-01",
+        "disponible": false,
+        "motivo": "Permiso médico",
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/disponibilidades/<id>`
+
+Obtiene una disponibilidad por identificador. Retorna `404` si no existe.
+
+### `POST /api/disponibilidades`
+
+Crea una disponibilidad. El empleado y el turno son obligatorios, deben
+existir y estar activos. `fecha` es obligatoria y usa el formato
+`YYYY-MM-DD`; `disponible` es booleano y toma `true` por defecto; `motivo` es
+opcional.
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 2,
+  "fecha": "2026-07-01",
+  "disponible": false,
+  "motivo": "Permiso médico"
+}
+```
+
+Una combinación duplicada de empleado, fecha y turno retorna `409` con
+`error_code` igual a `DISPONIBILIDAD_ALREADY_EXISTS`.
+
+### `PUT /api/disponibilidades/<id>`
+
+Actualiza uno o varios de los campos admitidos: `id_empleado`, `id_turno`,
+`fecha`, `disponible` y `motivo`. Se vuelven a validar las relaciones activas
+y la restricción de unicidad. Los campos de auditoría no se aceptan desde el
+cliente.
+
+### `DELETE /api/disponibilidades/<id>`
+
+Elimina físicamente la disponibilidad. A diferencia de los catálogos de
+cargos, empleados y turnos, este recurso representa una condición puntual de
+planificación y no maneja estado activo/inactivo. Retorna `404` si no existe.
+
+## Requerimientos de Turno
+
+Un requerimiento define cuántos empleados de un cargo se necesitan en una
+fecha y turno. Solo puede existir un requerimiento activo para una misma
+combinación de fecha, turno y cargo.
+
+### `GET /api/requerimientos`
+
+Lista los requerimientos activos ordenados por identificador. Admite los
+filtros opcionales `fecha` (`YYYY-MM-DD`), `id_turno`, `id_cargo` y `activo`.
+`activo` acepta `true` (valor predeterminado), `false` o `all`; todos los
+filtros pueden combinarse.
+
+```text
+GET /api/requerimientos?fecha=2026-07-01&id_turno=1&id_cargo=2
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Requerimientos obtenidos correctamente",
+  "data": {
+    "requerimientos": [
+      {
+        "id_requerimiento": 1,
+        "fecha": "2026-07-01",
+        "id_turno": 1,
+        "id_cargo": 2,
+        "cantidad_requerida": 3,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/requerimientos/<id>`
+
+Obtiene un requerimiento por identificador, incluido si está inactivo.
+Retorna `404` con `REQUERIMIENTO_NOT_FOUND` si no existe.
+
+### `POST /api/requerimientos`
+
+Crea un requerimiento activo. La fecha, el turno, el cargo y la cantidad son
+obligatorios. El turno y el cargo deben existir y estar activos; la cantidad
+debe ser un entero mayor a cero.
+
+```json
+{
+  "fecha": "2026-07-01",
+  "id_turno": 1,
+  "id_cargo": 2,
+  "cantidad_requerida": 3
+}
+```
+
+Un duplicado activo retorna `409` con `error_code` igual a
+`REQUERIMIENTO_ALREADY_EXISTS`.
+
+### `PUT /api/requerimientos/<id>`
+
+Actualiza uno o varios de los campos `fecha`, `id_turno`, `id_cargo` y
+`cantidad_requerida`. Se vuelven a validar las relaciones activas, la cantidad
+y la regla de unicidad. No permite modificar desde el cliente el estado ni los
+campos de auditoría.
+
+### `PATCH /api/requerimientos/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. El registro permanece en
+la base de datos y puede consultarse con `activo=false` o `activo=all`.

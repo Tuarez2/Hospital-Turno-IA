@@ -1,0 +1,72 @@
+from flask import Blueprint, request
+
+from controllers.requerimientos_controller import RequerimientosController
+from middleware.auth import active_user_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
+
+
+requerimientos_bp = Blueprint(
+    "requerimientos",
+    __name__,
+    url_prefix="/api/requerimientos",
+)
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@requerimientos_bp.route("", methods=["GET"])
+@active_user_required
+def listar_requerimientos():
+    return RequerimientosController.listar_requerimientos(
+        request.args.to_dict(flat=True)
+    )
+
+
+@requerimientos_bp.route("/<int:id_requerimiento>", methods=["GET"])
+@active_user_required
+def obtener_requerimiento(id_requerimiento):
+    return RequerimientosController.obtener_requerimiento(id_requerimiento)
+
+
+@requerimientos_bp.route("", methods=["POST"])
+@active_user_required
+def crear_requerimiento():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return RequerimientosController.crear_requerimiento(data)
+
+
+@requerimientos_bp.route("/<int:id_requerimiento>", methods=["PUT"])
+@active_user_required
+def actualizar_requerimiento(id_requerimiento):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return RequerimientosController.actualizar_requerimiento(
+        id_requerimiento,
+        data,
+    )
+
+
+@requerimientos_bp.route(
+    "/<int:id_requerimiento>/desactivar",
+    methods=["PATCH"],
+)
+@active_user_required
+def desactivar_requerimiento(id_requerimiento):
+    return RequerimientosController.desactivar_requerimiento(
+        id_requerimiento
+    )
