@@ -1,0 +1,599 @@
+# OptiShift AI
+
+**OptiShift AI** es un sistema web inteligente para la asignación automática de turnos de personal en entornos 24/7, desarrollado como proyecto académico de Inteligencia Artificial. El sistema utiliza una metaheurística basada en **algoritmo genético** para generar horarios considerando restricciones como descanso mínimo, disponibilidad, horas máximas semanales y compatibilidad entre cargos/habilidades de los empleados.
+
+El proyecto está orientado a escenarios donde la planificación manual de turnos puede generar sobrecarga laboral, errores de asignación o incumplimiento de restricciones operativas.
+
+---
+
+## Objetivo del proyecto
+
+Desarrollar una aplicación web que permita registrar empleados, cargos, turnos, disponibilidades y requerimientos de cobertura, para luego generar una propuesta de horario mediante un algoritmo genético que busque una asignación óptima o cercana a óptima.
+
+---
+
+## Problema que resuelve
+
+En organizaciones con operación continua, como hospitales, clínicas o centros de atención 24/7, la asignación manual de turnos puede presentar problemas como:
+
+* Sobrecarga de trabajo para ciertos empleados.
+* Falta de descanso adecuado entre turnos.
+* Asignación de personal sin el cargo o habilidad requerida.
+* Incumplimiento de horas máximas semanales.
+* Errores humanos en la planificación.
+* Dificultad para cubrir todos los turnos necesarios.
+
+OptiShift AI busca apoyar este proceso mediante una solución automatizada basada en inteligencia artificial.
+
+---
+
+## Alcance del MVP
+
+El alcance del proyecto se limita a un producto mínimo viable enfocado en la generación inteligente de horarios.
+
+### Funcionalidades principales
+
+* Autenticación de usuarios.
+* Gestión de roles básicos.
+* Gestión de cargos o habilidades principales.
+* Gestión de empleados.
+* Gestión de turnos.
+* Registro de disponibilidad de empleados.
+* Registro de requerimientos de personal por fecha, turno y cargo.
+* Generación automática de horarios mediante algoritmo genético.
+* Visualización del horario generado.
+* Almacenamiento del resultado en base de datos.
+
+### Funcionalidades fuera del alcance inicial
+
+* Nómina.
+* Control de asistencia.
+* Reportes avanzados.
+* Notificaciones automáticas.
+* Aplicación móvil.
+* Multiempresa o multihospital.
+* Gestión avanzada de permisos.
+* Control biométrico.
+* Exportación avanzada de reportes.
+* Optimización perfecta garantizada.
+
+---
+
+## Tecnologías utilizadas
+
+### Backend
+
+* Python
+* Flask
+* Flask-SQLAlchemy
+* Flask-Migrate
+* PyMySQL
+* MySQL
+
+### Frontend
+
+* Stitch
+* Tailwind CSS
+* HTML
+* JavaScript
+
+Las interfaces serán diseñadas en Stitch y exportadas con Tailwind CSS para integrarlas progresivamente con el backend.
+
+### Inteligencia Artificial
+
+* Algoritmo genético implementado en Python.
+* Función fitness personalizada.
+* Restricciones duras y blandas para evaluar la calidad del horario generado.
+
+### Control de versiones
+
+* Git
+* GitHub
+
+---
+
+## Metaheurística utilizada
+
+El proyecto utiliza un **algoritmo genético** para resolver el problema de asignación de turnos.
+
+Una posible solución representa un horario completo. Cada asignación de empleado a una fecha y turno puede interpretarse como un gen, mientras que el conjunto completo de asignaciones representa un cromosoma.
+
+El algoritmo evalúa cada solución mediante una función fitness, penalizando incumplimientos de restricciones.
+
+### Restricciones consideradas
+
+#### Restricciones duras
+
+* No asignar empleados inactivos.
+* No asignar empleados a cargos incompatibles.
+* No asignar un empleado a dos turnos solapados.
+* Respetar el descanso mínimo entre turnos.
+* No superar las horas máximas semanales.
+* Cubrir la cantidad mínima requerida por turno y cargo.
+* Considerar la disponibilidad del empleado.
+
+#### Restricciones blandas
+
+* Respetar preferencias de turno.
+* Balancear la carga laboral.
+* Reducir exceso de turnos nocturnos.
+* Evitar asignaciones poco convenientes cuando existan mejores alternativas.
+
+---
+
+## Modelo de base de datos
+
+El sistema utiliza una base de datos relacional en MySQL. Las principales entidades del modelo son:
+
+### Roles
+
+Define los tipos de usuario del sistema.
+
+Ejemplos:
+
+* Administrador
+* Planificador
+* Empleado
+
+### Usuarios
+
+Representa las credenciales de acceso al sistema.
+
+Cada empleado tendrá un usuario asociado para poder iniciar sesión y consultar su horario.
+
+### Cargos
+
+Representa el cargo o habilidad principal del empleado.
+
+Ejemplos:
+
+* Enfermero
+* Auxiliar
+* Médico
+* Supervisor
+
+Para el MVP, el cargo funciona como la habilidad principal usada por el algoritmo.
+
+### Empleados
+
+Representa al personal que puede ser asignado a los turnos.
+
+Contiene información como cédula, nombres, apellidos, teléfono, cargo, horas contratadas y horas máximas semanales.
+
+### Turnos
+
+Define los bloques horarios disponibles.
+
+Ejemplos:
+
+* Mañana
+* Tarde
+* Noche
+
+También permite manejar turnos que cruzan la medianoche.
+
+### Disponibilidades
+
+Indica si un empleado está disponible o no para trabajar en una fecha y turno específicos.
+
+### Preferencias de turno
+
+Permite registrar preferencias del empleado respecto a determinados turnos.
+
+Estas preferencias se consideran restricciones blandas dentro del algoritmo.
+
+### Requerimientos de turno
+
+Define cuántos empleados de cada cargo se necesitan para una fecha y turno determinados.
+
+Esta tabla es fundamental para que el algoritmo sepa qué debe cubrir.
+
+### Horarios
+
+Representa la cabecera de un horario generado por el algoritmo.
+
+Incluye el rango de fechas, estado, puntaje fitness y penalizaciones.
+
+### Horario detalles
+
+Representa cada asignación específica dentro de un horario generado.
+
+Ejemplo:
+
+* Fecha
+* Turno
+* Empleado
+* Cargo
+
+---
+
+## Estructura del proyecto
+
+```text
+OptiShift_AI/
+│
+├── app.py
+├── config.py
+├── requirements.txt
+├── .env
+├── .gitignore
+├── README.md
+│
+├── database/
+│   ├── connection.py
+│   ├── schema.sql
+│   ├── seed.sql
+│   └── migrations/
+│
+├── models/
+│   ├── __init__.py
+│   ├── rol.py
+│   ├── usuario.py
+│   ├── cargo.py
+│   ├── empleado.py
+│   ├── turno.py
+│   ├── disponibilidad.py
+│   ├── preferencia_turno.py
+│   ├── requerimiento_turno.py
+│   ├── horario.py
+│   └── horario_detalle.py
+│
+├── routes/
+│   ├── auth_routes.py
+│   ├── cargos_routes.py
+│   ├── empleados_routes.py
+│   ├── turnos_routes.py
+│   ├── disponibilidades_routes.py
+│   ├── requerimientos_routes.py
+│   └── horarios_routes.py
+│
+├── controllers/
+│   ├── auth_controller.py
+│   ├── cargos_controller.py
+│   ├── empleados_controller.py
+│   ├── turnos_controller.py
+│   ├── disponibilidades_controller.py
+│   ├── requerimientos_controller.py
+│   └── horarios_controller.py
+│
+├── services/
+│   ├── auth_service.py
+│   ├── cargo_service.py
+│   ├── empleado_service.py
+│   ├── turno_service.py
+│   ├── disponibilidad_service.py
+│   ├── requerimiento_service.py
+│   ├── horario_service.py
+│   └── algoritmo_service.py
+│
+├── algorithms/
+│   ├── __init__.py
+│   ├── genetic_scheduler.py
+│   ├── fitness.py
+│   ├── chromosome.py
+│   └── constraints.py
+│
+├── utils/
+│   ├── responses.py
+│   ├── validators.py
+│   └── decorators.py
+│
+├── tests/
+│   ├── test_auth.py
+│   ├── test_cargos.py
+│   ├── test_empleados.py
+│   ├── test_turnos.py
+│   └── test_algoritmo.py
+│
+├── docs/
+│   ├── api_endpoints.md
+│   ├── alcance_mvp.md
+│   └── algoritmo_genetico.md
+│
+├── templates/
+│   ├── base.html
+│   ├── auth/
+│   ├── dashboard/
+│   ├── empleados/
+│   ├── cargos/
+│   ├── turnos/
+│   ├── horarios/
+│   └── errores/
+│
+└── static/
+    ├── css/
+    ├── js/
+    └── img/
+```
+
+---
+
+## Instalación y configuración
+
+### 1. Clonar el repositorio
+
+```bash
+git clone <https://github.com/Tuarez2/Hospital-Turno-IA.git>
+cd OptiShift_AI
+```
+
+### 2. Crear entorno virtual
+
+```bash
+python -m venv venv
+```
+
+### 3. Activar entorno virtual
+
+En Windows:
+
+```bash
+venv\Scripts\activate
+```
+
+En Linux o macOS:
+
+```bash
+source venv/bin/activate
+```
+
+### 4. Instalar dependencias
+
+```bash
+pip install -r requirements.txt
+```
+
+### 5. Configurar variables de entorno
+
+Crear un archivo `.env` en la raíz del proyecto.
+
+Ejemplo:
+
+```env
+FLASK_APP=app.py
+FLASK_ENV=development
+
+SECRET_KEY=clave_secreta_de_desarrollo
+
+MYSQL_HOST=localhost
+MYSQL_USER=root
+MYSQL_PASSWORD=tu_password
+MYSQL_DB=optishift_ai_db
+```
+
+### 6. Ejecutar migraciones
+
+```bash
+flask db init
+flask db migrate -m "Migracion inicial"
+flask db upgrade
+```
+
+### 7. Ejecutar la aplicación
+
+```bash
+flask run
+```
+
+La aplicación estará disponible en:
+
+```text
+http://127.0.0.1:5000
+```
+
+---
+
+## Flujo general del sistema
+
+```text
+1. El administrador o planificador inicia sesión.
+2. Registra cargos.
+3. Registra empleados.
+4. Registra turnos.
+5. Define disponibilidad de empleados.
+6. Define requerimientos de cobertura por fecha, turno y cargo.
+7. Ejecuta el algoritmo genético.
+8. El sistema genera una propuesta de horario.
+9. El horario se guarda en la base de datos.
+10. Los empleados pueden iniciar sesión y consultar sus turnos asignados.
+```
+
+---
+
+## Endpoints principales previstos
+
+### Autenticación
+
+```text
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
+```
+
+### Cargos
+
+```text
+GET    /api/cargos
+GET    /api/cargos/<id>
+POST   /api/cargos
+PUT    /api/cargos/<id>
+PATCH  /api/cargos/<id>/desactivar
+```
+
+### Empleados
+
+```text
+GET    /api/empleados
+GET    /api/empleados/<id>
+POST   /api/empleados
+PUT    /api/empleados/<id>
+PATCH  /api/empleados/<id>/desactivar
+```
+
+### Turnos
+
+```text
+GET    /api/turnos
+GET    /api/turnos/<id>
+POST   /api/turnos
+PUT    /api/turnos/<id>
+PATCH  /api/turnos/<id>/desactivar
+```
+
+### Disponibilidades
+
+```text
+GET    /api/disponibilidades
+POST   /api/disponibilidades
+PUT    /api/disponibilidades/<id>
+DELETE /api/disponibilidades/<id>
+```
+
+### Requerimientos
+
+```text
+GET    /api/requerimientos
+POST   /api/requerimientos
+PUT    /api/requerimientos/<id>
+DELETE /api/requerimientos/<id>
+```
+
+### Horarios
+
+```text
+POST /api/horarios/generar
+GET  /api/horarios
+GET  /api/horarios/<id>
+GET  /api/horarios/<id>/detalles
+```
+
+---
+
+## Estado actual del desarrollo
+
+El proyecto se encuentra en desarrollo.
+
+Avances principales:
+
+* Estructura base del proyecto definida.
+* Modelos principales planificados.
+* Base de datos diseñada para el MVP.
+* Autenticación backend implementada o en proceso de integración.
+* Flujo de ramas definido con Git.
+* Diseño de interfaces planificado con Stitch y Tailwind CSS.
+* Algoritmo genético definido como núcleo de inteligencia artificial del sistema.
+
+---
+
+## Flujo de trabajo con Git
+
+El desarrollo se maneja con ramas por funcionalidad.
+
+Rama principal de integración:
+
+```bash
+desarrollo
+```
+
+Ejemplo de flujo:
+
+```bash
+git checkout desarrollo
+git pull origin desarrollo
+git checkout -b feature/crud-empleados
+```
+
+Después de terminar una funcionalidad:
+
+```bash
+git status
+git add .
+git commit -m "feat: implementar CRUD de empleados"
+git checkout desarrollo
+git merge feature/crud-empleados
+git push origin desarrollo
+```
+
+---
+
+## Convenciones del proyecto
+
+### Nombres de ramas
+
+```text
+feature/nombre-funcionalidad
+fix/nombre-correccion
+refactor/nombre-refactorizacion
+```
+
+### Ejemplos
+
+```text
+feature/crud-cargos
+feature/crud-empleados
+feature/algoritmo-genetico
+fix/login-validaciones
+refactor/estructura-servicios
+```
+
+### Mensajes de commit
+
+```text
+feat: agregar nueva funcionalidad
+fix: corregir error
+refactor: mejorar estructura interna
+docs: actualizar documentación
+test: agregar o corregir pruebas
+```
+
+---
+
+## Pruebas
+
+Para ejecutar pruebas:
+
+```bash
+python -m pytest
+```
+
+También se pueden ejecutar archivos de prueba individuales:
+
+```bash
+python tests/test_auth.py
+```
+
+---
+
+## Presentación académica
+
+El proyecto puede presentarse como:
+
+> Sistema inteligente de asignación automática de turnos 24/7 mediante algoritmo genético, considerando restricciones de descanso, disponibilidad, horas máximas y compatibilidad entre cargos del personal.
+
+El valor principal del proyecto no está en ser un sistema administrativo completo, sino en demostrar cómo una metaheurística puede apoyar la toma de decisiones en la planificación de turnos.
+
+---
+
+## Autores
+
+* Cristhian Tuárez
+* María Monserrate Intriago Vélez
+
+---
+
+## Estado del proyecto
+
+Proyecto académico en desarrollo.
+
+Periodo estimado:
+
+```text
+Junio 2026 - Agosto 2026
+```
+
+---
+
+## Licencia
+
+Este proyecto fue desarrollado con fines académicos.
