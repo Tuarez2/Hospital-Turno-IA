@@ -78,6 +78,18 @@ class Usuario(UserMixin, db.Model):
         back_populates="actualizador",
         lazy=True,
     )
+    requerimientos_creados = db.relationship(
+        "RequerimientoTurno",
+        foreign_keys="RequerimientoTurno.creado_por",
+        back_populates="creador",
+        lazy=True,
+    )
+    requerimientos_actualizados = db.relationship(
+        "RequerimientoTurno",
+        foreign_keys="RequerimientoTurno.actualizado_por",
+        back_populates="actualizador",
+        lazy=True,
+    )
     horarios_creados = db.relationship(
         "Horario",
         foreign_keys="Horario.creado_por",

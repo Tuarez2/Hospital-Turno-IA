@@ -1,4 +1,4 @@
-# API de Cargos, Empleados, Turnos y Disponibilidades
+# API de Cargos, Empleados, Turnos, Disponibilidades y Requerimientos
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -271,3 +271,81 @@ cliente.
 Elimina físicamente la disponibilidad. A diferencia de los catálogos de
 cargos, empleados y turnos, este recurso representa una condición puntual de
 planificación y no maneja estado activo/inactivo. Retorna `404` si no existe.
+
+## Requerimientos de Turno
+
+Un requerimiento define cuántos empleados de un cargo se necesitan en una
+fecha y turno. Solo puede existir un requerimiento activo para una misma
+combinación de fecha, turno y cargo.
+
+### `GET /api/requerimientos`
+
+Lista los requerimientos activos ordenados por identificador. Admite los
+filtros opcionales `fecha` (`YYYY-MM-DD`), `id_turno`, `id_cargo` y `activo`.
+`activo` acepta `true` (valor predeterminado), `false` o `all`; todos los
+filtros pueden combinarse.
+
+```text
+GET /api/requerimientos?fecha=2026-07-01&id_turno=1&id_cargo=2
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Requerimientos obtenidos correctamente",
+  "data": {
+    "requerimientos": [
+      {
+        "id_requerimiento": 1,
+        "fecha": "2026-07-01",
+        "id_turno": 1,
+        "id_cargo": 2,
+        "cantidad_requerida": 3,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/requerimientos/<id>`
+
+Obtiene un requerimiento por identificador, incluido si está inactivo.
+Retorna `404` con `REQUERIMIENTO_NOT_FOUND` si no existe.
+
+### `POST /api/requerimientos`
+
+Crea un requerimiento activo. La fecha, el turno, el cargo y la cantidad son
+obligatorios. El turno y el cargo deben existir y estar activos; la cantidad
+debe ser un entero mayor a cero.
+
+```json
+{
+  "fecha": "2026-07-01",
+  "id_turno": 1,
+  "id_cargo": 2,
+  "cantidad_requerida": 3
+}
+```
+
+Un duplicado activo retorna `409` con `error_code` igual a
+`REQUERIMIENTO_ALREADY_EXISTS`.
+
+### `PUT /api/requerimientos/<id>`
+
+Actualiza uno o varios de los campos `fecha`, `id_turno`, `id_cargo` y
+`cantidad_requerida`. Se vuelven a validar las relaciones activas, la cantidad
+y la regla de unicidad. No permite modificar desde el cliente el estado ni los
+campos de auditoría.
+
+### `PATCH /api/requerimientos/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. El registro permanece en
+la base de datos y puede consultarse con `activo=false` o `activo=all`.
