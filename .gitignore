@@ -108,3 +108,10 @@ temp/
 *.swp
 *.orig
 *~
+
+# =========================
+# EXPORTS DE STITCH
+# =========================
+frontend/stitch_exports/**/node_modules/
+frontend/stitch_exports/**/*.zip
+frontend/stitch_exports/**/*.tar.gz

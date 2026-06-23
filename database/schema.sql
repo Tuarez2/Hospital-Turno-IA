@@ -1,0 +1,1 @@
+-- Esquema SQL de referencia. La evolución versionada vive en migrations/.

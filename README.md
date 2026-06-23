@@ -215,7 +215,7 @@ OptiShift_AI/
 ├── app.py
 ├── config.py
 ├── requirements.txt
-├── .env
+├── .env.example
 ├── .gitignore
 ├── README.md
 │
@@ -273,6 +273,12 @@ OptiShift_AI/
 │   ├── chromosome.py
 │   └── constraints.py
 │
+├── frontend/
+│   ├── README.md
+│   ├── integration_notes.md
+│   └── stitch_exports/
+│       └── README.md
+│
 ├── utils/
 │   ├── responses.py
 │   ├── validators.py
@@ -286,12 +292,14 @@ OptiShift_AI/
 │   └── test_algoritmo.py
 │
 ├── docs/
-│   ├── api_endpoints.md
-│   ├── alcance_mvp.md
+│   ├── api.md
+│   ├── estructura_proyecto.md
 │   └── algoritmo_genetico.md
 │
 ├── templates/
-│   ├── base.html
+│   ├── layouts/
+│   │   └── base.html
+│   ├── partials/
 │   ├── auth/
 │   ├── dashboard/
 │   ├── empleados/
@@ -302,9 +310,20 @@ OptiShift_AI/
 │
 └── static/
     ├── css/
+    │   ├── app.css
+    │   └── tailwind.css
     ├── js/
+    │   ├── app.js
+    │   ├── api/
+    │   │   └── client.js
+    │   └── modules/
     └── img/
 ```
+
+La descripción detallada y actualizada de cada área está en
+[`docs/estructura_proyecto.md`](docs/estructura_proyecto.md). Los diseños de
+Stitch se conservan como referencia y se integran progresivamente con Tailwind,
+templates y JavaScript modular según [`frontend/README.md`](frontend/README.md).
 
 ---
 

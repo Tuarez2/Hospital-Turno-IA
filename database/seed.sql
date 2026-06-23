@@ -1,0 +1,1 @@
+-- Datos iniciales de referencia. Mantener sincronizado con el modelo vigente.
