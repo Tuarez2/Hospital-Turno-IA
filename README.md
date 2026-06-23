@@ -577,7 +577,7 @@ El valor principal del proyecto no está en ser un sistema administrativo comple
 
 ## Autores
 
-* Cristhian Tuárez
+* Cristhian Elias Tuárez Cedeño
 * María Monserrate Intriago Vélez
 
 ---
