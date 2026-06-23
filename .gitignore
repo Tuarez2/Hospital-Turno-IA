@@ -101,6 +101,8 @@ Desktop.ini
 # =========================
 # ARCHIVOS TEMPORALES
 # =========================
+tmp/
+temp/
 *.tmp
 *.bak
 *.swp

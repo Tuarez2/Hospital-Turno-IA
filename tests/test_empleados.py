@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 from database.connection import db
 from models.cargo import Cargo
+from models.empleado import Empleado
 from models.rol import Rol
 from models.usuario import Usuario
 
@@ -143,6 +144,11 @@ class EmpleadoApiTestCase(unittest.TestCase):
         )
         self.assertIsNotNone(data["fecha_creacion"])
         self.assertIsNotNone(data["fecha_actualizacion"])
+
+        persisted = db.session.get(Empleado, data["id_empleado"])
+        self.assertIs(persisted.usuario, self.usuario)
+        self.assertIs(self.usuario.empleado, persisted)
+        self.assertIn(persisted, self.cargo.empleados)
 
         detail = self.client.get(f"/api/empleados/{data['id_empleado']}")
         self.assertEqual(detail.status_code, 200)
@@ -305,6 +311,10 @@ class EmpleadoApiTestCase(unittest.TestCase):
             response.get_json()["data"]["actualizado_por"],
             self.admin.id_usuario,
         )
+
+        persisted = db.session.get(Empleado, empleado["id_empleado"])
+        self.assertIsNotNone(persisted)
+        self.assertFalse(persisted.activo)
 
     def test_rejects_duplicate_cedula_and_assigned_usuario(self):
         self.authenticate()
