@@ -16,7 +16,5 @@ class GeneracionIA(db.Model):
     fecha_creacion = db.Column(db.DateTime, nullable=True)
     fecha_actualizacion = db.Column(db.DateTime, nullable=True)
 
-    horarios = db.relationship("Horario", back_populates="generacion", lazy=True)
-
     def __repr__(self):
         return f"<GeneracionIA {self.id_generacion} - {self.estado}>"

@@ -1,3 +1,6 @@
+from datetime import datetime
+from decimal import Decimal
+
 from database.connection import db
 
 
@@ -11,14 +14,26 @@ class Empleado(db.Model):
     nombres = db.Column(db.String(100), nullable=False)
     apellidos = db.Column(db.String(100), nullable=False)
     telefono = db.Column(db.String(20), nullable=True)
-    horas_contratadas = db.Column(db.Integer, nullable=False)
-    horas_maximas_semana = db.Column(db.Integer, nullable=False)
-    fecha_ingreso = db.Column(db.Date, nullable=False)
+    horas_contratadas = db.Column(
+        db.Numeric(5, 2),
+        nullable=False,
+        default=Decimal("40.00"),
+    )
+    horas_maximas_semana = db.Column(
+        db.Numeric(5, 2),
+        nullable=False,
+        default=Decimal("48.00"),
+    )
+    fecha_ingreso = db.Column(db.Date, nullable=True)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     creado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
     actualizado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
-    fecha_creacion = db.Column(db.DateTime, nullable=True)
-    fecha_actualizacion = db.Column(db.DateTime, nullable=True)
+    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_actualizacion = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
 
     usuario = db.relationship("Usuario", foreign_keys=[id_usuario], back_populates="empleado", lazy=True)
     cargo = db.relationship("Cargo", back_populates="empleados", lazy=True)
@@ -36,7 +51,11 @@ class Empleado(db.Model):
     )
     disponibilidades = db.relationship("Disponibilidad", back_populates="empleado", lazy=True)
     preferencias_turno = db.relationship("PreferenciaTurno", back_populates="empleado", lazy=True)
-    horarios = db.relationship("Horario", back_populates="empleado", lazy=True)
+    horario_detalles = db.relationship(
+        "HorarioDetalle",
+        back_populates="empleado",
+        lazy=True,
+    )
     solicitudes_permiso = db.relationship("SolicitudPermiso", back_populates="empleado", lazy=True)
 
     def __repr__(self):
@@ -51,8 +70,16 @@ class Empleado(db.Model):
             "nombres": self.nombres,
             "apellidos": self.apellidos,
             "telefono": self.telefono,
-            "horas_contratadas": self.horas_contratadas,
-            "horas_maximas_semana": self.horas_maximas_semana,
+            "horas_contratadas": (
+                float(self.horas_contratadas)
+                if self.horas_contratadas is not None
+                else None
+            ),
+            "horas_maximas_semana": (
+                float(self.horas_maximas_semana)
+                if self.horas_maximas_semana is not None
+                else None
+            ),
             "fecha_ingreso": (
                 self.fecha_ingreso.isoformat() if self.fecha_ingreso else None
             ),
