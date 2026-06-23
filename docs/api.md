@@ -1,4 +1,4 @@
-# API de Cargos, Empleados y Turnos
+# API de Cargos, Empleados, Turnos y Disponibilidades
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -192,3 +192,82 @@ los campos de auditoría.
 
 Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
 se conservan en la base de datos.
+
+## Disponibilidades
+
+Una disponibilidad indica si un empleado puede ser asignado a un turno en
+una fecha concreta. No puede existir más de un registro para la misma
+combinación de empleado, fecha y turno.
+
+### `GET /api/disponibilidades`
+
+Lista disponibilidades ordenadas por identificador. Admite los filtros
+opcionales `id_empleado`, `id_turno`, `fecha` (`YYYY-MM-DD`) y `disponible`
+(`true` o `false`). Los filtros pueden combinarse.
+
+```text
+GET /api/disponibilidades?id_turno=2&disponible=true
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Disponibilidades obtenidas correctamente",
+  "data": {
+    "disponibilidades": [
+      {
+        "id_disponibilidad": 1,
+        "id_empleado": 1,
+        "id_turno": 2,
+        "fecha": "2026-07-01",
+        "disponible": false,
+        "motivo": "Permiso médico",
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/disponibilidades/<id>`
+
+Obtiene una disponibilidad por identificador. Retorna `404` si no existe.
+
+### `POST /api/disponibilidades`
+
+Crea una disponibilidad. El empleado y el turno son obligatorios, deben
+existir y estar activos. `fecha` es obligatoria y usa el formato
+`YYYY-MM-DD`; `disponible` es booleano y toma `true` por defecto; `motivo` es
+opcional.
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 2,
+  "fecha": "2026-07-01",
+  "disponible": false,
+  "motivo": "Permiso médico"
+}
+```
+
+Una combinación duplicada de empleado, fecha y turno retorna `409` con
+`error_code` igual a `DISPONIBILIDAD_ALREADY_EXISTS`.
+
+### `PUT /api/disponibilidades/<id>`
+
+Actualiza uno o varios de los campos admitidos: `id_empleado`, `id_turno`,
+`fecha`, `disponible` y `motivo`. Se vuelven a validar las relaciones activas
+y la restricción de unicidad. Los campos de auditoría no se aceptan desde el
+cliente.
+
+### `DELETE /api/disponibilidades/<id>`
+
+Elimina físicamente la disponibilidad. A diferencia de los catálogos de
+cargos, empleados y turnos, este recurso representa una condición puntual de
+planificación y no maneja estado activo/inactivo. Retorna `404` si no existe.
