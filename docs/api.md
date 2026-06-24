@@ -448,3 +448,89 @@ desde el cliente.
 Realiza una baja lógica asignando `activo = false`. El registro se conserva y
 puede consultarse con `activo=false` o `activo=all`. Tras desactivarlo, se puede
 crear una nueva preferencia activa para el mismo empleado y turno.
+
+## Horarios
+
+Un horario es la cabecera de un resultado de planificación. Sus asignaciones
+se guardan como detalles independientes, de modo que este módulo puede recibir
+posteriormente los resultados del algoritmo genético sin acoplarse a él.
+
+Todos los endpoints requieren un usuario autenticado y activo.
+
+### `GET /api/horarios`
+
+Lista los horarios activos ordenados por identificador. Admite los filtros
+opcionales `estado`, `fecha_inicio`, `fecha_fin` y `activo`. Las fechas usan
+el formato `YYYY-MM-DD`; `activo` acepta `true` (predeterminado), `false` o
+`all`.
+
+```text
+GET /api/horarios?estado=BORRADOR&fecha_inicio=2026-07-01
+```
+
+### `GET /api/horarios/<id>`
+
+Obtiene una cabecera por identificador, incluso si está inactiva. Retorna
+`404` con `HORARIO_NOT_FOUND` cuando no existe.
+
+### `POST /api/horarios`
+
+Crea un horario activo. `nombre`, `fecha_inicio`, `fecha_fin` y `estado` son
+obligatorios. La fecha final no puede ser anterior a la inicial. Los estados
+permitidos son `BORRADOR`, `GENERADO`, `APROBADO` y `CANCELADO`.
+`fitness_score` es numérico y opcional. `penalizaciones` acepta texto, un
+objeto JSON o una lista JSON; las estructuras JSON se almacenan serializadas.
+
+```json
+{
+  "nombre": "Horario semana 1 julio 2026",
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
+  "estado": "BORRADOR"
+}
+```
+
+### `PUT /api/horarios/<id>`
+
+Actualiza uno o varios campos admitidos en la creación. Si se modifica el
+rango, ningún detalle existente puede quedar fuera de las nuevas fechas. Los
+campos de auditoría y `activo` no se aceptan desde el cliente.
+
+### `PATCH /api/horarios/<id>/desactivar`
+
+Realiza una baja lógica. La cabecera y sus detalles permanecen almacenados;
+no se pueden agregar nuevas asignaciones a un horario inactivo.
+
+### `GET /api/horarios/<id>/detalles`
+
+Lista las asignaciones del horario. Admite los filtros opcionales `fecha`,
+`id_turno`, `id_empleado` e `id_cargo`.
+
+```text
+GET /api/horarios/1/detalles?fecha=2026-07-01&id_turno=1
+```
+
+### `POST /api/horarios/<id>/detalles`
+
+Agrega una asignación a un horario activo. El horario, turno, empleado y cargo
+deben existir y estar activos; el empleado debe pertenecer al cargo indicado y
+la fecha debe estar dentro del rango de la cabecera.
+
+```json
+{
+  "fecha": "2026-07-01",
+  "id_turno": 1,
+  "id_empleado": 3,
+  "id_cargo": 2
+}
+```
+
+No se puede asignar dos veces al mismo empleado en la misma fecha y turno del
+mismo horario. El duplicado retorna `409` con
+`HORARIO_DETALLE_ALREADY_EXISTS`.
+
+### `DELETE /api/horarios/<id>/detalles/<id_detalle>`
+
+Elimina físicamente una asignación del horario. Retorna `404` con
+`HORARIO_DETALLE_NOT_FOUND` si el detalle no existe o pertenece a otra
+cabecera.
