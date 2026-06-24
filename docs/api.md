@@ -1,4 +1,4 @@
-# API de Cargos, Empleados, Turnos, Disponibilidades y Requerimientos
+# API de Cargos, Empleados, Turnos, Disponibilidades, Requerimientos y Preferencias
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -349,3 +349,102 @@ campos de auditoría.
 
 Realiza una baja lógica asignando `activo = false`. El registro permanece en
 la base de datos y puede consultarse con `activo=false` o `activo=all`.
+
+## Preferencias de Turno
+
+Una preferencia expresa si un empleado prefiere (`PREFERIDO`) o desea evitar
+(`EVITAR`) un turno, junto con un peso entero positivo que representa su
+importancia. Solo puede existir una preferencia activa para una misma
+combinación de empleado y turno.
+
+### `GET /api/preferencias-turno`
+
+Lista las preferencias activas ordenadas por identificador. Admite los filtros
+opcionales `id_empleado`, `id_turno`, `tipo_preferencia` y `activo`. El filtro
+`activo` acepta `true` (valor predeterminado), `false` o `all`; los filtros se
+pueden combinar.
+
+```text
+GET /api/preferencias-turno?id_empleado=1&activo=true
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Preferencias de turno obtenidas correctamente",
+  "data": {
+    "preferencias": [
+      {
+        "id_preferencia": 1,
+        "id_empleado": 1,
+        "id_turno": 2,
+        "tipo_preferencia": "PREFERIDO",
+        "peso": 3,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/preferencias-turno/<id>`
+
+Obtiene una preferencia por identificador, incluida si está inactiva. Retorna
+`404` con `PREFERENCIA_NOT_FOUND` si no existe.
+
+### `POST /api/preferencias-turno`
+
+Crea una preferencia activa. `id_empleado`, `id_turno`, `tipo_preferencia` y
+`peso` son obligatorios. El empleado y el turno deben existir y estar activos;
+el tipo solo puede ser `PREFERIDO` o `EVITAR`, y el peso debe ser un entero
+mayor a cero.
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 2,
+  "tipo_preferencia": "PREFERIDO",
+  "peso": 3
+}
+```
+
+Ejemplo para evitar un turno:
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 3,
+  "tipo_preferencia": "EVITAR",
+  "peso": 2
+}
+```
+
+Un duplicado activo para el mismo empleado y turno retorna `409` con
+`error_code` igual a `PREFERENCIA_ALREADY_EXISTS`.
+
+### `PUT /api/preferencias-turno/<id>`
+
+Actualiza uno o varios campos entre `id_empleado`, `id_turno`,
+`tipo_preferencia` y `peso`. Se vuelven a validar las relaciones activas, el
+tipo, el peso y la unicidad. El estado y los campos de auditoría no se aceptan
+desde el cliente.
+
+```json
+{
+  "tipo_preferencia": "EVITAR",
+  "peso": 2
+}
+```
+
+### `PATCH /api/preferencias-turno/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. El registro se conserva y
+puede consultarse con `activo=false` o `activo=all`. Tras desactivarlo, se puede
+crear una nueva preferencia activa para el mismo empleado y turno.

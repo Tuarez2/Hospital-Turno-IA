@@ -1,1 +1,70 @@
-"""Blueprint reservado para preferencias de turno."""
+from flask import Blueprint, request
+
+from controllers.preferencias_controller import PreferenciasController
+from middleware.auth import active_user_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
+
+
+preferencias_bp = Blueprint(
+    "preferencias_turno",
+    __name__,
+    url_prefix="/api/preferencias-turno",
+)
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@preferencias_bp.route("", methods=["GET"])
+@active_user_required
+def listar_preferencias():
+    return PreferenciasController.listar_preferencias(
+        request.args.to_dict(flat=True)
+    )
+
+
+@preferencias_bp.route("/<int:id_preferencia>", methods=["GET"])
+@active_user_required
+def obtener_preferencia(id_preferencia):
+    return PreferenciasController.obtener_preferencia(id_preferencia)
+
+
+@preferencias_bp.route("", methods=["POST"])
+@active_user_required
+def crear_preferencia():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return PreferenciasController.crear_preferencia(data)
+
+
+@preferencias_bp.route("/<int:id_preferencia>", methods=["PUT"])
+@active_user_required
+def actualizar_preferencia(id_preferencia):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return PreferenciasController.actualizar_preferencia(
+        id_preferencia,
+        data,
+    )
+
+
+@preferencias_bp.route(
+    "/<int:id_preferencia>/desactivar",
+    methods=["PATCH"],
+)
+@active_user_required
+def desactivar_preferencia(id_preferencia):
+    return PreferenciasController.desactivar_preferencia(id_preferencia)
