@@ -28,9 +28,22 @@ class HorarioDetalle(db.Model):
         db.ForeignKey("cargos.id_cargo"),
         nullable=False,
     )
-    penalizacion = db.Column(db.Integer, default=0)
-    observacion = db.Column(db.Text, nullable=True)
+    creado_por = db.Column(
+        db.Integer,
+        db.ForeignKey("usuarios.id_usuario"),
+        nullable=True,
+    )
+    actualizado_por = db.Column(
+        db.Integer,
+        db.ForeignKey("usuarios.id_usuario"),
+        nullable=True,
+    )
     fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_actualizacion = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
 
     __table_args__ = (
         db.UniqueConstraint(
@@ -62,9 +75,14 @@ class HorarioDetalle(db.Model):
             "id_turno": self.id_turno,
             "id_empleado": self.id_empleado,
             "id_cargo": self.id_cargo,
-            "penalizacion": self.penalizacion,
-            "observacion": self.observacion,
+            "creado_por": self.creado_por,
+            "actualizado_por": self.actualizado_por,
             "fecha_creacion": (
                 self.fecha_creacion.isoformat() if self.fecha_creacion else None
+            ),
+            "fecha_actualizacion": (
+                self.fecha_actualizacion.isoformat()
+                if self.fecha_actualizacion
+                else None
             ),
         }

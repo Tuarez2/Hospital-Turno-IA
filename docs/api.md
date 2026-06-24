@@ -1,4 +1,4 @@
-# API de Cargos, Empleados, Turnos, Disponibilidades y Requerimientos
+# API de Cargos, Empleados, Turnos, Disponibilidades, Requerimientos y Preferencias
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -349,3 +349,259 @@ campos de auditoría.
 
 Realiza una baja lógica asignando `activo = false`. El registro permanece en
 la base de datos y puede consultarse con `activo=false` o `activo=all`.
+
+## Preferencias de Turno
+
+Una preferencia expresa si un empleado prefiere (`PREFERIDO`) o desea evitar
+(`EVITAR`) un turno, junto con un peso entero positivo que representa su
+importancia. Solo puede existir una preferencia activa para una misma
+combinación de empleado y turno.
+
+### `GET /api/preferencias-turno`
+
+Lista las preferencias activas ordenadas por identificador. Admite los filtros
+opcionales `id_empleado`, `id_turno`, `tipo_preferencia` y `activo`. El filtro
+`activo` acepta `true` (valor predeterminado), `false` o `all`; los filtros se
+pueden combinar.
+
+```text
+GET /api/preferencias-turno?id_empleado=1&activo=true
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "message": "Preferencias de turno obtenidas correctamente",
+  "data": {
+    "preferencias": [
+      {
+        "id_preferencia": 1,
+        "id_empleado": 1,
+        "id_turno": 2,
+        "tipo_preferencia": "PREFERIDO",
+        "peso": 3,
+        "activo": true,
+        "creado_por": 1,
+        "actualizado_por": 1,
+        "fecha_creacion": "2026-06-23T10:00:00",
+        "fecha_actualizacion": "2026-06-23T10:00:00"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+### `GET /api/preferencias-turno/<id>`
+
+Obtiene una preferencia por identificador, incluida si está inactiva. Retorna
+`404` con `PREFERENCIA_NOT_FOUND` si no existe.
+
+### `POST /api/preferencias-turno`
+
+Crea una preferencia activa. `id_empleado`, `id_turno`, `tipo_preferencia` y
+`peso` son obligatorios. El empleado y el turno deben existir y estar activos;
+el tipo solo puede ser `PREFERIDO` o `EVITAR`, y el peso debe ser un entero
+mayor a cero.
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 2,
+  "tipo_preferencia": "PREFERIDO",
+  "peso": 3
+}
+```
+
+Ejemplo para evitar un turno:
+
+```json
+{
+  "id_empleado": 1,
+  "id_turno": 3,
+  "tipo_preferencia": "EVITAR",
+  "peso": 2
+}
+```
+
+Un duplicado activo para el mismo empleado y turno retorna `409` con
+`error_code` igual a `PREFERENCIA_ALREADY_EXISTS`.
+
+### `PUT /api/preferencias-turno/<id>`
+
+Actualiza uno o varios campos entre `id_empleado`, `id_turno`,
+`tipo_preferencia` y `peso`. Se vuelven a validar las relaciones activas, el
+tipo, el peso y la unicidad. El estado y los campos de auditoría no se aceptan
+desde el cliente.
+
+```json
+{
+  "tipo_preferencia": "EVITAR",
+  "peso": 2
+}
+```
+
+### `PATCH /api/preferencias-turno/<id>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. El registro se conserva y
+puede consultarse con `activo=false` o `activo=all`. Tras desactivarlo, se puede
+crear una nueva preferencia activa para el mismo empleado y turno.
+
+## Horarios
+
+Un horario es la cabecera de un resultado de planificación. Sus asignaciones
+se guardan como detalles independientes, de modo que este módulo puede recibir
+posteriormente los resultados del algoritmo genético sin acoplarse a él.
+
+Todos los endpoints requieren un usuario autenticado y activo.
+
+### `POST /api/horarios/generar`
+
+Genera y persiste automáticamente un horario mediante el algoritmo genético.
+Solo considera requerimientos, empleados, turnos y preferencias activos. Una
+disponibilidad explícita con `disponible = false` impide esa asignación.
+
+```json
+{
+  "nombre": "Horario semana 1 julio 2026",
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
+  "parametros": {
+    "tamano_poblacion": 30,
+    "generaciones": 50,
+    "probabilidad_cruce": 0.8,
+    "probabilidad_mutacion": 0.1
+  }
+}
+```
+
+`parametros` es opcional. Cada valor omitido usa el valor mostrado en el
+ejemplo; los tamaños deben ser enteros positivos y las probabilidades deben
+estar entre 0 y 1.
+
+La creación exitosa responde `201`:
+
+```json
+{
+  "success": true,
+  "message": "Horario generado correctamente",
+  "data": {
+    "id_horario": 1,
+    "nombre": "Horario semana 1 julio 2026",
+    "fecha_inicio": "2026-07-01",
+    "fecha_fin": "2026-07-07",
+    "estado": "GENERADO",
+    "fitness_score": 85.5,
+    "penalizaciones": "{\"componentes\": {}, \"metricas\": {}}",
+    "detalles": [
+      {
+        "id_detalle": 1,
+        "id_horario": 1,
+        "fecha": "2026-07-01",
+        "id_turno": 1,
+        "id_empleado": 5,
+        "id_cargo": 2,
+        "id_requerimiento": 3
+      }
+    ]
+  }
+}
+```
+
+El horario se guarda incluso si quedan cupos sin cubrir; esos cupos aparecen en
+las métricas y reducen fuertemente el fitness. No se guarda ningún detalle que
+viole una restricción dura.
+
+Errores propios del endpoint:
+
+| HTTP | `error_code` | Causa |
+| --- | --- | --- |
+| 400 | `MISSING_FIELDS` | Falta nombre o alguna fecha |
+| 400 | `INVALID_NAME` | Nombre vacío o mayor de 150 caracteres |
+| 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
+| 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
+| 400 | `INVALID_PARAMETERS` | Parámetros o probabilidades fuera de rango |
+| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
+| 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
+| 400 | `NO_ELIGIBLE_EMPLOYEES` | Ningún empleado puede cubrir ningún requerimiento |
+| 500 | `DATABASE_ERROR` | No fue posible persistir la transacción |
+
+### `GET /api/horarios`
+
+Lista los horarios activos ordenados por identificador. Admite los filtros
+opcionales `estado`, `fecha_inicio`, `fecha_fin` y `activo`. Las fechas usan
+el formato `YYYY-MM-DD`; `activo` acepta `true` (predeterminado), `false` o
+`all`.
+
+```text
+GET /api/horarios?estado=BORRADOR&fecha_inicio=2026-07-01
+```
+
+### `GET /api/horarios/<id>`
+
+Obtiene una cabecera por identificador, incluso si está inactiva. Retorna
+`404` con `HORARIO_NOT_FOUND` cuando no existe.
+
+### `POST /api/horarios`
+
+Crea un horario activo. `nombre`, `fecha_inicio`, `fecha_fin` y `estado` son
+obligatorios. La fecha final no puede ser anterior a la inicial. Los estados
+permitidos son `BORRADOR`, `GENERADO`, `APROBADO` y `CANCELADO`.
+`fitness_score` es numérico y opcional. `penalizaciones` acepta texto, un
+objeto JSON o una lista JSON; las estructuras JSON se almacenan serializadas.
+
+```json
+{
+  "nombre": "Horario semana 1 julio 2026",
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
+  "estado": "BORRADOR"
+}
+```
+
+### `PUT /api/horarios/<id>`
+
+Actualiza uno o varios campos admitidos en la creación. Si se modifica el
+rango, ningún detalle existente puede quedar fuera de las nuevas fechas. Los
+campos de auditoría y `activo` no se aceptan desde el cliente.
+
+### `PATCH /api/horarios/<id>/desactivar`
+
+Realiza una baja lógica. La cabecera y sus detalles permanecen almacenados;
+no se pueden agregar nuevas asignaciones a un horario inactivo.
+
+### `GET /api/horarios/<id>/detalles`
+
+Lista las asignaciones del horario. Admite los filtros opcionales `fecha`,
+`id_turno`, `id_empleado` e `id_cargo`.
+
+```text
+GET /api/horarios/1/detalles?fecha=2026-07-01&id_turno=1
+```
+
+### `POST /api/horarios/<id>/detalles`
+
+Agrega una asignación a un horario activo. El horario, turno, empleado y cargo
+deben existir y estar activos; el empleado debe pertenecer al cargo indicado y
+la fecha debe estar dentro del rango de la cabecera.
+
+```json
+{
+  "fecha": "2026-07-01",
+  "id_turno": 1,
+  "id_empleado": 3,
+  "id_cargo": 2
+}
+```
+
+No se puede asignar dos veces al mismo empleado en la misma fecha y turno del
+mismo horario. El duplicado retorna `409` con
+`HORARIO_DETALLE_ALREADY_EXISTS`.
+
+### `DELETE /api/horarios/<id>/detalles/<id_detalle>`
+
+Elimina físicamente una asignación del horario. Retorna `404` con
+`HORARIO_DETALLE_NOT_FOUND` si el detalle no existe o pertenece a otra
+cabecera.

@@ -1,1 +1,281 @@
-"""Pruebas reservadas para el futuro módulo de horarios."""
+import os
+import sys
+import unittest
+from datetime import time
+from decimal import Decimal
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from config import Config
+from database.connection import db
+from models.cargo import Cargo
+from models.empleado import Empleado
+from models.horario import Horario
+from models.horario_detalle import HorarioDetalle
+from models.rol import Rol
+from models.turno import Turno
+from models.usuario import Usuario
+
+
+class HorarioApiTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original_database_uri = Config.SQLALCHEMY_DATABASE_URI
+        cls.original_secret_key = Config.SECRET_KEY
+        Config.SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        Config.SECRET_KEY = "test-secret-key"
+        Config.TESTING = True
+
+        from app import create_app
+
+        cls.app = create_app()
+
+    @classmethod
+    def tearDownClass(cls):
+        with cls.app.app_context():
+            db.engine.dispose()
+        Config.SQLALCHEMY_DATABASE_URI = cls.original_database_uri
+        Config.SECRET_KEY = cls.original_secret_key
+
+    def setUp(self):
+        self.app_context = self.app.app_context()
+        self.app_context.push()
+        db.create_all()
+
+        rol = Rol(nombre="Administrador", descripcion="Rol para pruebas")
+        self.admin = self._usuario(rol, "admin_horarios", "admin.horarios@example.com")
+        usuario = self._usuario(rol, "empleado_horarios", "empleado.horarios@example.com")
+        self.cargo = Cargo(nombre="Enfermería", activo=True)
+        self.otro_cargo = Cargo(nombre="Medicina", activo=True)
+        self.empleado = Empleado(
+            usuario=usuario,
+            cargo=self.cargo,
+            cedula="20000001",
+            nombres="Ana",
+            apellidos="Pérez",
+            activo=True,
+        )
+        self.turno = Turno(
+            nombre="Mañana",
+            hora_inicio=time(6),
+            hora_fin=time(14),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        db.session.add_all(
+            [rol, self.admin, usuario, self.cargo, self.otro_cargo, self.empleado, self.turno]
+        )
+        db.session.commit()
+
+        self.client = self.app.test_client()
+        self.user_id = self.admin.get_id()
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user_id
+            session["_fresh"] = True
+
+    def tearDown(self):
+        db.session.remove()
+        db.drop_all()
+        self.app_context.pop()
+
+    @staticmethod
+    def _usuario(rol, nombre, correo):
+        usuario = Usuario(
+            nombre_usuario=nombre,
+            correo=correo,
+            rol=rol,
+            activo=True,
+        )
+        usuario.set_password("SecurePass123")
+        return usuario
+
+    def crear_horario(self, **changes):
+        body = {
+            "nombre": "Horario semana 1 julio 2026",
+            "fecha_inicio": "2026-07-01",
+            "fecha_fin": "2026-07-07",
+            "estado": "BORRADOR",
+        }
+        body.update(changes)
+        return self.client.post("/api/horarios", json=body)
+
+    def crear_detalle(self, id_horario, **changes):
+        body = {
+            "fecha": "2026-07-01",
+            "id_turno": self.turno.id_turno,
+            "id_empleado": self.empleado.id_empleado,
+            "id_cargo": self.cargo.id_cargo,
+        }
+        body.update(changes)
+        return self.client.post(
+            f"/api/horarios/{id_horario}/detalles", json=body
+        )
+
+    def test_crear_horario_valido(self):
+        response = self.crear_horario()
+        self.assertEqual(response.status_code, 201)
+        data = response.get_json()["data"]
+        self.assertEqual(data["nombre"], "Horario semana 1 julio 2026")
+        self.assertEqual(data["estado"], "BORRADOR")
+        self.assertTrue(data["activo"])
+        self.assertEqual(data["creado_por"], int(self.user_id))
+        self.assertEqual(data["actualizado_por"], int(self.user_id))
+
+    def test_rechaza_horario_sin_nombre(self):
+        response = self.client.post(
+            "/api/horarios",
+            json={"fecha_inicio": "2026-07-01", "fecha_fin": "2026-07-07", "estado": "BORRADOR"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
+
+    def test_rechaza_horario_sin_fecha_inicio(self):
+        response = self.client.post(
+            "/api/horarios",
+            json={"nombre": "Semana", "fecha_fin": "2026-07-07", "estado": "BORRADOR"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
+
+    def test_rechaza_horario_sin_fecha_fin(self):
+        response = self.client.post(
+            "/api/horarios",
+            json={"nombre": "Semana", "fecha_inicio": "2026-07-01", "estado": "BORRADOR"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
+
+    def test_rechaza_rango_invalido(self):
+        response = self.crear_horario(
+            fecha_inicio="2026-07-07", fecha_fin="2026-07-01"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_DATE_RANGE")
+
+    def test_rechaza_estado_invalido(self):
+        response = self.crear_horario(estado="PUBLICADO")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_STATUS")
+
+    def test_listar_horarios(self):
+        self.crear_horario()
+        self.crear_horario(nombre="Horario semana 2", fecha_inicio="2026-07-08", fecha_fin="2026-07-14")
+        response = self.client.get("/api/horarios")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"]["total"], 2)
+
+    def test_filtrar_horarios(self):
+        self.crear_horario()
+        self.crear_horario(nombre="Aprobado", estado="APROBADO")
+        data = self.client.get("/api/horarios?estado=APROBADO").get_json()["data"]
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["horarios"][0]["nombre"], "Aprobado")
+
+    def test_obtener_horario_por_id(self):
+        creado = self.crear_horario().get_json()["data"]
+        response = self.client.get(f"/api/horarios/{creado['id_horario']}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"]["id_horario"], creado["id_horario"])
+
+    def test_actualizar_horario(self):
+        creado = self.crear_horario().get_json()["data"]
+        response = self.client.put(
+            f"/api/horarios/{creado['id_horario']}",
+            json={"nombre": "Horario aprobado", "estado": "APROBADO", "fitness_score": 95.5},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(data["nombre"], "Horario aprobado")
+        self.assertEqual(data["estado"], "APROBADO")
+        self.assertEqual(data["fitness_score"], 95.5)
+
+    def test_desactivar_horario_con_baja_logica(self):
+        creado = self.crear_horario().get_json()["data"]
+        response = self.client.patch(f"/api/horarios/{creado['id_horario']}/desactivar")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()["data"]["activo"])
+        self.assertIsNotNone(db.session.get(Horario, creado["id_horario"]))
+        self.assertEqual(self.client.get("/api/horarios").get_json()["data"]["total"], 0)
+
+    def test_agregar_detalle_valido(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(horario["id_horario"])
+        self.assertEqual(response.status_code, 201)
+        data = response.get_json()["data"]
+        self.assertEqual(data["fecha"], "2026-07-01")
+        self.assertEqual(data["creado_por"], int(self.user_id))
+
+    def test_rechaza_detalle_con_horario_inexistente(self):
+        response = self.crear_detalle(9999)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error_code"], "HORARIO_NOT_FOUND")
+
+    def test_rechaza_detalle_fuera_del_rango(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(horario["id_horario"], fecha="2026-07-08")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "DETAIL_DATE_OUT_OF_RANGE")
+
+    def test_rechaza_turno_inexistente(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(horario["id_horario"], id_turno=9999)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error_code"], "TURNO_NOT_FOUND")
+
+    def test_rechaza_empleado_inexistente(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(horario["id_horario"], id_empleado=9999)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error_code"], "EMPLEADO_NOT_FOUND")
+
+    def test_rechaza_cargo_inexistente(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(horario["id_horario"], id_cargo=9999)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error_code"], "CARGO_NOT_FOUND")
+
+    def test_rechaza_empleado_de_otro_cargo(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(
+            horario["id_horario"], id_cargo=self.otro_cargo.id_cargo
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_POSITION_MISMATCH")
+
+    def test_rechaza_detalle_duplicado(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.assertEqual(self.crear_detalle(horario["id_horario"]).status_code, 201)
+        response = self.crear_detalle(horario["id_horario"])
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["error_code"], "HORARIO_DETALLE_ALREADY_EXISTS")
+
+    def test_listar_detalles(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.crear_detalle(horario["id_horario"])
+        data = self.client.get(
+            f"/api/horarios/{horario['id_horario']}/detalles"
+        ).get_json()["data"]
+        self.assertEqual(data["total"], 1)
+
+    def test_filtrar_detalles_por_fecha(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.crear_detalle(horario["id_horario"])
+        data = self.client.get(
+            f"/api/horarios/{horario['id_horario']}/detalles?fecha=2026-07-01"
+        ).get_json()["data"]
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["detalles"][0]["fecha"], "2026-07-01")
+
+    def test_eliminar_detalle(self):
+        horario = self.crear_horario().get_json()["data"]
+        detalle = self.crear_detalle(horario["id_horario"]).get_json()["data"]
+        response = self.client.delete(
+            f"/api/horarios/{horario['id_horario']}/detalles/{detalle['id_detalle']}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(db.session.get(HorarioDetalle, detalle["id_detalle"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
