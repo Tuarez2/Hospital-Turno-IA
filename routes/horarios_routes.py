@@ -43,6 +43,15 @@ def crear_horario():
     return HorariosController.crear_horario(data)
 
 
+@horarios_bp.route("/generar", methods=["POST"])
+@active_user_required
+def generar_horario():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return HorariosController.generar_horario(data)
+
+
 @horarios_bp.route("/<int:id_horario>", methods=["PUT"])
 @active_user_required
 def actualizar_horario(id_horario):

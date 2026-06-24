@@ -457,6 +457,77 @@ posteriormente los resultados del algoritmo genético sin acoplarse a él.
 
 Todos los endpoints requieren un usuario autenticado y activo.
 
+### `POST /api/horarios/generar`
+
+Genera y persiste automáticamente un horario mediante el algoritmo genético.
+Solo considera requerimientos, empleados, turnos y preferencias activos. Una
+disponibilidad explícita con `disponible = false` impide esa asignación.
+
+```json
+{
+  "nombre": "Horario semana 1 julio 2026",
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
+  "parametros": {
+    "tamano_poblacion": 30,
+    "generaciones": 50,
+    "probabilidad_cruce": 0.8,
+    "probabilidad_mutacion": 0.1
+  }
+}
+```
+
+`parametros` es opcional. Cada valor omitido usa el valor mostrado en el
+ejemplo; los tamaños deben ser enteros positivos y las probabilidades deben
+estar entre 0 y 1.
+
+La creación exitosa responde `201`:
+
+```json
+{
+  "success": true,
+  "message": "Horario generado correctamente",
+  "data": {
+    "id_horario": 1,
+    "nombre": "Horario semana 1 julio 2026",
+    "fecha_inicio": "2026-07-01",
+    "fecha_fin": "2026-07-07",
+    "estado": "GENERADO",
+    "fitness_score": 85.5,
+    "penalizaciones": "{\"componentes\": {}, \"metricas\": {}}",
+    "detalles": [
+      {
+        "id_detalle": 1,
+        "id_horario": 1,
+        "fecha": "2026-07-01",
+        "id_turno": 1,
+        "id_empleado": 5,
+        "id_cargo": 2,
+        "id_requerimiento": 3
+      }
+    ]
+  }
+}
+```
+
+El horario se guarda incluso si quedan cupos sin cubrir; esos cupos aparecen en
+las métricas y reducen fuertemente el fitness. No se guarda ningún detalle que
+viole una restricción dura.
+
+Errores propios del endpoint:
+
+| HTTP | `error_code` | Causa |
+| --- | --- | --- |
+| 400 | `MISSING_FIELDS` | Falta nombre o alguna fecha |
+| 400 | `INVALID_NAME` | Nombre vacío o mayor de 150 caracteres |
+| 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
+| 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
+| 400 | `INVALID_PARAMETERS` | Parámetros o probabilidades fuera de rango |
+| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
+| 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
+| 400 | `NO_ELIGIBLE_EMPLOYEES` | Ningún empleado puede cubrir ningún requerimiento |
+| 500 | `DATABASE_ERROR` | No fue posible persistir la transacción |
+
 ### `GET /api/horarios`
 
 Lista los horarios activos ordenados por identificador. Admite los filtros

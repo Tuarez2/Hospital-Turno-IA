@@ -1,10 +1,25 @@
 from flask_login import current_user
 
+from services.algoritmo_service import AlgoritmoService, AlgoritmoServiceError
 from services.horario_service import HorarioService, HorarioServiceError
 from utils.response import error_response, success_response
 
 
 class HorariosController:
+    @staticmethod
+    def generar_horario(data):
+        try:
+            resultado = AlgoritmoService.generar_horario(
+                data, current_user.id_usuario
+            )
+            return success_response(
+                "Horario generado correctamente", resultado, 201
+            )
+        except AlgoritmoServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
     @staticmethod
     def listar_horarios(filtros=None):
         try:
