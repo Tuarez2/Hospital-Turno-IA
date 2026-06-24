@@ -514,6 +514,11 @@ El horario se guarda incluso si quedan cupos sin cubrir; esos cupos aparecen en
 las métricas y reducen fuertemente el fitness. No se guarda ningún detalle que
 viole una restricción dura.
 
+Para ejecutar un escenario reproducible de tres días, cargue
+`database/seed.sql` y `database/demo_data.sql` en ese orden. El body y las
+credenciales de prueba están documentados en
+[`flujo_pruebas_backend.md`](flujo_pruebas_backend.md).
+
 Errores propios del endpoint:
 
 | HTTP | `error_code` | Causa |
