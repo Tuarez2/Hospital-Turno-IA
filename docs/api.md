@@ -1,4 +1,4 @@
-# API de Cargos, Empleados, Turnos, Disponibilidades, Requerimientos y Preferencias
+# API de planificación de OptiShift AI
 
 Todos los endpoints descritos aquí requieren una sesión autenticada y un
 usuario activo. Las solicitudes con cuerpo deben usar
@@ -46,10 +46,20 @@ Crea un cargo activo.
 `nombre` es obligatorio, único sin distinguir mayúsculas y minúsculas, y
 admite hasta 100 caracteres. `descripcion` es opcional.
 
-### `PUT /api/cargos/<id>`
+### `PUT|PATCH /api/cargos/<id>`
 
 Actualiza `nombre` y/o `descripcion`. No permite modificar desde el cliente
 los campos de estado o auditoría.
+
+### `PATCH /api/cargos/<id>/estado`
+
+Activa o desactiva explícitamente un cargo. Solo admite un booleano `activo`:
+
+```json
+{
+  "activo": true
+}
+```
 
 ### `PATCH /api/cargos/<id>/desactivar`
 
@@ -92,11 +102,22 @@ debe ser única y un usuario no puede estar asociado a más de un empleado.
 `fecha_ingreso` usa el formato `YYYY-MM-DD`. Las horas contratadas no pueden
 superar las horas máximas semanales.
 
-### `PUT /api/empleados/<id>`
+### `PUT|PATCH /api/empleados/<id>`
 
 Actualiza uno o varios campos admitidos del empleado y vuelve a validar las
 relaciones y restricciones de unicidad. No permite modificar desde el cliente
 `activo` ni los campos de auditoría.
+
+### `PATCH /api/empleados/<id>/estado`
+
+Activa o desactiva explícitamente un empleado. Solo admite un booleano
+`activo`:
+
+```json
+{
+  "activo": false
+}
+```
 
 ### `PATCH /api/empleados/<id>/desactivar`
 

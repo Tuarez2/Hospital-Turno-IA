@@ -223,6 +223,7 @@ OptiShift_AI/
 │   ├── connection.py
 │   ├── schema.sql
 │   ├── seed.sql
+│   ├── demo_data.sql
 │   └── migrations/
 │
 ├── models/
@@ -245,6 +246,7 @@ OptiShift_AI/
 │   ├── turnos_routes.py
 │   ├── disponibilidades_routes.py
 │   ├── requerimientos_routes.py
+│   ├── preferencias_routes.py
 │   └── horarios_routes.py
 │
 ├── controllers/
@@ -254,6 +256,7 @@ OptiShift_AI/
 │   ├── turnos_controller.py
 │   ├── disponibilidades_controller.py
 │   ├── requerimientos_controller.py
+│   ├── preferencias_controller.py
 │   └── horarios_controller.py
 │
 ├── services/
@@ -263,6 +266,7 @@ OptiShift_AI/
 │   ├── turno_service.py
 │   ├── disponibilidad_service.py
 │   ├── requerimiento_service.py
+│   ├── preferencia_service.py
 │   ├── horario_service.py
 │   └── algoritmo_service.py
 │
@@ -280,16 +284,24 @@ OptiShift_AI/
 │       └── README.md
 │
 ├── utils/
-│   ├── responses.py
+│   ├── response.py
+│   ├── request_helpers.py
+│   ├── security.py
 │   ├── validators.py
-│   └── decorators.py
+│   └── __init__.py
 │
 ├── tests/
 │   ├── test_auth.py
 │   ├── test_cargos.py
 │   ├── test_empleados.py
 │   ├── test_turnos.py
-│   └── test_algoritmo.py
+│   ├── test_disponibilidades.py
+│   ├── test_requerimientos.py
+│   ├── test_preferencias_turno.py
+│   ├── test_horarios.py
+│   ├── test_algoritmo.py
+│   ├── test_flujo_completo.py
+│   └── test_estructura_backend.py
 │
 ├── docs/
 │   ├── api.md

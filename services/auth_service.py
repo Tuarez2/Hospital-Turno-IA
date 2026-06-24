@@ -35,15 +35,18 @@ class AuthService:
         if Usuario.query.filter_by(correo=email).first():
             return None, "El correo electrónico ya está registrado"
 
-        # Si no se especifica rol, usar rol por defecto (Usuario regular)
+        # El registro público crea empleados. "Usuario" se conserva como
+        # compatibilidad para bases anteriores al catálogo vigente.
         if id_rol is None:
-            default_rol = Rol.query.filter_by(nombre="Usuario").first()
+            default_rol = Rol.query.filter_by(nombre="Empleado").first()
+            if default_rol is None:
+                default_rol = Rol.query.filter_by(nombre="Usuario").first()
             if default_rol:
                 id_rol = default_rol.id_rol
             else:
                 return None, "No existe rol por defecto disponible"
         else:
-            rol_existe = Rol.query.get(id_rol)
+            rol_existe = db.session.get(Rol, id_rol)
             if rol_existe is None:
                 return None, "El rol especificado no existe"
 
@@ -99,7 +102,7 @@ class AuthService:
     @staticmethod
     def get_user_by_id(id_usuario: int) -> Usuario:
         """Obtener usuario por ID"""
-        return Usuario.query.get(id_usuario)
+        return db.session.get(Usuario, id_usuario)
 
     @staticmethod
     def get_user_by_username(username: str) -> Usuario:

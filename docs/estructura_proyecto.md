@@ -1,71 +1,73 @@
 # Estructura del proyecto
 
-OptiShift AI mantiene el backend Flask, la integración frontend, la futura
-capa algorítmica, la persistencia, las pruebas y la documentación en áreas
-independientes. Esta organización describe el estado real del repositorio; los
-módulos aún no implementados se conservan únicamente como puntos de extensión.
+OptiShift AI usa una arquitectura Flask por capas. El flujo habitual es
+`routes -> controllers -> services -> models`; el algoritmo genético se invoca
+desde `AlgoritmoService` y persiste su resultado como `Horario` y
+`HorarioDetalle`.
 
 ```text
 OptiShift_AI/
-├── app.py                    # Application factory y registro de blueprints
-├── config.py                 # Configuración de Flask y SQLAlchemy
-├── database/                 # Conexión, esquema, semillas y migraciones
-├── models/                   # Modelos SQLAlchemy
-├── routes/                   # Blueprints y contratos HTTP
-├── controllers/              # Adaptación request/response
-├── services/                 # Lógica de negocio
+├── app.py                    # Application factory y blueprints
+├── config.py                 # Entorno, sesión y SQLAlchemy
+├── algorithms/               # Cromosoma, restricciones, fitness y scheduler
+├── controllers/              # Adaptación de servicios a respuestas HTTP
+├── database/                 # Conexión, migraciones, seed y datos demo
+├── docs/                     # Contratos y guías técnicas
 ├── middleware/               # Autenticación, roles y validación transversal
-├── algorithms/               # Puntos de extensión del algoritmo genético
-├── utils/                    # Respuestas, validadores y utilidades comunes
-├── frontend/                 # Exports originales y notas de integración
-├── templates/                # Templates Jinja organizados por módulo
-├── static/                   # CSS, JavaScript modular e imágenes
-├── tests/                    # Pruebas automatizadas
-└── docs/                     # Documentación técnica y funcional
+├── models/                   # Modelos SQLAlchemy y relaciones
+├── routes/                   # Blueprints HTTP
+├── services/                 # Reglas de negocio y persistencia
+├── tests/                    # Pruebas unitarias, API, algoritmo e integración
+└── utils/                    # JSON, seguridad, validación y parsing de request
 ```
 
-## Backend Flask
+## Módulos funcionales
 
-La cadena de dependencias es `routes -> controllers -> services -> models`.
-`app.py` registra actualmente los blueprints funcionales de autenticación,
-cargos, empleados, turnos, disponibilidades y requerimientos. Los archivos
-vacíos heredados de módulos futuros se mantienen fuera de ese registro para no
-alterar endpoints ni comportamiento.
+| Módulo | Modelo | Servicio | Controlador | Blueprint | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| Autenticación y roles | `rol.py`, `usuario.py` | `auth_service.py` | `auth_controller.py` | `auth_routes.py` | `test_auth.py` |
+| Cargos | `cargo.py` | `cargo_service.py` | `cargos_controller.py` | `cargos_routes.py` | `test_cargos.py` |
+| Empleados | `empleado.py` | `empleado_service.py` | `empleados_controller.py` | `empleados_routes.py` | `test_empleados.py` |
+| Turnos | `turno.py` | `turno_service.py` | `turnos_controller.py` | `turnos_routes.py` | `test_turnos.py` |
+| Disponibilidades | `disponibilidad.py` | `disponibilidad_service.py` | `disponibilidades_controller.py` | `disponibilidades_routes.py` | `test_disponibilidades.py` |
+| Requerimientos | `requerimiento_turno.py` | `requerimiento_service.py` | `requerimientos_controller.py` | `requerimientos_routes.py` | `test_requerimientos.py` |
+| Preferencias | `preferencia_turno.py` | `preferencia_service.py` | `preferencias_controller.py` | `preferencias_routes.py` | `test_preferencias_turno.py` |
+| Horarios y detalles | `horario.py`, `horario_detalle.py` | `horario_service.py` | `horarios_controller.py` | `horarios_routes.py` | `test_horarios.py` |
+| Algoritmo genético | modelos anteriores | `algoritmo_service.py` | `horarios_controller.py` | `POST /api/horarios/generar` | `test_algoritmo.py` |
 
-Los nombres singulares y plurales existentes responden al tipo de capa:
-servicios y modelos usan el recurso singular, mientras que los blueprints y
-controladores HTTP pueden usar el plural. `utils/response.py` conserva su nombre
-porque ya forma parte de los imports activos.
+`test_flujo_completo.py` valida el recorrido integrado con datos equivalentes
+a la demostración. `test_estructura_backend.py` comprueba imports, rutas
+obligatorias y duplicados de método/ruta.
+
+## Blueprints registrados
+
+`app.py` registra autenticación, cargos, empleados, turnos, disponibilidades,
+requerimientos, preferencias y horarios. No existe un blueprint separado para
+roles: el rol predeterminado se usa durante el registro y los catálogos base se
+cargan mediante `database/seed.sql`.
+
+Los modelos `Configuracion`, `GeneracionIA` y `SolicitudPermiso` pertenecen al
+esquema histórico, pero no exponen API en el alcance actual. No se mantienen
+rutas, controladores o servicios vacíos para simular módulos que aún no están
+implementados.
 
 ## Persistencia
 
-`database/connection.py` expone las extensiones de SQLAlchemy y Flask-Migrate.
-Las migraciones existentes permanecen en `database/migrations/versions/` y no
-deben editarse ni eliminarse durante cambios estructurales.
+`database/connection.py` expone `db` y `migrate`. Las migraciones de
+`database/migrations/versions/` son la fuente autoritativa del DDL; no se
+modifican migraciones antiguas. `seed.sql` contiene catálogos base y
+`demo_data.sql` agrega el escenario reproducible de tres días.
 
-## Inteligencia artificial
+## Utilidades vigentes
 
-`algorithms/` define los límites del futuro planificador: representación de
-cromosomas, restricciones, aptitud y orquestación. Estos archivos solo tienen
-documentación de propósito; el algoritmo genético todavía no está implementado.
-`services/algoritmo_service.py` será la capa de acceso desde la aplicación.
+- `utils/response.py`: formato JSON común de éxito y error.
+- `utils/request_helpers.py`: validación de cuerpos JSON.
+- `utils/security.py`: hash y verificación de contraseñas.
+- `utils/validators.py`: validadores de usuario, correo y contraseña.
+- `middleware/auth.py`: autenticación, usuario activo y roles.
 
-El modelo `models/generacion_ia.py` se conserva porque representa persistencia,
-no implementación algorítmica.
-
-## Frontend
-
-Los exports de Stitch se conservan en `frontend/stitch_exports/` como referencia.
-La integración productiva se divide entre `templates/layouts/`, templates por
-módulo, `templates/partials/`, JavaScript por módulo, un cliente API reutilizable
-y CSS global/Tailwind. Véase `frontend/README.md` para el flujo completo.
-
-## Archivos vacíos y directorios reservados
-
-Los directorios que deben existir antes de tener contenido usan `.gitkeep`.
-Los puntos de extensión Python de IA contienen docstrings mínimos. Las
-plantillas y módulos históricos todavía vacíos no se convierten en pantallas o
-funcionalidad durante esta fase.
+No existen `utils/responses.py` ni `utils/decorators.py`; esos nombres
+pertenecían a documentación anterior.
 
 ## Validación
 
@@ -73,8 +75,10 @@ Desde la raíz del repositorio:
 
 ```bash
 python -m pytest
-python -m flask --app app routes
+flask routes
+python -m compileall .
+git status
 ```
 
-La segunda orden permite comparar los endpoints registrados antes y después de
-un cambio estructural.
+En Windows sin el entorno activado pueden usarse los ejecutables bajo
+`venv/Scripts/`.
