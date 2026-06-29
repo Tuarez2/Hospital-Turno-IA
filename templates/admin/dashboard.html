@@ -1,0 +1,111 @@
+{% set page_title = "Dashboard" %}
+{% set page_subtitle = "Resumen operativo de cobertura hospitalaria 24/7." %}
+{% set active_page = "dashboard" %}
+{% extends "layouts/base_admin.html" %}
+{% block content %}
+<section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+  {% for label, value, icon, tone in [
+    ("Empleados activos", "42", "groups", "text-blue-600 bg-blue-50"),
+    ("Turnos del día", "18", "schedule", "text-teal-600 bg-teal-50"),
+    ("Cobertura actual", "94%", "health_and_safety", "text-emerald-600 bg-emerald-50"),
+    ("Conflictos", "2", "warning", "text-amber-600 bg-amber-50")
+  ] %}
+  <article class="soft-card rounded-xl p-5">
+    <div class="flex items-center justify-between">
+      <p class="text-sm font-bold text-slate-500">{{ label }}</p>
+      <div class="flex h-10 w-10 items-center justify-center rounded-xl {{ tone }}">
+        <span class="material-symbols-outlined">{{ icon }}</span>
+      </div>
+    </div>
+    <p class="mt-4 text-3xl font-extrabold text-slate-950">{{ value }}</p>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="mt-6 grid gap-6 xl:grid-cols-[1.45fr_0.95fr]">
+  <article class="soft-card rounded-xl p-5">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-950">Turnos de hoy</h2>
+        <p class="text-sm text-slate-500">Asignaciones críticas por área.</p>
+      </div>
+    </div>
+    <div class="mt-5 overflow-x-auto">
+      <table class="responsive-table w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Empleado</th>
+            <th class="px-4 py-3">Cargo</th>
+            <th class="px-4 py-3">Área</th>
+            <th class="px-4 py-3">Turno</th>
+            <th class="px-4 py-3">Estado</th>
+            <th class="px-4 py-3">Acción</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for empleado, cargo, area, turno, estado, clase in [
+            ("María Intriago", "Enfermera", "Emergencia", "Mañana", "Cubierto", "status-active"),
+            ("Cristhian Tuárez", "Médico residente", "UCI", "Noche", "Cubierto", "status-active"),
+            ("Ana Zambrano", "Auxiliar", "Pediatría", "Tarde", "Refuerzo sugerido", "status-warning"),
+            ("Luis Vera", "Médico especialista", "Hospitalización", "Noche", "Conflicto", "status-danger")
+          ] %}
+          <tr>
+            <td class="px-4 py-4 font-bold text-slate-800">{{ empleado }}</td>
+            <td class="px-4 py-4 text-slate-600">{{ cargo }}</td>
+            <td class="px-4 py-4 text-slate-600">{{ area }}</td>
+            <td class="px-4 py-4 text-slate-600">{{ turno }}</td>
+            <td class="px-4 py-4"><span data-shift-status class="status-pill {{ clase }}">{{ estado }}</span></td>
+            <td class="px-4 py-4">
+              <button data-shift-view data-name="{{ empleado }}" data-role="{{ cargo }}" data-area="{{ area }}" data-shift="{{ turno }}" data-status="{{ estado }}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+              {% if estado == "Conflicto" %}
+              <button data-shift-resolve class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>
+              {% endif %}
+            </td>
+          </tr>
+          {% if estado == "Conflicto" %}
+          <tr data-ai-suggestion-row class="hidden">
+            <td colspan="6" class="px-4 pb-4">
+              <div class="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                <p class="text-sm font-semibold text-blue-800">La IA sugiere reasignar este turno a otro empleado disponible para evitar exceso de horas.</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <button data-apply-suggestion class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white" type="button">Aplicar sugerencia</button>
+                  <button data-dismiss-suggestion class="rounded-lg border border-blue-200 px-3 py-2 text-sm font-bold text-blue-700" type="button">Descartar</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <div class="space-y-6">
+    <article class="soft-card rounded-xl p-5">
+      <h2 class="text-lg font-extrabold text-slate-950">Resumen IA</h2>
+      <p class="mt-3 text-sm leading-6 text-slate-600">La propuesta actual cubre la mayoría de requerimientos. Se recomienda mover a Ana Zambrano como refuerzo en Pediatría y revisar el descanso de Luis Vera antes de aprobar el horario.</p>
+      <button data-toast-trigger data-toast-message="Conflicto resuelto con sugerencia IA" class="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white" type="button">
+        <span class="material-symbols-outlined text-[20px]">auto_fix_high</span>
+        Resolver conflicto
+      </button>
+    </article>
+    <article class="soft-card rounded-xl p-5">
+      <h2 class="text-lg font-extrabold text-slate-950">Alertas</h2>
+      <div class="mt-4 space-y-3">
+        <p class="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-700">UCI requiere un Médico residente adicional en turno noche.</p>
+        <p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">Emergencia mantiene cobertura completa para el día.</p>
+      </div>
+    </article>
+    <article class="soft-card rounded-xl p-5">
+      <h2 class="text-lg font-extrabold text-slate-950">Actividad reciente</h2>
+      <div class="mt-4 space-y-3 text-sm text-slate-600">
+        <p><strong>08:10</strong> María Intriago registró disponibilidad.</p>
+        <p><strong>09:25</strong> Se generó propuesta IA semanal.</p>
+        <p><strong>10:05</strong> Permiso de Ana Zambrano quedó pendiente.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+{% endblock %}

@@ -1,0 +1,47 @@
+<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/88 backdrop-blur">
+  <div class="flex flex-col gap-4 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+    <div class="flex items-start gap-3">
+      <button data-mobile-menu class="table-action lg:hidden" type="button">
+        <span class="material-symbols-outlined">menu</span>
+      </button>
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-950">{{ page_title }}</h1>
+        <p class="mt-1 text-sm text-slate-500">{{ page_subtitle }}</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      {% if primary_action_text %}
+      <button class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-80"
+              type="button"
+              {% if primary_action_modal %}data-modal-target="{{ primary_action_modal }}"{% endif %}
+              {% if primary_action_panel %}data-panel-target="{{ primary_action_panel }}"{% endif %}
+              {% if primary_action_ai %}data-ai-run{% endif %}
+              {% if primary_action_toast %}data-toast-trigger data-toast-message="{{ primary_action_toast }}"{% endif %}>
+        <span class="material-symbols-outlined text-[20px]">{{ primary_action_icon or "add" }}</span>
+        {{ primary_action_text }}
+      </button>
+      {% endif %}
+      <div class="relative">
+        <button data-notification-toggle class="relative table-action bg-slate-50" type="button" aria-label="Notificaciones">
+          <span class="material-symbols-outlined">notifications</span>
+          <span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500"></span>
+        </button>
+        <div data-notification-dropdown class="notification-dropdown absolute right-0 top-12 z-50 hidden w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+          <p class="px-2 pb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">Notificaciones</p>
+          <div class="space-y-2">
+            <div class="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800">Conflicto pendiente en turno de Pediatría.</div>
+            <div class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-800">Nueva disponibilidad registrada por María Intriago.</div>
+            <div class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700">Horario semanal pendiente de aprobación.</div>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-sm font-extrabold text-white">A</div>
+        <div class="leading-tight">
+          <p class="text-sm font-bold text-slate-900">Administrador</p>
+          <p class="text-xs text-slate-500">OptiShift AI</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>

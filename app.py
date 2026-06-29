@@ -36,7 +36,9 @@ def create_app():
     from routes.requerimientos_routes import requerimientos_bp
     from routes.preferencias_routes import preferencias_bp
     from routes.horarios_routes import horarios_bp
+    from routes.frontend_routes import frontend_bp
 
+    app.register_blueprint(frontend_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(cargos_bp)
     app.register_blueprint(empleados_bp)

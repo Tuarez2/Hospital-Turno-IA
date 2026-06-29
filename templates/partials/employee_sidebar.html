@@ -1,0 +1,48 @@
+{% set employee_items = [
+  ("mi_horario", "Mi horario", "calendar_month", url_for("frontend.mi_horario")),
+  ("mi_perfil", "Mi perfil", "person", "#"),
+  ("cerrar_sesion", "Cerrar sesión", "logout", url_for("frontend.login"))
+] %}
+<aside class="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white/95 border-r border-slate-200">
+  <div class="flex h-full flex-col">
+    <div class="flex items-center gap-3 px-6 py-6">
+      <div class="logo-gradient flex h-11 w-11 items-center justify-center rounded-xl text-white">
+        <span class="material-symbols-outlined active-nav-fill">auto_awesome</span>
+      </div>
+      <div>
+        <p class="text-lg font-extrabold text-slate-900">OptiShift AI</p>
+        <p class="text-xs font-semibold text-slate-500">Portal empleado</p>
+      </div>
+    </div>
+    <nav class="flex-1 space-y-1 px-4">
+      {% for key, label, icon, href in employee_items %}
+      <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+        <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
+        <span>{{ label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </div>
+</aside>
+
+<aside data-mobile-sidebar class="mobile-sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 lg:hidden">
+  <div class="flex items-center justify-between px-5 py-5">
+    <div class="flex items-center gap-3">
+      <div class="logo-gradient flex h-10 w-10 items-center justify-center rounded-xl text-white">
+        <span class="material-symbols-outlined active-nav-fill">auto_awesome</span>
+      </div>
+      <p class="font-extrabold text-slate-900">OptiShift AI</p>
+    </div>
+    <button data-mobile-close class="table-action" type="button">
+      <span class="material-symbols-outlined">close</span>
+    </button>
+  </div>
+  <nav class="space-y-1 px-4">
+    {% for key, label, icon, href in employee_items %}
+    <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+      <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
+      <span>{{ label }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+</aside>

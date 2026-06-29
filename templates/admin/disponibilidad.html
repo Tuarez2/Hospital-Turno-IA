@@ -1,0 +1,46 @@
+{% set page_title = "Disponibilidad" %}
+{% set page_subtitle = "Registro por empleado, día y turno." %}
+{% set active_page = "disponibilidad" %}
+{% extends "layouts/base_admin.html" %}
+{% block content %}
+<section class="mb-6 grid gap-4 md:grid-cols-3">
+  {% for label, value, icon in [("Disponibles", "28", "event_available"), ("No disponibles", "6", "event_busy"), ("Registros semana", "64", "calendar_month")] %}
+  <article class="soft-card rounded-xl p-4">
+    <div class="flex items-center justify-between"><p class="text-sm font-bold text-slate-500">{{ label }}</p><span class="material-symbols-outlined text-blue-600">{{ icon }}</span></div>
+    <p class="mt-3 text-2xl font-extrabold text-slate-950">{{ value }}</p>
+  </article>
+  {% endfor %}
+</section>
+<section class="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+  <form class="soft-card rounded-xl p-5">
+    <h2 data-availability-title class="text-lg font-extrabold text-slate-950">Nuevo registro</h2>
+    <p class="mt-2 text-sm text-slate-500">Esta información será considerada por el Generador IA.</p>
+    <div class="mt-5 grid gap-4">
+      <label class="text-sm font-bold text-slate-700">Empleado<select data-availability-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>María Intriago</option><option>Cristhian Tuárez</option><option>Ana Zambrano</option><option>Luis Vera</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Día<select data-availability-field="day" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Turno<select data-availability-field="shift" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Mañana</option><option>Tarde</option><option>Noche</option><option>Refuerzo</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Estado<select data-availability-field="status" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Disponible</option><option>No disponible</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Observación<textarea data-availability-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2">Disponible según registro semanal.</textarea></label>
+      <div class="flex flex-wrap gap-3">
+        <button data-availability-save data-mode="add" class="primary-gradient rounded-lg px-4 py-3 text-sm font-bold text-white" type="button">Guardar disponibilidad</button>
+        <button data-availability-cancel class="hidden rounded-lg border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700" type="button">Cancelar edición</button>
+      </div>
+    </div>
+  </form>
+  <article class="soft-card rounded-xl p-5">
+    <h2 class="text-lg font-extrabold text-slate-950">Disponibilidad semanal</h2>
+    <div class="mt-5 grid gap-3">
+      {% for empleado, dia, turno, estado, observacion in [("María Intriago", "Lunes", "Mañana", "Disponible", "Disponible según registro semanal."), ("Cristhian Tuárez", "Martes", "Noche", "Disponible", "Acepta guardia nocturna."), ("Ana Zambrano", "Miércoles", "Tarde", "No disponible", "Cita médica registrada."), ("Luis Vera", "Viernes", "Noche", "Disponible", "Puede cubrir Hospitalización.")] %}
+      <div data-card class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <div><p class="font-bold text-slate-900">{{ empleado }}</p><p class="text-sm text-slate-500">{{ dia }} · {{ turno }}</p></div>
+        <div class="flex items-center gap-2">
+          <span data-status-pill class="status-pill {% if estado == 'Disponible' %}status-active{% else %}status-danger{% endif %}">{% if estado == 'Disponible' %}Activo{% else %}Inactivo{% endif %}</span>
+          <button data-availability-edit data-employee="{{ empleado }}" data-day="{{ dia }}" data-shift="{{ turno }}" data-status="{{ estado }}" data-note="{{ observacion }}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+{% endblock %}
