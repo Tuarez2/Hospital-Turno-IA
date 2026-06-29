@@ -4,19 +4,15 @@ Esta carpeta conserva los insumos de diseño separados del backend Flask. Los
 exports de Stitch usan Tailwind CSS, pero no se integran como una única página
 ni se copian directamente sobre `templates/`.
 
-## Flujo de integración
+## Flujo vigente
 
-1. Copiar el export original a `frontend/stitch_exports/` solo como referencia.
-2. Separar el layout principal en `templates/layouts/base.html`.
-3. Separar navegación, encabezado y alertas en `templates/partials/`.
-4. Convertir cada pantalla en un template independiente dentro de su módulo.
-5. Pasar la lógica JavaScript a `static/js/modules/`.
-6. Centralizar las llamadas al backend en `static/js/api/client.js`.
-7. Evitar duplicar navegación, scripts y estilos en cada pantalla.
+1. Conservar el export original en `frontend/stitch_exports/` solo como referencia.
+2. Usar los layouts vigentes en `templates/layouts/base_admin.html` y `templates/layouts/base_employee.html`.
+3. Reutilizar navegación, encabezado, pie, paneles, modales y alertas desde `templates/partials/`.
+4. Mantener las pantallas activas en `templates/admin/`, `templates/auth/` y `templates/empleado/`.
+5. Usar `static/css/styles.css` y `static/js/main.js` como assets activos del frontend.
+6. Evitar duplicar navegación, scripts y estilos en cada pantalla.
 
-Los estilos globales viven en `static/css/app.css`; `static/css/tailwind.css`
-queda reservado como punto de entrada de Tailwind. No se debe editar el export
-original para convertirlo en la versión integrada: la referencia y el código
-de producción tienen ciclos de vida distintos.
+Los archivos de integraciones anteriores se aislaron en `templates/_legacy/` y `static/_legacy/`. No deben volver a usarse como fuente activa sin revalidar sus referencias.
 
 Consulta también [integration_notes.md](integration_notes.md).

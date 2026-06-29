@@ -1,10 +1,11 @@
 # Notas de integración
 
 - `frontend/stitch_exports/` contiene únicamente fuentes de referencia.
-- `templates/` contiene el HTML integrado con Jinja, organizado por módulo.
-- `static/js/modules/` contiene comportamiento específico de cada módulo.
-- `static/js/api/client.js` será el único punto común para llamadas HTTP.
-- `static/css/` contiene Tailwind y los ajustes globales de la aplicación.
+- `templates/admin/`, `templates/auth/` y `templates/empleado/` contienen el HTML integrado vigente con Jinja.
+- `templates/layouts/` y `templates/partials/` contienen los layouts y componentes compartidos vigentes.
+- `static/js/main.js` contiene el comportamiento activo del frontend.
+- `static/css/styles.css` contiene los estilos activos de la aplicación.
+- `templates/_legacy/` y `static/_legacy/` conservan archivos anteriores solo por trazabilidad.
 - No se deben mezclar modelos, rutas o servicios Python dentro de `frontend/`.
 
 Antes de integrar una pantalla, identificar su layout, sus parciales

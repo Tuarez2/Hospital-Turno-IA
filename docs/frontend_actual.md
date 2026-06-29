@@ -32,20 +32,14 @@ Las pantallas vigentes del MVP académico se sirven desde `routes/frontend_route
 - `static/css/styles.css`
 - `static/js/main.js`
 
-## Templates legacy no usados por las rutas web actuales
+## Legacy aislado
 
-Estos archivos se conservan por trazabilidad y no deben considerarse la interfaz vigente:
+Los templates y assets de versiones anteriores se movieron a carpetas `_legacy` para mantener trazabilidad sin mezclarlos con el frontend vigente:
 
-- `templates/dashboard/`
-- `templates/empleados/`
-- `templates/turnos/`
-- `templates/cargos/`
-- `templates/horarios/`
-- `templates/permisos/`
-- `templates/preferencias/`
-- `templates/disponibilidades/`
-- `templates/configuracion/`
-- `templates/layouts/base.html`
+- `templates/_legacy/`
+- `static/_legacy/`
+
+No deben usarse para nuevas pantallas ni como fuente de verdad del frontend actual. Si una funcionalidad necesita recuperarlos, primero debe revalidarse contra las rutas vigentes y documentarse el cambio.
 
 ## Interacciones mock
 
