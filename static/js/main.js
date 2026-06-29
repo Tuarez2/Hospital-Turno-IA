@@ -202,6 +202,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  const passwordSave = qs("[data-password-save]");
+  if (passwordSave) {
+    passwordSave.addEventListener("click", () => {
+      showToast("Contraseña actualizada correctamente");
+    });
+  }
+
   qsa("[data-shift-view]").forEach((button) => {
     button.addEventListener("click", () => {
       fillShiftPanel(readDataset(button));

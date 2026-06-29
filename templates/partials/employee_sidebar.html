@@ -1,6 +1,6 @@
 {% set employee_items = [
   ("mi_horario", "Mi horario", "calendar_month", url_for("frontend.mi_horario")),
-  ("mi_perfil", "Mi perfil", "person", "#"),
+  ("mi_perfil", "Mi perfil", "person", url_for("frontend.mi_perfil")),
   ("cerrar_sesion", "Cerrar sesión", "logout", url_for("frontend.login"))
 ] %}
 <aside class="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white/95 border-r border-slate-200">

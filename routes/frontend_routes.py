@@ -67,3 +67,8 @@ def permisos():
 @frontend_bp.route("/empleado/mi-horario")
 def mi_horario():
     return render_template("empleado/mi_horario.html")
+
+
+@frontend_bp.route("/empleado/mi-perfil")
+def mi_perfil():
+    return render_template("empleado/mi_perfil.html")

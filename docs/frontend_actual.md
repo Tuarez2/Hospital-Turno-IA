@@ -16,6 +16,7 @@ Las pantallas vigentes del MVP académico se sirven desde `routes/frontend_route
 - `/admin/generador-ia` -> `templates/admin/generador_ia.html`
 - `/admin/permisos` -> `templates/admin/permisos.html`
 - `/empleado/mi-horario` -> `templates/empleado/mi_horario.html`
+- `/empleado/mi-perfil` -> `templates/empleado/mi_perfil.html`
 
 ## Componentes vigentes
 
@@ -26,6 +27,7 @@ Las pantallas vigentes del MVP académico se sirven desde `routes/frontend_route
 - `templates/partials/admin_footer.html`
 - `templates/partials/employee_sidebar.html`
 - `templates/partials/employee_header.html`
+- `templates/partials/employee_footer.html`
 - `templates/partials/modal_empleado.html`
 - `templates/partials/panels.html`
 - `templates/partials/toast.html`
@@ -55,6 +57,10 @@ Estas interacciones son simuladas en frontend y no persisten en base de datos:
 - Guardar horario o descartar borrador con confirmación visual.
 - Aprobar o rechazar permisos.
 - Dropdown de notificaciones.
+- Navegación móvil del portal empleado mediante sidebar.
+- Consulta visual de horario y resumen personal del empleado.
+- Consulta visual de perfil laboral, datos de acceso y estado activo.
+- Cambio de contraseña mock desde Mi perfil con toast de confirmación.
 
 ## Ajustes de flujo vigentes
 
@@ -66,6 +72,7 @@ Estas interacciones son simuladas en frontend y no persisten en base de datos:
 - Generador IA conserva un solo botón "Generar propuesta" dentro del formulario de parámetros.
 - Horarios prioriza resolver conflictos del borrador, muestra lista de conflictos detectados y conserva "Guardar horario" como acción principal.
 - Requerimientos no fue modificado salvo por la navegación global compartida.
+- Portal empleado mantiene el flujo mínimo: Mi horario, Mi perfil y Cerrar sesión.
 
 Todo lo anterior permanece como mock visual académico. No hay llamadas a APIs reales ni persistencia de estos cambios visuales.
 
