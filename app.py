@@ -34,9 +34,13 @@ def create_app():
     from routes.empleados_routes import empleados_bp
     from routes.turnos_routes import turnos_bp
     from routes.disponibilidades_routes import disponibilidades_bp
+    from routes.dashboard_routes import dashboard_bp
+    from routes.empleado_portal_routes import empleado_portal_bp
     from routes.requerimientos_routes import requerimientos_bp
     from routes.preferencias_routes import preferencias_bp
     from routes.horarios_routes import horarios_bp
+    from routes.generador_ia_routes import generador_ia_bp
+    from routes.permisos_routes import permisos_bp
     from routes.frontend_routes import frontend_bp
 
     app.register_blueprint(frontend_bp)
@@ -49,6 +53,10 @@ def create_app():
     app.register_blueprint(requerimientos_bp)
     app.register_blueprint(preferencias_bp)
     app.register_blueprint(horarios_bp)
+    app.register_blueprint(permisos_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(generador_ia_bp)
+    app.register_blueprint(empleado_portal_bp)
 
     return app
 

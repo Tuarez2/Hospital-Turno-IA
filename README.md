@@ -31,6 +31,15 @@ OptiShift AI busca apoyar este proceso mediante una solución automatizada basad
 
 El alcance del proyecto se limita a un producto mínimo viable enfocado en la generación inteligente de horarios.
 
+### Estado de integración frontend/backend
+
+El frontend vigente en templates Jinja ya consume APIs reales para login,
+dashboard, cargos, turnos, empleados, disponibilidad, preferencias,
+requerimientos, permisos, generador IA inicial, horarios en borrador y portal
+empleado. La generación IA avanzada y la resolución formal de conflictos se
+mantienen como mocks controlados documentados en `docs/frontend_actual.md` y
+`docs/backend_pendientes.md`.
+
 ### Funcionalidades principales
 
 * Autenticación de usuarios.
@@ -420,7 +429,15 @@ flask db migrate -m "Migracion inicial"
 flask db upgrade
 ```
 
-### 7. Ejecutar la aplicación
+### 7. Cargar datos de prueba
+
+```bash
+python database/seed_dev.py
+```
+
+Ver detalle de usuarios y datos cargados en [`docs/datos_prueba.md`](docs/datos_prueba.md).
+
+### 8. Ejecutar la aplicación
 
 ```bash
 flask run
@@ -431,6 +448,18 @@ La aplicación estará disponible en:
 ```text
 http://127.0.0.1:5000
 ```
+
+---
+
+## Datos de prueba
+
+Para cargar los datos mínimos de desarrollo:
+
+```bash
+python database/seed_dev.py
+```
+
+El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`](docs/datos_prueba.md).
 
 ---
 

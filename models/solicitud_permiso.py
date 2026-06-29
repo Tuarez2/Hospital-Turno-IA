@@ -28,3 +28,48 @@ class SolicitudPermiso(db.Model):
 
     def __repr__(self):
         return f"<SolicitudPermiso {self.id_empleado} - {self.tipo}>"
+
+    def to_dict(self):
+        return {
+            "id_permiso": self.id_permiso,
+            "id_empleado": self.id_empleado,
+            "tipo": self.tipo,
+            "fecha_inicio": (
+                self.fecha_inicio.isoformat() if self.fecha_inicio else None
+            ),
+            "fecha_fin": self.fecha_fin.isoformat() if self.fecha_fin else None,
+            "motivo": self.motivo,
+            "estado": self.estado,
+            "fecha_solicitud": (
+                self.fecha_solicitud.isoformat()
+                if self.fecha_solicitud
+                else None
+            ),
+            "fecha_respuesta": (
+                self.fecha_respuesta.isoformat()
+                if self.fecha_respuesta
+                else None
+            ),
+            "aprobado_por": self.aprobado_por,
+            "observaciones": self.observaciones,
+            "fecha_creacion": (
+                self.fecha_creacion.isoformat() if self.fecha_creacion else None
+            ),
+            "fecha_actualizacion": (
+                self.fecha_actualizacion.isoformat()
+                if self.fecha_actualizacion
+                else None
+            ),
+            "empleado": (
+                {
+                    "id_empleado": self.empleado.id_empleado,
+                    "nombres": self.empleado.nombres,
+                    "apellidos": self.empleado.apellidos,
+                    "nombre_completo": (
+                        f"{self.empleado.nombres} {self.empleado.apellidos}"
+                    ),
+                }
+                if self.empleado
+                else None
+            ),
+        }

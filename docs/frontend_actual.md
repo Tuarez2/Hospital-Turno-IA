@@ -1,92 +1,71 @@
 # Frontend actual de OptiShift AI
 
-## Pantallas vigentes
+## Auditoría inicial
 
-Las pantallas vigentes del MVP académico se sirven desde `routes/frontend_routes.py` y usan los layouts nuevos en `templates/layouts/`.
+Rama de trabajo: `desarrollo`.
 
-- `/login` -> `templates/auth/login.html`
-- `/admin/dashboard` -> `templates/admin/dashboard.html`
-- `/admin/empleados` -> `templates/admin/empleados.html`
-- `/admin/cargos` -> `templates/admin/cargos.html`
-- `/admin/turnos` -> `templates/admin/turnos.html`
-- `/admin/disponibilidad` -> `templates/admin/disponibilidad.html`
-- `/admin/preferencias` -> `templates/admin/preferencias.html`
-- `/admin/requerimientos` -> `templates/admin/requerimientos.html`
-- `/admin/horarios` -> `templates/admin/horarios.html`
-- `/admin/generador-ia` -> `templates/admin/generador_ia.html`
-- `/admin/permisos` -> `templates/admin/permisos.html`
-- `/empleado/mi-horario` -> `templates/empleado/mi_horario.html`
-- `/empleado/mi-perfil` -> `templates/empleado/mi_perfil.html`
+### Endpoints existentes antes de la conexión
 
-## Componentes vigentes
+- Auth: `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/profile`.
+- Áreas: `/api/areas`, `/api/areas/<id>`, `/api/areas/<id>/activar`, `/api/areas/<id>/desactivar`.
+- Cargos: `/api/cargos`, `/api/cargos/<id>`, `/api/cargos/<id>/estado`, `/api/cargos/<id>/desactivar`.
+- Empleados: `/api/empleados`, `/api/empleados/<id>`, `/api/empleados/<id>/estado`, `/api/empleados/<id>/desactivar`.
+- Turnos: `/api/turnos`, `/api/turnos/<id>`, `/api/turnos/<id>/desactivar`.
+- Disponibilidades: `/api/disponibilidades`, `/api/disponibilidades/<id>`.
+- Requerimientos: `/api/requerimientos`, `/api/requerimientos/<id>`, `/api/requerimientos/<id>/desactivar`.
+- Preferencias: `/api/preferencias-turno`, `/api/preferencias-turno/<id>`, `/api/preferencias-turno/<id>/desactivar`.
+- Horarios: `/api/horarios`, `/api/horarios/generar`, `/api/horarios/<id>`, `/api/horarios/<id>/detalles`.
 
-- `templates/layouts/base_admin.html`
-- `templates/layouts/base_employee.html`
-- `templates/partials/admin_sidebar.html`
-- `templates/partials/admin_header.html`
-- `templates/partials/admin_footer.html`
-- `templates/partials/employee_sidebar.html`
-- `templates/partials/employee_header.html`
-- `templates/partials/employee_footer.html`
-- `templates/partials/modal_empleado.html`
-- `templates/partials/panels.html`
-- `templates/partials/toast.html`
-- `static/css/styles.css`
-- `static/js/main.js`
+### Modelos existentes
 
-## Legacy aislado
+`Rol`, `Usuario`, `Area`, `Cargo`, `Empleado`, `Turno`, `Disponibilidad`, `PreferenciaTurno`, `RequerimientoTurno`, `Horario`, `HorarioDetalle`, `GeneracionIA`, `SolicitudPermiso`, `Configuracion`.
 
-Los templates y assets de versiones anteriores se movieron a carpetas `_legacy` para mantener trazabilidad sin mezclarlos con el frontend vigente:
+### Servicios y controladores existentes
 
-- `templates/_legacy/`
-- `static/_legacy/`
+Existían servicios/controladores para auth, áreas, cargos, empleados, turnos, disponibilidades, preferencias, requerimientos, horarios y algoritmo. Faltaban servicios/controladores específicos para permisos, dashboard, portal empleado y generador IA mock controlado.
 
-No deben usarse para nuevas pantallas ni como fuente de verdad del frontend actual. Si una funcionalidad necesita recuperarlos, primero debe revalidarse contra las rutas vigentes y documentarse el cambio.
+### Rutas frontend vigentes
 
-## Interacciones mock
+`/login`, `/admin/dashboard`, `/admin/empleados`, `/admin/cargos`, `/admin/turnos`, `/admin/disponibilidad`, `/admin/preferencias`, `/admin/requerimientos`, `/admin/horarios`, `/admin/generador-ia`, `/admin/permisos`, `/empleado/mi-horario`, `/empleado/mi-perfil`.
 
-Estas interacciones son simuladas en frontend y no persisten en base de datos:
+### Formularios listos para conectar
 
-- Login con carga y redirección visual.
-- Crear, editar, activar y desactivar empleados, incluyendo celular y credenciales de acceso visuales.
-- Buscar y filtrar empleados de forma visual por cargo, estado y horas contratadas.
-- Crear o editar cargos, turnos, disponibilidad, preferencias y requerimientos.
-- Ver paneles laterales de detalle para empleados, cargos, turnos, asignaciones y turnos del Dashboard.
-- Resolver conflictos con sugerencias IA en Dashboard y Horarios.
-- Generar propuesta IA desde un único botón dentro del bloque de parámetros y mostrar métricas simuladas.
-- Guardar horario o descartar borrador con confirmación visual.
-- Aprobar o rechazar permisos.
-- Dropdown de notificaciones.
-- Navegación móvil del portal empleado mediante sidebar.
-- Consulta visual de horario y resumen personal del empleado.
-- Consulta visual de perfil laboral, datos de acceso y estado activo.
-- Cambio de contraseña mock desde Mi perfil con toast de confirmación.
+Login, empleados, cargos, turnos, disponibilidad, preferencias, requerimientos y generador IA. Permisos no tenía modal/formulario de creación en la pantalla nueva; se conectó listado y aprobación/rechazo.
 
-## Ajustes de flujo vigentes
+## Cliente API frontend
 
-- El menú administrador sigue el flujo: Dashboard, Empleados, Cargos, Turnos, Disponibilidad, Preferencias, Requerimientos, Permisos, Generador IA y Horarios.
-- Dashboard queda como resumen operativo: no crea empleados, no abre el Generador IA y no edita turnos desde la tabla.
-- Empleados incluye barra de búsqueda, filtros mock, celular en tabla, credenciales visuales y detalle extendido.
-- Cargos y Turnos muestran detalle en panel lateral y cargan datos mock correctos al editar.
-- Disponibilidad y Preferencias usan su formulario principal para registro y edición, con opción de cancelar edición.
-- Generador IA conserva un solo botón "Generar propuesta" dentro del formulario de parámetros.
-- Horarios prioriza resolver conflictos del borrador, muestra lista de conflictos detectados y conserva "Guardar horario" como acción principal.
-- Requerimientos no fue modificado salvo por la navegación global compartida.
-- Portal empleado mantiene el flujo mínimo: Mi horario, Mi perfil y Cerrar sesión.
+Se creó `static/js/api.js` con `apiGet`, `apiPost`, `apiPut`, `apiPatch` y `apiDelete`.
 
-Todo lo anterior permanece como mock visual académico. No hay llamadas a APIs reales ni persistencia de estos cambios visuales.
+El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"`), maneja JSON, errores HTTP y muestra errores por toast.
 
-El backend ya expone el catálogo `/api/areas` y los campos `id_area` /
-`area_nombre` para alinear empleados, requerimientos y asignaciones con las
-áreas mostradas por el frontend. La conexión del frontend sigue pendiente y
-los valores visibles permanecen mock.
+## Pantallas conectadas
 
-## Pendiente para conectar con API real
+- `/login`: llama `/api/auth/login`, muestra loader, error visual y redirige por rol.
+- `/admin/dashboard`: consume `/api/dashboard/resumen`.
+- `/admin/cargos`: lista, crea, edita y cambia estado con API real.
+- `/admin/turnos`: lista, crea, edita y cambia estado con API real.
+- `/admin/empleados`: lista, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
+- `/admin/disponibilidad`: lista, crea, edita y elimina disponibilidad.
+- `/admin/preferencias`: lista, crea, edita y desactiva preferencias usando `/api/preferencias-turno`.
+- `/admin/requerimientos`: lista, crea, edita y desactiva requerimientos.
+- `/admin/permisos`: lista permisos y aprueba/rechaza.
+- `/admin/generador-ia`: carga datos base reales y genera borrador simulado controlado.
+- `/admin/horarios`: carga borrador actual, guarda y descarta borrador.
+- `/empleado/mi-horario`: consume `/api/empleado/mi-horario`.
+- `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil`.
 
-- Conectar login a `/api/auth/login` y manejar sesión real.
-- Reemplazar datos hardcodeados por respuestas de las APIs existentes.
-- Implementar formularios POST/PUT/PATCH para empleados, áreas, cargos, turnos, disponibilidad, preferencias, requerimientos, horarios y permisos.
-- Sincronizar estados visuales con respuestas reales del backend.
-- Validar errores de formulario y mostrar mensajes de API en toast o banners.
-- Añadir control de roles para separar administrador y empleado.
-- Añadir pruebas de integración de rutas web y flujos principales.
+## Selects dinámicos
+
+Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargos`, `/api/areas`, `/api/empleados` y `/api/turnos`.
+
+## Mocks controlados que permanecen
+
+- Algoritmo IA de `/api/generador-ia/generar-borrador`: devuelve métricas iniciales y crea/reutiliza un horario BORRADOR, pero no ejecuta optimización real.
+- `/api/horarios/borrador-actual`: si no hay detalles persistidos, arma una vista semanal simulada con empleados, turnos y áreas reales.
+- Resolver conflicto sigue siendo interacción visual en dashboard/horarios.
+- Crear nueva solicitud de permiso desde la pantalla admin queda pendiente porque no existía formulario visual sin rediseñar.
+- Cambio de contraseña en Mi perfil sigue visual.
+
+## Manejo de errores y vacíos
+
+Las pantallas conectadas muestran toast si falla una carga o acción. Las tablas/listas renderizan “No hay registros disponibles” cuando la respuesta viene vacía.

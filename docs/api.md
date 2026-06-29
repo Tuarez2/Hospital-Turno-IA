@@ -21,6 +21,134 @@ una sesión no autenticada, `403` para una cuenta inactiva, `404` para recursos
 inexistentes, `409` para conflictos de unicidad y `415` para un tipo de
 contenido no soportado.
 
+## Endpoints agregados para conexión MVP frontend
+
+### `POST /api/empleados/registrar-completo`
+
+Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
+`Empleado`. Si falla cualquier parte se hace rollback.
+
+```json
+{
+  "nombres": "Ana",
+  "apellidos": "Torres",
+  "cedula": "DEMO-1001",
+  "telefono": "3000001001",
+  "id_cargo": 1,
+  "id_area": 1,
+  "horas_contratadas": 40,
+  "horas_maximas_semana": 48,
+  "activo": true,
+  "nombre_usuario": "ana.torres",
+  "correo_acceso": "ana.torres@optishift.local",
+  "password_temporal": "Demo1234!",
+  "confirm_password": "Demo1234!",
+  "solicitar_cambio_password": true
+}
+```
+
+### `GET /api/dashboard/resumen`
+
+Retorna KPIs y listas para el dashboard:
+
+```json
+{
+  "empleados_activos": 48,
+  "turnos_dia": 36,
+  "cobertura_actual": 92,
+  "conflictos": 4,
+  "turnos_hoy": [],
+  "alertas": [],
+  "actividad_reciente": []
+}
+```
+
+`cobertura_actual` y `conflictos` son cálculos iniciales derivados de
+requerimientos y asignaciones disponibles.
+
+### `GET /api/generador-ia/datos-base`
+
+Retorna conteos y catálogos reales para alimentar el Generador IA.
+
+### `POST /api/generador-ia/generar-borrador`
+
+Genera un borrador simulado/controlado basado en datos reales disponibles.
+No reemplaza el algoritmo genético real de `/api/horarios/generar`.
+
+```json
+{
+  "estado": "borrador",
+  "cobertura": 92,
+  "conflictos": 4,
+  "eficiencia": 87,
+  "id_horario": 1
+}
+```
+
+### `GET /api/horarios/borrador-actual`
+
+Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
+una vista temporal usando empleados, turnos y áreas reales.
+
+### `PATCH /api/horarios/<id>/guardar-borrador`
+
+Mantiene el horario como BORRADOR activo.
+
+### `PATCH|DELETE /api/horarios/<id>/descartar`
+
+Marca el horario como `CANCELADO` e inactivo.
+
+### `GET /api/permisos`
+
+Lista solicitudes de permiso.
+
+### `GET /api/permisos/<id>`
+
+Obtiene una solicitud de permiso.
+
+### `POST /api/permisos`
+
+Crea una solicitud pendiente.
+
+```json
+{
+  "id_empleado": 1,
+  "tipo_permiso": "Cita médica",
+  "fecha_inicio": "2026-07-02",
+  "fecha_fin": "2026-07-02",
+  "motivo": "Control médico"
+}
+```
+
+### `PATCH /api/permisos/<id>/aprobar`
+
+Aprueba una solicitud.
+
+### `PATCH /api/permisos/<id>/rechazar`
+
+Rechaza una solicitud.
+
+### `GET /api/empleado/mi-horario`
+
+Retorna turnos del empleado asociado al usuario autenticado. Si la sesión no
+tiene empleado asociado, usa temporalmente el primer empleado activo y marca
+`mock_controlado: true`.
+
+### `GET /api/empleado/mi-perfil`
+
+Retorna datos personales, usuario, cargo, área y horas contratadas del
+empleado autenticado. Usa el mismo fallback controlado que Mi horario.
+
+### `PATCH /api/turnos/<id>/estado`
+
+Activa o desactiva explícitamente un turno.
+
+```json
+{
+  "activo": true
+}
+```
+
 ## Áreas
 
 Un área representa una unidad hospitalaria operativa donde se planifican

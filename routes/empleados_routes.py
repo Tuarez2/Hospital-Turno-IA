@@ -51,6 +51,15 @@ def create_empleado():
     return EmpleadosController.create_empleado(data)
 
 
+@empleados_bp.route("/registrar-completo", methods=["POST"])
+@active_user_required
+def registrar_empleado_completo():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.registrar_empleado_completo(data)
+
+
 @empleados_bp.route("/<int:id_empleado>", methods=["PUT", "PATCH"])
 @active_user_required
 def update_empleado(id_empleado):

@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}"/>
 </head>
-<body class="min-h-screen">
+<body class="min-h-screen" data-page="login">
   <main class="flex min-h-screen items-center justify-center px-4 py-10">
     <section class="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl md:grid-cols-[1fr_1.05fr]">
       <div class="hidden bg-blue-50 p-10 md:flex md:flex-col md:justify-between">
@@ -43,15 +43,16 @@
         <p class="mt-2 text-sm text-slate-500">Accede al panel MVP de OptiShift AI.</p>
         <form data-login-form data-redirect="{{ url_for('frontend.dashboard') }}" class="mt-8 space-y-5">
           <label class="block text-sm font-bold text-slate-700">Correo electrónico
-            <input class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="email" value="admin@optishift.ai" required/>
+            <input data-login-username class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="text" value="admin_demo" required/>
           </label>
           <label class="block text-sm font-bold text-slate-700">Contraseña
-            <input class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="optishift2026" required/>
+            <input data-login-password class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Demo1234!" required/>
           </label>
           <label class="flex items-center gap-3 text-sm font-semibold text-slate-600">
-            <input class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>
+            <input data-login-remember class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>
             Recordar dispositivo
           </label>
+          <p data-login-error class="hidden rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">Usuario o contraseña incorrectos</p>
           <button class="primary-gradient flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-80" type="submit">
             <span class="material-symbols-outlined text-[20px]">login</span>
             Ingresar
@@ -61,6 +62,7 @@
     </section>
   </main>
   {% include "partials/toast.html" %}
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

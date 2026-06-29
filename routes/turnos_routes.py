@@ -60,6 +60,15 @@ def update_turno(id_turno):
     return TurnosController.update_turno(id_turno, data)
 
 
+@turnos_bp.route("/<int:id_turno>/estado", methods=["PATCH"])
+@active_user_required
+def change_status(id_turno):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return TurnosController.change_status(id_turno, data)
+
+
 @turnos_bp.route("/<int:id_turno>/desactivar", methods=["PATCH"])
 @active_user_required
 def deactivate_turno(id_turno):

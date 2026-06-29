@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}"/>
 </head>
-<body>
+<body data-page="{{ active_page|default('') }}">
   {% include "partials/admin_sidebar.html" %}
   <div data-mobile-backdrop class="mobile-backdrop fixed inset-0 z-40 hidden bg-slate-950/35 backdrop-blur-[2px] lg:hidden"></div>
   <div class="min-h-screen lg:pl-72">
@@ -24,6 +24,7 @@
   {% include "partials/toast.html" %}
   {% include "partials/panels.html" %}
   {% block modals %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

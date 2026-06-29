@@ -18,6 +18,10 @@ depends_on = None
 def upgrade():
     with op.batch_alter_table("preferencias_turno") as batch_op:
         batch_op.drop_constraint(
+            "fk_preferencias_turno_empleado",
+            type_="foreignkey",
+        )
+        batch_op.drop_constraint(
             "uq_preferencias_turno_empleado_turno",
             type_="unique",
         )
@@ -82,6 +86,12 @@ def upgrade():
             "uq_preferencias_turno_activa",
             ["id_empleado", "id_turno", "activo_unico"],
         )
+        batch_op.create_foreign_key(
+            "fk_preferencias_turno_empleado",
+            "empleados",
+            ["id_empleado"],
+            ["id_empleado"],
+        )
         batch_op.create_check_constraint(
             "ck_preferencias_turno_tipo",
             "tipo_preferencia IN ('PREFERIDO', 'EVITAR')",
@@ -94,6 +104,10 @@ def upgrade():
 
 def downgrade():
     with op.batch_alter_table("preferencias_turno") as batch_op:
+        batch_op.drop_constraint(
+            "fk_preferencias_turno_empleado",
+            type_="foreignkey",
+        )
         batch_op.drop_constraint(
             "ck_preferencias_turno_peso_positivo",
             type_="check",
@@ -127,4 +141,10 @@ def downgrade():
         batch_op.create_unique_constraint(
             "uq_preferencias_turno_empleado_turno",
             ["id_empleado", "id_turno"],
+        )
+        batch_op.create_foreign_key(
+            "fk_preferencias_turno_empleado",
+            "empleados",
+            ["id_empleado"],
+            ["id_empleado"],
         )

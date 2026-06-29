@@ -124,8 +124,18 @@ class TurnoService:
 
     @staticmethod
     def deactivate_turno(id_turno, actor_id=None):
+        return TurnoService.change_status(id_turno, False, actor_id)
+
+    @staticmethod
+    def change_status(id_turno, activo, actor_id=None):
+        if not isinstance(activo, bool):
+            raise TurnoServiceError(
+                "El campo activo debe ser booleano",
+                "INVALID_ACTIVE_STATUS",
+                400,
+            )
         turno = TurnoService.get_turno_by_id(id_turno)
-        turno.activo = False
+        turno.activo = activo
         turno.actualizado_por = actor_id
         turno.fecha_actualizacion = utc_now()
         TurnoService._commit()

@@ -1,6 +1,7 @@
 from flask_login import current_user
 
 from services.algoritmo_service import AlgoritmoService, AlgoritmoServiceError
+from services.horario_borrador_service import HorarioBorradorService
 from services.horario_service import HorarioService, HorarioServiceError
 from utils.response import error_response, success_response
 
@@ -135,6 +136,60 @@ class HorariosController:
             return success_response(
                 "Detalle de horario eliminado correctamente",
                 detalle.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def borrador_actual():
+        try:
+            data = HorarioBorradorService.borrador_actual(
+                current_user.id_usuario
+            )
+            return success_response(
+                "Borrador actual obtenido correctamente",
+                data,
+                200,
+            )
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def guardar_borrador(id_horario):
+        try:
+            horario = HorarioBorradorService.guardar_borrador(id_horario)
+            if horario is None:
+                raise HorarioServiceError(
+                    "El horario no existe",
+                    "HORARIO_NOT_FOUND",
+                    404,
+                )
+            return success_response(
+                "Borrador guardado correctamente",
+                horario.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def descartar_borrador(id_horario):
+        try:
+            horario = HorarioBorradorService.descartar(id_horario)
+            if horario is None:
+                raise HorarioServiceError(
+                    "El horario no existe",
+                    "HORARIO_NOT_FOUND",
+                    404,
+                )
+            return success_response(
+                "Borrador descartado correctamente",
+                horario.to_dict(),
                 200,
             )
         except HorarioServiceError as exc:

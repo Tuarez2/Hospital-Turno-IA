@@ -28,6 +28,12 @@ def listar_horarios():
     return HorariosController.listar_horarios(request.args.to_dict(flat=True))
 
 
+@horarios_bp.route("/borrador-actual", methods=["GET"])
+@active_user_required
+def borrador_actual():
+    return HorariosController.borrador_actual()
+
+
 @horarios_bp.route("/<int:id_horario>", methods=["GET"])
 @active_user_required
 def obtener_horario(id_horario):
@@ -65,6 +71,18 @@ def actualizar_horario(id_horario):
 @active_user_required
 def desactivar_horario(id_horario):
     return HorariosController.desactivar_horario(id_horario)
+
+
+@horarios_bp.route("/<int:id_horario>/guardar-borrador", methods=["PATCH"])
+@active_user_required
+def guardar_borrador(id_horario):
+    return HorariosController.guardar_borrador(id_horario)
+
+
+@horarios_bp.route("/<int:id_horario>/descartar", methods=["PATCH", "DELETE"])
+@active_user_required
+def descartar_borrador(id_horario):
+    return HorariosController.descartar_borrador(id_horario)
 
 
 @horarios_bp.route("/<int:id_horario>/detalles", methods=["GET"])

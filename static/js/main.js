@@ -395,6 +395,8 @@ function prepareEmployeeModal(trigger) {
   setText("[data-employee-modal-title]", mode === "edit" ? "Editar empleado" : "Agregar empleado");
   if (saveButton) {
     saveButton.dataset.mode = mode;
+    if (trigger.dataset.id) saveButton.dataset.id = trigger.dataset.id;
+    else delete saveButton.dataset.id;
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar empleado";
   }
   const data = readDataset(trigger);
@@ -419,6 +421,8 @@ function prepareCargoModal(trigger) {
   setText("[data-cargo-title]", mode === "edit" ? "Editar cargo" : "Agregar cargo");
   if (saveButton) {
     saveButton.dataset.mode = mode;
+    if (trigger.dataset.id) saveButton.dataset.id = trigger.dataset.id;
+    else delete saveButton.dataset.id;
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar cargo";
   }
   const data = readDataset(trigger);
@@ -434,6 +438,8 @@ function prepareTurnoModal(trigger) {
   setText("[data-turno-title]", mode === "edit" ? "Editar turno" : "Agregar turno");
   if (saveButton) {
     saveButton.dataset.mode = mode;
+    if (trigger.dataset.id) saveButton.dataset.id = trigger.dataset.id;
+    else delete saveButton.dataset.id;
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar turno";
   }
   const data = readDataset(trigger);
@@ -580,3 +586,904 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 });
+
+const apiState = {
+  cargos: [],
+  areas: [],
+  turnos: [],
+  empleados: [],
+  disponibilidadEditId: null,
+  preferenciaEditId: null,
+  requerimientoEditId: null,
+  horarioId: null,
+};
+
+document.addEventListener("submit", (event) => {
+  if (!event.target.matches("[data-login-form], [data-ai-form]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.target.matches("[data-login-form]")) handleLogin(event.target);
+  if (event.target.matches("[data-ai-form]")) handleAiGeneration(event.target);
+}, true);
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(
+    "[data-cargo-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-save-schedule], [data-discard-schedule], [data-ai-run], [data-toggle-status], [data-cargo-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-permission-view], [data-assignment-open], [data-conflict-open]"
+  );
+  if (!button) return;
+
+  const page = document.body.dataset.page;
+  const connectedPages = [
+    "cargos",
+    "turnos",
+    "empleados",
+    "disponibilidad",
+    "preferencias",
+    "requerimientos",
+    "permisos",
+    "horarios",
+    "generador_ia",
+  ];
+  if (!connectedPages.includes(page)) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+
+  if (button.matches("[data-cargo-save]")) saveCargo(button);
+  if (button.matches("[data-turno-save]")) saveTurno(button);
+  if (button.matches("[data-employee-save]")) saveEmployee(button);
+  if (button.matches("[data-availability-save]")) saveAvailability(button);
+  if (button.matches("[data-preference-save]")) savePreference(button);
+  if (button.matches("[data-requirement-save]")) saveRequirement(button);
+  if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
+  if (button.matches("[data-save-schedule]")) saveScheduleDraft(button);
+  if (button.matches("[data-discard-schedule]")) discardScheduleDraft(button);
+  if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"));
+  if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
+  if (button.matches("[data-cargo-view]")) showCargoDetail(button);
+  if (button.matches("[data-turno-view]")) showTurnoDetail(button);
+  if (button.matches("[data-employee-view]")) showEmployeeDetail(button);
+  if (button.matches("[data-availability-edit]")) editAvailability(button);
+  if (button.matches("[data-preference-edit]")) editPreference(button);
+  if (button.matches("[data-requirement-edit]")) editRequirement(button);
+  if (button.matches("[data-permission-view]")) showToast("Detalle de permiso cargado");
+  if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
+  if (button.matches("[data-conflict-open]")) showConflictDetail(button);
+}, true);
+
+document.addEventListener("DOMContentLoaded", () => {
+  const page = document.body.dataset.page;
+  if (page === "dashboard") initDashboard();
+  if (page === "cargos") initCargos();
+  if (page === "turnos") initTurnos();
+  if (page === "empleados") initEmployees();
+  if (page === "disponibilidad") initAvailability();
+  if (page === "preferencias") initPreferences();
+  if (page === "requerimientos") initRequirements();
+  if (page === "permisos") initPermissions();
+  if (page === "generador_ia") initAiPage();
+  if (page === "horarios") initSchedules();
+  if (page === "mi_horario") initMySchedule();
+  if (page === "mi_perfil") initMyProfile();
+});
+
+document.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-modal-target]");
+  if (!trigger) return;
+  const page = document.body.dataset.page;
+  if (!["cargos", "turnos", "empleados", "requerimientos", "horarios"].includes(page)) return;
+  event.preventDefault();
+  if (trigger.dataset.modalTarget === "modal-empleado") prepareEmployeeModal(trigger);
+  if (trigger.dataset.modalTarget === "modal-cargo") prepareCargoModal(trigger);
+  if (trigger.dataset.modalTarget === "modal-turno-catalogo") prepareTurnoModal(trigger);
+  if (trigger.dataset.modalTarget === "modal-requerimiento") {
+    apiState.requerimientoEditId = null;
+    setText("[data-requirement-title]", "Agregar requerimiento");
+  }
+  openModal(trigger.dataset.modalTarget);
+});
+
+async function loadCatalogs() {
+  const [cargos, areas, turnos, empleados] = await Promise.all([
+    apiGet("/api/cargos?activo=all"),
+    apiGet("/api/areas?incluir_inactivos=true"),
+    apiGet("/api/turnos?activo=all"),
+    apiGet("/api/empleados?activo=all"),
+  ]);
+  apiState.cargos = cargos.cargos || [];
+  apiState.areas = areas.areas || [];
+  apiState.turnos = turnos.turnos || [];
+  apiState.empleados = empleados.empleados || [];
+  fillCatalogSelects();
+}
+
+function fillCatalogSelects() {
+  fillSelect("[data-employee-field='cargo'], [data-requirement-field='cargo']", apiState.cargos, "id_cargo", "nombre");
+  fillSelect("[data-employee-field='area'], [data-requirement-field='area']", apiState.areas, "id_area", "nombre", true);
+  fillSelect("[data-availability-field='shift'], [data-preference-field='shift'], [data-requirement-field='shift']", apiState.turnos, "id_turno", "nombre");
+  fillSelect("[data-availability-field='employee'], [data-preference-field='employee']", apiState.empleados, "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
+  fillSelect("[data-ai-area]", apiState.areas, "id_area", "nombre", true);
+}
+
+function fillSelect(selector, items, valueKey, labelKey, includeAll = false) {
+  qsa(selector).forEach((select) => {
+    const current = select.value;
+    select.innerHTML = includeAll ? `<option value="">Todas</option>` : "";
+    items.forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item[valueKey];
+      option.textContent = typeof labelKey === "function" ? labelKey(item) : item[labelKey];
+      select.appendChild(option);
+    });
+    if ([...select.options].some((option) => option.value === current)) select.value = current;
+  });
+}
+
+async function handleLogin(form) {
+  const button = qs("button[type='submit']", form);
+  const errorBox = qs("[data-login-error]", form);
+  setLoading(button, true, "Ingresando...");
+  if (errorBox) errorBox.classList.add("hidden");
+  try {
+    const data = await apiPost("/api/auth/login", {
+      username: qs("[data-login-username]", form).value.trim(),
+      password: qs("[data-login-password]", form).value,
+      remember_me: qs("[data-login-remember]", form)?.checked || false,
+    });
+    const role = normalizeText(data.rol || "");
+    const employeeRole = role.includes("empleado");
+    window.location.href = employeeRole ? "/empleado/mi-horario" : "/admin/dashboard";
+  } catch (error) {
+    if (errorBox) errorBox.classList.remove("hidden");
+    showToast("Usuario o contraseña incorrectos");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initDashboard() {
+  try {
+    const data = await apiGet("/api/dashboard/resumen");
+    setKpis([
+      data.empleados_activos,
+      data.turnos_dia,
+      `${data.cobertura_actual}%`,
+      data.conflictos,
+    ]);
+    const tbody = qs("tbody");
+    if (tbody) {
+      tbody.innerHTML = (data.turnos_hoy || []).map((item) => `
+        <tr>
+          <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
+          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
+          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
+          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.turno)}</td>
+          <td class="px-4 py-4"><span data-shift-status class="status-pill ${item.estado === "Cubierto" ? "status-active" : "status-warning"}">${escapeHtml(item.estado)}</span></td>
+          <td class="px-4 py-4"><button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${escapeAttr(item.estado)}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button></td>
+        </tr>
+      `).join("") || emptyRow(6);
+    }
+    const sideCards = qsa(".space-y-6 .soft-card");
+    if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = data.alertas.map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("");
+    if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = data.actividad_reciente.map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("");
+  } catch {
+    showToast("No se pudieron cargar los datos");
+  }
+}
+
+async function initCargos() {
+  await loadCatalogs();
+  renderCargos();
+}
+
+function renderCargos() {
+  setKpis([
+    apiState.cargos.filter((item) => item.activo).length,
+    apiState.cargos.length,
+    apiState.cargos.filter((item) => item.nombre.toLowerCase().includes("jefe")).length,
+    apiState.cargos.filter((item) => !item.activo).length,
+  ]);
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = apiState.cargos.map((cargo) => `
+    <tr data-entity="cargo" data-id="${cargo.id_cargo}" data-active="${cargo.activo}">
+      <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(cargo.nombre)}</td>
+      <td class="px-4 py-4 text-slate-600">${escapeHtml(cargo.descripcion || "")}</td>
+      <td class="px-4 py-4">${statusPill(cargo.activo)}</td>
+      <td class="px-4 py-4">
+        <button data-cargo-view data-id="${cargo.id_cargo}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+        <button data-modal-target="modal-cargo" data-cargo-mode="edit" data-id="${cargo.id_cargo}" data-name="${escapeAttr(cargo.nombre)}" data-description="${escapeAttr(cargo.descripcion || "")}" data-status="${cargo.activo ? "Activo" : "Inactivo"}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+        <button data-toggle-status data-entity="cargo" data-id="${cargo.id_cargo}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${cargo.activo ? "toggle_on" : "toggle_off"}</span></button>
+      </td>
+    </tr>
+  `).join("") || emptyRow(4);
+}
+
+async function saveCargo(button) {
+  setLoading(button, true, "Guardando...");
+  const id = button.dataset.id || qs("[data-cargo-save]")?.dataset.id;
+  const payload = {
+    nombre: getValue("[data-cargo-field='name']"),
+    descripcion: getValue("[data-cargo-field='description']"),
+  };
+  try {
+    if (id) {
+      await apiPut(`/api/cargos/${id}`, payload);
+    } else {
+      await apiPost("/api/cargos", payload);
+    }
+    closeModal(qs("#modal-cargo"));
+    showToast("Registro guardado correctamente");
+    await initCargos();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initTurnos() {
+  await loadCatalogs();
+  renderTurnos();
+}
+
+function renderTurnos() {
+  setKpis([
+    apiState.turnos.filter((item) => item.activo).length,
+    apiState.turnos.some((item) => item.cruza_medianoche) ? "Sí" : "No",
+    apiState.turnos.filter((item) => item.cruza_medianoche).length,
+    apiState.turnos.filter((item) => !item.activo).length,
+  ]);
+  const grid = qs("section.grid.gap-4.md\\:grid-cols-2");
+  if (!grid) return;
+  grid.innerHTML = apiState.turnos.map((turno) => `
+    <article data-card data-entity="turno" data-id="${turno.id_turno}" data-active="${turno.activo}" class="soft-card rounded-xl p-5">
+      <div class="flex items-start justify-between">
+        <div><h2 class="text-lg font-extrabold text-slate-950">${escapeHtml(turno.nombre)}</h2><p class="mt-1 text-sm font-semibold text-blue-700">${timeShort(turno.hora_inicio)} - ${timeShort(turno.hora_fin)}</p></div>
+        ${statusPill(turno.activo)}
+      </div>
+      <p class="mt-4 text-sm text-slate-600">${turno.cruza_medianoche ? "Cruza medianoche" : "Turno operativo"}</p>
+      <div class="mt-5 flex gap-2">
+        <button data-turno-view data-id="${turno.id_turno}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+        <button data-modal-target="modal-turno-catalogo" data-turno-mode="edit" data-id="${turno.id_turno}" data-name="${escapeAttr(turno.nombre)}" data-start="${timeShort(turno.hora_inicio)}" data-end="${timeShort(turno.hora_fin)}" data-duration="${turno.duracion_horas} h" data-status="${turno.activo ? "Activo" : "Inactivo"}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+        <button data-toggle-status data-entity="turno" data-id="${turno.id_turno}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">${turno.activo ? "toggle_on" : "toggle_off"}</span></button>
+      </div>
+    </article>
+  `).join("") || emptyState("No hay registros disponibles");
+}
+
+async function saveTurno(button) {
+  setLoading(button, true, "Guardando...");
+  const id = button.dataset.id || qs("[data-turno-save]")?.dataset.id;
+  const payload = {
+    nombre: getValue("[data-turno-field='name']"),
+    hora_inicio: getValue("[data-turno-field='start']"),
+    hora_fin: getValue("[data-turno-field='end']"),
+  };
+  try {
+    if (id) await apiPut(`/api/turnos/${id}`, payload);
+    else await apiPost("/api/turnos", payload);
+    closeModal(qs("#modal-turno-catalogo"));
+    showToast("Registro guardado correctamente");
+    await initTurnos();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initEmployees() {
+  await loadCatalogs();
+  renderEmployees();
+}
+
+function renderEmployees() {
+  const active = apiState.empleados.filter((item) => item.activo);
+  setKpis([
+    active.length,
+    active.reduce((sum, item) => sum + Number(item.horas_contratadas || 0), 0),
+    new Set(active.map((item) => item.id_area).filter(Boolean)).size,
+    apiState.empleados.filter((item) => !item.activo).length,
+  ]);
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = apiState.empleados.map((empleado) => {
+    const name = `${empleado.nombres} ${empleado.apellidos}`;
+    return `
+      <tr data-entity="empleado" data-id="${empleado.id_empleado}" data-active="${empleado.activo}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(name)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.cedula)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.telefono || "")}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.cargo?.nombre || "")}</td>
+        <td class="px-4 py-4 text-slate-600">${empleado.horas_contratadas || 0} h</td>
+        <td class="px-4 py-4">${statusPill(empleado.activo)}</td>
+        <td class="px-4 py-4">
+          <button data-employee-view data-id="${empleado.id_empleado}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+          <button data-modal-target="modal-empleado" data-employee-mode="edit" data-id="${empleado.id_empleado}" data-name="${escapeAttr(name)}" data-cedula="${escapeAttr(empleado.cedula)}" data-phone="${escapeAttr(empleado.telefono || "")}" data-email="${escapeAttr(empleado.usuario?.correo || "")}" data-username="${escapeAttr(empleado.usuario?.nombre_usuario || "")}" data-cargo="${empleado.id_cargo}" data-area="${empleado.id_area || ""}" data-hours="${empleado.horas_contratadas}" data-max-hours="${empleado.horas_maximas_semana}" data-status="${empleado.activo ? "Activo" : "Inactivo"}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status data-entity="empleado" data-id="${empleado.id_empleado}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${empleado.activo ? "toggle_on" : "toggle_off"}</span></button>
+        </td>
+      </tr>
+    `;
+  }).join("") || emptyRow(7);
+}
+
+async function saveEmployee(button) {
+  setLoading(button, true, "Guardando...");
+  const id = button.dataset.id || qs("[data-employee-save]")?.dataset.id;
+  const nameParts = splitName(getValue("[data-employee-field='name']"));
+  const payload = {
+    nombres: nameParts.nombres,
+    apellidos: nameParts.apellidos,
+    cedula: getValue("[data-employee-field='cedula']"),
+    telefono: getValue("[data-employee-field='phone']"),
+    id_cargo: numberValue("[data-employee-field='cargo']"),
+    id_area: numberValue("[data-employee-field='area']") || null,
+    horas_contratadas: Number(getValue("[data-employee-field='hours']")),
+    horas_maximas_semana: Number(getValue("[data-employee-field='maxHours']")),
+  };
+  try {
+    if (id) {
+      await apiPut(`/api/empleados/${id}`, payload);
+      await apiPatch(`/api/empleados/${id}/estado`, {
+        activo: getValue("[data-employee-field='status']") !== "Inactivo",
+      });
+    }
+    else {
+      await apiPost("/api/empleados/registrar-completo", {
+        ...payload,
+        activo: getValue("[data-employee-field='status']") !== "Inactivo",
+        nombre_usuario: getValue("[data-employee-field='username']"),
+        correo_acceso: getValue("[data-employee-field='email']"),
+        password_temporal: getValue("[data-employee-field='password']"),
+        confirm_password: getValue("[data-employee-field='confirmPassword']"),
+        solicitar_cambio_password: qs("[data-employee-field='forcePasswordChange']")?.checked || false,
+      });
+    }
+    closeModal(qs("#modal-empleado"));
+    showToast("Registro guardado correctamente");
+    await initEmployees();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initAvailability() {
+  await loadCatalogs();
+  const data = await apiGet("/api/disponibilidades");
+  renderAvailability(data.disponibilidades || []);
+}
+
+function renderAvailability(items) {
+  setKpis([
+    items.filter((item) => item.disponible).length,
+    items.filter((item) => !item.disponible).length,
+    items.length,
+  ]);
+  const list = qs("article .mt-5.grid.gap-3");
+  if (!list) return;
+  list.innerHTML = items.map((item) => {
+    const empleado = byId(apiState.empleados, "id_empleado", item.id_empleado);
+    const turno = byId(apiState.turnos, "id_turno", item.id_turno);
+    const name = empleado ? `${empleado.nombres} ${empleado.apellidos}` : "Empleado";
+    return `
+      <div data-card data-id="${item.id_disponibilidad}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="text-sm text-slate-500">${dayName(item.fecha)} · ${escapeHtml(turno?.nombre || "")}</p></div>
+        <div class="flex items-center gap-2">
+          <span data-status-pill class="status-pill ${item.disponible ? "status-active" : "status-danger"}">${item.disponible ? "Activo" : "Inactivo"}</span>
+          <button data-availability-edit data-id="${item.id_disponibilidad}" data-employee="${item.id_empleado}" data-day="${dayName(item.fecha)}" data-shift="${item.id_turno}" data-status="${item.disponible ? "Disponible" : "No disponible"}" data-note="${escapeAttr(item.motivo || "")}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status data-entity="disponibilidad" data-id="${item.id_disponibilidad}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">delete</span></button>
+        </div>
+      </div>
+    `;
+  }).join("") || emptyState("No hay registros disponibles");
+}
+
+async function saveAvailability(button) {
+  setLoading(button, true, "Guardando...");
+  const payload = {
+    id_empleado: numberValue("[data-availability-field='employee']"),
+    fecha: nextDayISO(getValue("[data-availability-field='day']")),
+    id_turno: numberValue("[data-availability-field='shift']"),
+    disponible: getValue("[data-availability-field='status']") === "Disponible",
+    motivo: getValue("[data-availability-field='note']"),
+  };
+  try {
+    if (apiState.disponibilidadEditId) await apiPut(`/api/disponibilidades/${apiState.disponibilidadEditId}`, payload);
+    else await apiPost("/api/disponibilidades", payload);
+    apiState.disponibilidadEditId = null;
+    showToast("Registro guardado correctamente");
+    await initAvailability();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initPreferences() {
+  await loadCatalogs();
+  const data = await apiGet("/api/preferencias-turno?activo=all");
+  renderPreferences(data.preferencias || []);
+}
+
+function renderPreferences(items) {
+  setKpis([
+    items.filter((item) => item.activo).length,
+    items.filter((item) => item.tipo_preferencia === "EVITAR").length,
+    items.filter((item) => item.tipo_preferencia === "PREFERIDO").length,
+  ]);
+  const list = qs("article .mt-5.space-y-3");
+  if (!list) return;
+  list.innerHTML = items.map((item) => {
+    const empleado = byId(apiState.empleados, "id_empleado", item.id_empleado);
+    const turno = byId(apiState.turnos, "id_turno", item.id_turno);
+    const name = empleado ? `${empleado.nombres} ${empleado.apellidos}` : "Empleado";
+    const detail = `${item.tipo_preferencia === "PREFERIDO" ? "Prefiere" : "Evita"} turno ${turno?.nombre || ""}`;
+    return `
+      <div data-card data-id="${item.id_preferencia}" class="rounded-xl border border-slate-100 bg-white p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="mt-1 text-sm text-slate-500">${escapeHtml(detail)}</p></div>
+          <div class="flex gap-2">
+            <button data-preference-edit data-id="${item.id_preferencia}" data-employee="${item.id_empleado}" data-type="${item.tipo_preferencia}" data-shift="${item.id_turno}" data-priority="${item.peso}" data-note="${escapeAttr(detail)}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status data-entity="preferencia" data-id="${item.id_preferencia}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">toggle_off</span></button>
+          </div>
+        </div>
+        ${statusPill(item.activo, "mt-3")}
+      </div>
+    `;
+  }).join("") || emptyState("No hay registros disponibles");
+}
+
+async function savePreference(button) {
+  setLoading(button, true, "Guardando...");
+  const payload = {
+    id_empleado: numberValue("[data-preference-field='employee']"),
+    id_turno: numberValue("[data-preference-field='shift']"),
+    tipo_preferencia: normalizePreferenceType(getValue("[data-preference-field='type']")),
+    peso: priorityWeight(getValue("[data-preference-field='priority']")),
+  };
+  try {
+    if (apiState.preferenciaEditId) await apiPut(`/api/preferencias-turno/${apiState.preferenciaEditId}`, payload);
+    else await apiPost("/api/preferencias-turno", payload);
+    apiState.preferenciaEditId = null;
+    showToast("Registro guardado correctamente");
+    await initPreferences();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initRequirements() {
+  await loadCatalogs();
+  const data = await apiGet("/api/requerimientos?activo=all");
+  renderRequirements(data.requerimientos || []);
+}
+
+function renderRequirements(items) {
+  setKpis([
+    new Set(items.map((item) => item.id_area).filter(Boolean)).size,
+    items.filter((item) => item.activo).length,
+    new Set(items.map((item) => item.id_turno)).size,
+    "Inicial",
+  ]);
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = items.map((item) => {
+    const area = byId(apiState.areas, "id_area", item.id_area);
+    const cargo = byId(apiState.cargos, "id_cargo", item.id_cargo);
+    const turno = byId(apiState.turnos, "id_turno", item.id_turno);
+    return `
+      <tr data-id="${item.id_requerimiento}" data-active="${item.activo}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(area?.nombre || "Todas")}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(cargo?.nombre || "")}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(turno?.nombre || "")}</td>
+        <td class="px-4 py-4 text-slate-600">${item.cantidad_requerida}</td>
+        <td class="px-4 py-4">
+          <button data-requirement-edit data-id="${item.id_requerimiento}" data-area="${item.id_area || ""}" data-cargo="${item.id_cargo}" data-shift="${item.id_turno}" data-minimum="${item.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status data-entity="requerimiento" data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">toggle_off</span></button>
+        </td>
+      </tr>
+    `;
+  }).join("") || emptyRow(5);
+}
+
+async function saveRequirement(button) {
+  setLoading(button, true, "Guardando...");
+  const payload = {
+    fecha: todayISO(),
+    id_area: numberValue("[data-requirement-field='area']") || null,
+    id_cargo: numberValue("[data-requirement-field='cargo']"),
+    id_turno: numberValue("[data-requirement-field='shift']"),
+    cantidad_requerida: Number(getValue("[data-requirement-field='minimum']")),
+  };
+  try {
+    if (apiState.requerimientoEditId) await apiPut(`/api/requerimientos/${apiState.requerimientoEditId}`, payload);
+    else await apiPost("/api/requerimientos", payload);
+    apiState.requerimientoEditId = null;
+    closeModal(qs("#modal-requerimiento"));
+    showToast("Registro guardado correctamente");
+    await initRequirements();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initPermissions() {
+  await loadCatalogs();
+  const data = await apiGet("/api/permisos");
+  renderPermissions(data.permisos || []);
+}
+
+function renderPermissions(items) {
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = items.map((item) => {
+    const estado = titleCase(item.estado || "PENDIENTE");
+    return `
+      <tr data-id="${item.id_permiso}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(item.empleado?.nombre_completo || "Empleado")}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.fecha_inicio)} - ${escapeHtml(item.fecha_fin)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.motivo || item.tipo || "")}</td>
+        <td class="px-4 py-4"><span data-status-pill class="status-pill ${statusClass(item.estado)}">${estado}</span></td>
+        <td class="px-4 py-4">
+          <button data-confirm-action="Aprobado" data-id="${item.id_permiso}" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700" type="button">Aprobar</button>
+          <button data-confirm-action="Rechazado" data-id="${item.id_permiso}" class="ml-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" type="button">Rechazar</button>
+        </td>
+      </tr>
+    `;
+  }).join("") || emptyRow(5);
+}
+
+async function changePermissionStatus(button) {
+  const id = button.dataset.id;
+  const action = button.dataset.confirmAction === "Aprobado" ? "aprobar" : "rechazar";
+  await apiPatch(`/api/permisos/${id}/${action}`, {});
+  showToast(button.dataset.confirmAction);
+  await initPermissions();
+}
+
+async function initAiPage() {
+  await loadCatalogs();
+  const data = await apiGet("/api/generador-ia/datos-base");
+  const placeholder = qs("[data-ai-placeholder]");
+  if (placeholder) {
+    placeholder.querySelector("p.mt-1").textContent = `${data.conteos.empleados} empleados, ${data.conteos.turnos} turnos y ${data.conteos.requerimientos} requerimientos reales cargados.`;
+  }
+}
+
+async function handleAiGeneration(form) {
+  const button = qs("[data-ai-button]", form) || qs("[data-ai-run]");
+  const result = qs("[data-ai-result]");
+  const placeholder = qs("[data-ai-placeholder]");
+  setLoading(button, true, "Generando...");
+  try {
+    const data = await apiPost("/api/generador-ia/generar-borrador", {
+      semana: qs("input[type='week']", form)?.value,
+      id_area: numberValue("[data-ai-area]") || null,
+    });
+    if (placeholder) placeholder.classList.add("hidden");
+    if (result) {
+      result.classList.remove("hidden");
+      const values = qsa(".text-3xl", result);
+      if (values[0]) values[0].textContent = `${data.cobertura}%`;
+      if (values[1]) values[1].textContent = data.conflictos;
+      if (values[2]) values[2].textContent = `${data.eficiencia}%`;
+    }
+    showToast("Propuesta IA generada con exito");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initSchedules() {
+  const data = await apiGet("/api/horarios/borrador-actual");
+  apiState.horarioId = data.horario?.id_horario;
+  setKpis([data.estado, `${data.cobertura}%`, data.conflictos, data.empleados_asignados]);
+  renderScheduleGrid(data.asignaciones || []);
+  qsa("[data-toast-message='Horario guardado correctamente']").forEach((button) => {
+    button.removeAttribute("data-toast-trigger");
+    button.setAttribute("data-save-schedule", "");
+  });
+  qsa("[data-toast-message='Borrador descartado correctamente']").forEach((button) => {
+    button.removeAttribute("data-toast-trigger");
+    button.setAttribute("data-discard-schedule", "");
+  });
+}
+
+function renderScheduleGrid(assignments) {
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  const turns = [...new Set(assignments.map((item) => item.turno))];
+  const days = [...new Set(assignments.map((item) => item.fecha))].slice(0, 7);
+  tbody.innerHTML = turns.map((turno) => `
+    <tr>
+      <td class="px-4 py-4 font-extrabold text-slate-900">${escapeHtml(turno)}</td>
+      ${days.map((day) => {
+        const items = assignments.filter((item) => item.turno === turno && item.fecha === day).slice(0, 3);
+        return `<td class="px-3 py-4"><div class="w-52 space-y-2 rounded-xl border ${items.some((item) => item.conflicto) ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-slate-50"} p-3">${items.map((item) => `<button data-assignment-open data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" class="w-full rounded-lg bg-white p-2 text-left" type="button"><span class="block font-extrabold text-slate-900">${escapeHtml(item.empleado)}</span><span class="block text-xs font-semibold text-slate-500">${escapeHtml(item.cargo)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.area)}</span></button>`).join("") || "<span class='text-xs font-bold text-slate-400'>Sin asignación</span>"}</div></td>`;
+      }).join("")}
+    </tr>
+  `).join("") || emptyRow(8);
+}
+
+async function saveScheduleDraft(button) {
+  if (!apiState.horarioId) return;
+  setLoading(button, true, "Guardando...");
+  try {
+    await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
+    showToast("Borrador guardado correctamente");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function discardScheduleDraft(button) {
+  if (!apiState.horarioId) return;
+  setLoading(button, true, "Descartando...");
+  try {
+    await apiPatch(`/api/horarios/${apiState.horarioId}/descartar`, {});
+    closeModal(qs("#modal-descartar-borrador"));
+    showToast("Borrador descartado correctamente");
+    await initSchedules();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function initMySchedule() {
+  const data = await apiGet("/api/empleado/mi-horario");
+  const title = qs("article.soft-card h2");
+  if (title && data.empleado) title.textContent = `${data.empleado.nombre_completo} · Semana actual`;
+  const grid = qs("article.soft-card .mt-5.grid");
+  if (grid) {
+    grid.innerHTML = (data.turnos || []).map((item) => `
+      <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <div class="flex items-center justify-between"><p class="font-extrabold text-slate-900">${dayName(item.fecha)}</p><span class="status-pill status-active">${escapeHtml(item.turno)}</span></div>
+        <p class="mt-3 text-sm font-semibold text-slate-600">${escapeHtml(item.area || "")}</p>
+        <p class="mt-1 text-sm text-slate-500">${escapeHtml(item.hora || "")}</p>
+      </div>
+    `).join("") || emptyState("No hay registros disponibles");
+  }
+  const summary = qs("aside .space-y-3");
+  if (summary) {
+    summary.innerHTML = `
+      <p><strong>Horas asignadas:</strong> ${data.total_horas || 0} h</p>
+      <p><strong>Área principal:</strong> ${escapeHtml(data.empleado?.area || "")}</p>
+      <p><strong>Próximo turno:</strong> ${escapeHtml(data.proximo_turno?.turno || "Sin turno")}</p>
+    `;
+  }
+}
+
+async function initMyProfile() {
+  const data = await apiGet("/api/empleado/mi-perfil");
+  if (!data || !data.id_empleado) return;
+  setText("article.soft-card h2", data.nombre_completo);
+  setText("article.soft-card h2 + p", `${data.rol || "Empleado"} · ${data.cargo?.nombre || ""}`);
+  const cards = qsa("article.soft-card .rounded-xl.border");
+  const values = [
+    data.cargo?.nombre || "",
+    data.area?.nombre || "",
+    data.cedula || "",
+    data.telefono || "",
+    data.usuario?.correo || "",
+    `${data.horas_contratadas || 0} h`,
+  ];
+  cards.slice(0, 6).forEach((card, index) => {
+    const value = qs("p.mt-1, a.mt-1", card);
+    if (value) value.textContent = values[index];
+  });
+  const accessCards = qsa("aside .rounded-xl.border");
+  if (accessCards[0]) qs("p.mt-1", accessCards[0]).textContent = data.usuario?.nombre_usuario || "";
+  if (accessCards[1]) qs("a.mt-1", accessCards[1]).textContent = data.usuario?.correo || "";
+}
+
+async function toggleEntityStatus(button) {
+  const entity = button.dataset.entity || button.closest("[data-entity]")?.dataset.entity;
+  const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
+  const row = button.closest("[data-active]");
+  const nextActive = row ? row.dataset.active !== "true" : false;
+  if (entity === "cargo") await apiPatch(`/api/cargos/${id}/estado`, { activo: nextActive });
+  if (entity === "empleado") await apiPatch(`/api/empleados/${id}/estado`, { activo: nextActive });
+  if (entity === "turno") await apiPatch(`/api/turnos/${id}/estado`, { activo: nextActive });
+  if (entity === "disponibilidad") await apiDelete(`/api/disponibilidades/${id}`);
+  if (entity === "preferencia") await apiPatch(`/api/preferencias-turno/${id}/desactivar`, {});
+  if (entity === "requerimiento") await apiPatch(`/api/requerimientos/${id}/desactivar`, {});
+  showToast("Registro guardado correctamente");
+  const page = document.body.dataset.page;
+  if (page === "cargos") await initCargos();
+  if (page === "turnos") await initTurnos();
+  if (page === "empleados") await initEmployees();
+  if (page === "disponibilidad") await initAvailability();
+  if (page === "preferencias") await initPreferences();
+  if (page === "requerimientos") await initRequirements();
+}
+
+function editAvailability(button) {
+  apiState.disponibilidadEditId = button.dataset.id;
+  fillAvailabilityForm({
+    employee: button.dataset.employee,
+    day: button.dataset.day,
+    shift: button.dataset.shift,
+    status: button.dataset.status,
+    note: button.dataset.note,
+  }, "edit");
+}
+
+function editPreference(button) {
+  apiState.preferenciaEditId = button.dataset.id;
+  fillPreferenceForm({
+    employee: button.dataset.employee,
+    type: button.dataset.type === "EVITAR" ? "Evitar turno" : "Preferencia de turno",
+    shift: button.dataset.shift,
+    day: "No aplica",
+    priority: String(button.dataset.priority || "1"),
+    note: button.dataset.note,
+  }, "edit");
+}
+
+function editRequirement(button) {
+  apiState.requerimientoEditId = button.dataset.id;
+  setText("[data-requirement-title]", "Editar requerimiento");
+  setValue("[data-requirement-field='area']", button.dataset.area);
+  setValue("[data-requirement-field='cargo']", button.dataset.cargo);
+  setValue("[data-requirement-field='shift']", button.dataset.shift);
+  setValue("[data-requirement-field='minimum']", button.dataset.minimum);
+  openModal("modal-requerimiento");
+}
+
+function showCargoDetail(button) {
+  const cargo = byId(apiState.cargos, "id_cargo", Number(button.dataset.id));
+  if (!cargo) return;
+  setText("[data-cargo-detail='name']", cargo.nombre);
+  setText("[data-cargo-detail='description']", cargo.descripcion || "");
+  setText("[data-cargo-detail='employees']", apiState.empleados.filter((item) => item.id_cargo === cargo.id_cargo).length);
+  setText("[data-cargo-detail='status']", cargo.activo ? "Activo" : "Inactivo");
+  setText("[data-cargo-detail='updated']", dateShort(cargo.fecha_actualizacion));
+  openPanel("panel-cargo-detalle");
+}
+
+function showTurnoDetail(button) {
+  const turno = byId(apiState.turnos, "id_turno", Number(button.dataset.id));
+  if (!turno) return;
+  setText("[data-turno-detail='name']", turno.nombre);
+  setText("[data-turno-detail='start']", timeShort(turno.hora_inicio));
+  setText("[data-turno-detail='end']", timeShort(turno.hora_fin));
+  setText("[data-turno-detail='duration']", `${turno.duracion_horas} h`);
+  setText("[data-turno-detail='status']", turno.activo ? "Activo" : "Inactivo");
+  setText("[data-turno-detail='use']", turno.cruza_medianoche ? "Cruza medianoche" : "Operativo");
+  setText("[data-turno-detail='note']", "Dato cargado desde backend");
+  openPanel("panel-turno-catalogo-detalle");
+}
+
+function showEmployeeDetail(button) {
+  const empleado = byId(apiState.empleados, "id_empleado", Number(button.dataset.id));
+  if (!empleado) return;
+  setText("[data-detail-field='name']", `${empleado.nombres} ${empleado.apellidos}`);
+  setText("[data-detail-field='cedula']", empleado.cedula);
+  setText("[data-detail-field='phone']", empleado.telefono || "");
+  setText("[data-detail-field='email']", empleado.usuario?.correo || "");
+  setText("[data-detail-field='cargo']", empleado.cargo?.nombre || "");
+  setText("[data-detail-field='hours']", `${empleado.horas_contratadas} h`);
+  setText("[data-detail-field='maxHours']", `${empleado.horas_maximas_semana} h`);
+  setText("[data-detail-field='status']", empleado.activo ? "Activo" : "Inactivo");
+  setText("[data-detail-field='username']", empleado.usuario?.nombre_usuario || "");
+  openPanel("panel-empleado-detalle");
+}
+
+function showAssignmentDetail(button) {
+  setText("[data-assignment-title]", "Detalle de asignación");
+  setValue("[data-assignment-field='name']", button.dataset.name);
+  setValue("[data-assignment-field='role']", button.dataset.role);
+  setValue("[data-assignment-field='area']", button.dataset.area);
+  setValue("[data-assignment-field='shift']", button.dataset.shift);
+  openPanel("panel-asignacion");
+}
+
+function showConflictDetail(button) {
+  setText("[data-conflict-detail='conflict']", button.dataset.conflict);
+  setText("[data-conflict-detail='employee']", button.dataset.employee);
+  setText("[data-conflict-detail='reason']", button.dataset.reason);
+  setText("[data-conflict-detail='suggestion']", button.dataset.suggestion);
+  openPanel("panel-conflicto");
+}
+
+function setKpis(values) {
+  qsa("main > section:first-child .text-2xl, main > section:first-child .text-3xl").forEach((element, index) => {
+    if (values[index] !== undefined) element.textContent = values[index];
+  });
+}
+
+function byId(items, key, id) {
+  return items.find((item) => Number(item[key]) === Number(id));
+}
+
+function getValue(selector) {
+  return qs(selector)?.value?.trim() || "";
+}
+
+function numberValue(selector) {
+  const value = Number(getValue(selector));
+  return Number.isFinite(value) ? value : null;
+}
+
+function splitName(value) {
+  const parts = value.trim().split(/\s+/);
+  if (parts.length <= 1) return { nombres: value.trim(), apellidos: "Sin apellido" };
+  return { nombres: parts.slice(0, -1).join(" "), apellidos: parts.at(-1) };
+}
+
+function statusPill(active, extra = "") {
+  return `<span data-status-pill class="status-pill ${active ? "status-active" : "status-danger"} ${extra}">${active ? "Activo" : "Inactivo"}</span>`;
+}
+
+function statusClass(status) {
+  if (status === "APROBADO") return "status-active";
+  if (status === "RECHAZADO") return "status-danger";
+  return "status-warning";
+}
+
+function normalizePreferenceType(value) {
+  return normalizeText(value).includes("evitar") ? "EVITAR" : "PREFERIDO";
+}
+
+function priorityWeight(value) {
+  if (value === "Alta") return 3;
+  if (value === "Media") return 2;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 1;
+}
+
+function normalizeText(value) {
+  return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function titleCase(value) {
+  return String(value || "").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+}
+
+function timeShort(value) {
+  return String(value || "").slice(0, 5);
+}
+
+function dateShort(value) {
+  return String(value || "").slice(0, 10);
+}
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function nextDayISO(day) {
+  const names = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+  const target = names.indexOf(normalizeText(day));
+  const date = new Date();
+  if (target >= 0) {
+    const diff = (target - date.getDay() + 7) % 7;
+    date.setDate(date.getDate() + diff);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function dayName(value) {
+  if (!value) return "";
+  const date = new Date(`${value}T00:00:00`);
+  const names = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  return names[date.getDay()];
+}
+
+function emptyRow(cols) {
+  return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No hay registros disponibles</td></tr>`;
+}
+
+function emptyState(text) {
+  return `<p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500">${escapeHtml(text)}</p>`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replaceAll("`", "&#096;");
+}

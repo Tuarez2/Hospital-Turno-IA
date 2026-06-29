@@ -80,6 +80,8 @@ class AuthService:
             return None, "Usuario y contraseña son requeridos"
 
         usuario = Usuario.query.filter_by(nombre_usuario=username).first()
+        if usuario is None:
+            usuario = Usuario.query.filter_by(correo=username).first()
 
         if not usuario:
             return None, "Usuario o contraseña incorrectos"
