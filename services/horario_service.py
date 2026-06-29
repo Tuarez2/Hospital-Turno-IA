@@ -6,6 +6,7 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo, utc_now
 from models.empleado import Empleado
 from models.horario import Horario
@@ -34,7 +35,8 @@ class HorarioService:
     UPDATE_FIELDS = CREATE_FIELDS
     REQUIRED_FIELDS = {"nombre", "fecha_inicio", "fecha_fin", "estado"}
     FILTER_FIELDS = {"estado", "fecha_inicio", "fecha_fin", "activo"}
-    DETAIL_FIELDS = {"fecha", "id_turno", "id_empleado", "id_cargo"}
+    DETAIL_FIELDS = {"fecha", "id_turno", "id_empleado", "id_cargo", "id_area"}
+    DETAIL_REQUIRED_FIELDS = DETAIL_FIELDS - {"id_area"}
     DETAIL_FILTER_FIELDS = DETAIL_FIELDS
 
     @staticmethod
@@ -191,6 +193,7 @@ class HorarioService:
             ("id_turno", "INVALID_SHIFT_FILTER"),
             ("id_empleado", "INVALID_EMPLOYEE_FILTER"),
             ("id_cargo", "INVALID_POSITION_FILTER"),
+            ("id_area", "INVALID_AREA_FILTER"),
         ):
             if field in filtros:
                 value = HorarioService._validate_id(
@@ -205,7 +208,7 @@ class HorarioService:
     @staticmethod
     def agregar_detalle_horario(id_horario, data, actor_id=None):
         HorarioService._validate_fields(data, HorarioService.DETAIL_FIELDS)
-        missing = HorarioService.DETAIL_FIELDS - set(data)
+        missing = HorarioService.DETAIL_REQUIRED_FIELDS - set(data)
         if missing:
             raise HorarioServiceError(
                 "Campos obligatorios faltantes: " + ", ".join(sorted(missing)),
@@ -235,13 +238,24 @@ class HorarioService:
         id_cargo = HorarioService._validate_id(
             data["id_cargo"], "id_cargo", "INVALID_POSITION_ID"
         )
+        id_area = HorarioService._validate_optional_area(data.get("id_area"))
         HorarioService._get_active_shift(id_turno)
         empleado = HorarioService._get_active_employee(id_empleado)
         HorarioService._get_active_position(id_cargo)
+        if id_area is not None:
+            HorarioService._get_active_area(id_area)
+        elif empleado.id_area is not None:
+            id_area = empleado.id_area
         if empleado.id_cargo != id_cargo:
             raise HorarioServiceError(
                 "El empleado no pertenece al cargo indicado",
                 "EMPLOYEE_POSITION_MISMATCH",
+                400,
+            )
+        if empleado.id_area is not None and id_area != empleado.id_area:
+            raise HorarioServiceError(
+                "El empleado no pertenece al área indicada",
+                "EMPLOYEE_AREA_MISMATCH",
                 400,
             )
         HorarioService._ensure_unique_detail(
@@ -255,6 +269,7 @@ class HorarioService:
             id_turno=id_turno,
             id_empleado=id_empleado,
             id_cargo=id_cargo,
+            id_area=id_area,
             creado_por=actor_id,
             actualizado_por=actor_id,
             fecha_creacion=now,
@@ -443,6 +458,25 @@ class HorarioService:
         if not cargo.activo:
             raise HorarioServiceError("El cargo está inactivo", "CARGO_INACTIVE", 400)
         return cargo
+
+    @staticmethod
+    def _validate_optional_area(value):
+        if value is None:
+            return None
+        return HorarioService._validate_id(
+            value,
+            "id_area",
+            "INVALID_AREA_ID",
+        )
+
+    @staticmethod
+    def _get_active_area(id_area):
+        area = db.session.get(Area, id_area)
+        if area is None:
+            raise HorarioServiceError("El área no existe", "AREA_NOT_FOUND", 404)
+        if not area.activo:
+            raise HorarioServiceError("El área está inactiva", "AREA_INACTIVE", 400)
+        return area
 
     @staticmethod
     def _ensure_unique_detail(id_horario, fecha, id_turno, id_empleado):

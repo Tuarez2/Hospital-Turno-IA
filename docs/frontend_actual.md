@@ -76,11 +76,16 @@ Estas interacciones son simuladas en frontend y no persisten en base de datos:
 
 Todo lo anterior permanece como mock visual académico. No hay llamadas a APIs reales ni persistencia de estos cambios visuales.
 
+El backend ya expone el catálogo `/api/areas` y los campos `id_area` /
+`area_nombre` para alinear empleados, requerimientos y asignaciones con las
+áreas mostradas por el frontend. La conexión del frontend sigue pendiente y
+los valores visibles permanecen mock.
+
 ## Pendiente para conectar con API real
 
 - Conectar login a `/api/auth/login` y manejar sesión real.
 - Reemplazar datos hardcodeados por respuestas de las APIs existentes.
-- Implementar formularios POST/PUT/PATCH para empleados, cargos, turnos, disponibilidad, preferencias, requerimientos, horarios y permisos.
+- Implementar formularios POST/PUT/PATCH para empleados, áreas, cargos, turnos, disponibilidad, preferencias, requerimientos, horarios y permisos.
 - Sincronizar estados visuales con respuestas reales del backend.
 - Validar errores de formulario y mostrar mensajes de API en toast o banners.
 - Añadir control de roles para separar administrador y empleado.

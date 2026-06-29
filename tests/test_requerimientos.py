@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
@@ -51,6 +52,9 @@ class RequerimientoApiTestCase(unittest.TestCase):
         self.cargo_activo = Cargo(nombre="Enfermería", activo=True)
         self.otro_cargo = Cargo(nombre="Medicina", activo=True)
         self.cargo_inactivo = Cargo(nombre="Archivo", activo=False)
+        self.area = Area(nombre="Emergencia", activo=True)
+        self.otra_area = Area(nombre="UCI", activo=True)
+        self.area_inactiva = Area(nombre="Archivo clínico", activo=False)
         self.turno_activo = self._turno(
             "Mañana", time(6), time(14), activo=True
         )
@@ -67,6 +71,9 @@ class RequerimientoApiTestCase(unittest.TestCase):
                 self.cargo_activo,
                 self.otro_cargo,
                 self.cargo_inactivo,
+                self.area,
+                self.otra_area,
+                self.area_inactiva,
                 self.turno_activo,
                 self.otro_turno,
                 self.turno_inactivo,
@@ -101,6 +108,7 @@ class RequerimientoApiTestCase(unittest.TestCase):
             "fecha": "2026-07-01",
             "id_turno": self.turno_activo.id_turno,
             "id_cargo": self.cargo_activo.id_cargo,
+            "id_area": self.area.id_area,
             "cantidad_requerida": 3,
         }
         body.update(changes)
@@ -112,6 +120,8 @@ class RequerimientoApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         data = response.get_json()["data"]
         self.assertEqual(data["fecha"], "2026-07-01")
+        self.assertEqual(data["id_area"], self.area.id_area)
+        self.assertEqual(data["area_nombre"], self.area.nombre)
         self.assertEqual(data["cantidad_requerida"], 3)
         self.assertTrue(data["activo"])
         self.assertEqual(data["creado_por"], int(self.user_id))
@@ -210,6 +220,18 @@ class RequerimientoApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error_code"], "CARGO_INACTIVE")
 
+    def test_rechaza_area_inexistente_o_inactiva(self):
+        cases = [
+            (9999, 404, "AREA_NOT_FOUND"),
+            (self.area_inactiva.id_area, 400, "AREA_INACTIVE"),
+        ]
+
+        for id_area, status, error_code in cases:
+            with self.subTest(id_area=id_area):
+                response = self.crear_requerimiento(id_area=id_area)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.get_json()["error_code"], error_code)
+
     def test_rechaza_duplicado_activo(self):
         self.assertEqual(self.crear_requerimiento().status_code, 201)
 
@@ -273,6 +295,23 @@ class RequerimientoApiTestCase(unittest.TestCase):
 
         data = self.client.get(
             f"/api/requerimientos?id_cargo={self.otro_cargo.id_cargo}"
+        ).get_json()["data"]
+
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(
+            data["requerimientos"][0]["id_requerimiento"],
+            esperado["id_requerimiento"],
+        )
+
+    def test_lista_filtrando_por_area(self):
+        self.crear_requerimiento()
+        esperado = self.crear_requerimiento(
+            fecha="2026-07-02",
+            id_area=self.otra_area.id_area,
+        ).get_json()["data"]
+
+        data = self.client.get(
+            f"/api/requerimientos?id_area={self.otra_area.id_area}"
         ).get_json()["data"]
 
         self.assertEqual(data["total"], 1)

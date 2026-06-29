@@ -10,6 +10,7 @@ class Empleado(db.Model):
     id_empleado = db.Column(db.Integer, primary_key=True, autoincrement=True)
     id_usuario = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), unique=True, nullable=False)
     id_cargo = db.Column(db.Integer, db.ForeignKey("cargos.id_cargo"), nullable=False)
+    id_area = db.Column(db.Integer, db.ForeignKey("areas.id_area"), nullable=True)
     cedula = db.Column(db.String(20), unique=True, nullable=False)
     nombres = db.Column(db.String(100), nullable=False)
     apellidos = db.Column(db.String(100), nullable=False)
@@ -37,6 +38,7 @@ class Empleado(db.Model):
 
     usuario = db.relationship("Usuario", foreign_keys=[id_usuario], back_populates="empleado", lazy=True)
     cargo = db.relationship("Cargo", back_populates="empleados", lazy=True)
+    area = db.relationship("Area", back_populates="empleados", lazy=True)
     creador = db.relationship(
         "Usuario",
         foreign_keys=[creado_por],
@@ -66,6 +68,8 @@ class Empleado(db.Model):
             "id_empleado": self.id_empleado,
             "id_usuario": self.id_usuario,
             "id_cargo": self.id_cargo,
+            "id_area": self.id_area,
+            "area_nombre": self.area.nombre if self.area else None,
             "cedula": self.cedula,
             "nombres": self.nombres,
             "apellidos": self.apellidos,
@@ -101,6 +105,15 @@ class Empleado(db.Model):
                     "activo": self.cargo.activo,
                 }
                 if self.cargo
+                else None
+            ),
+            "area": (
+                {
+                    "id_area": self.area.id_area,
+                    "nombre": self.area.nombre,
+                    "activo": self.area.activo,
+                }
+                if self.area
                 else None
             ),
             "usuario": (

@@ -29,6 +29,12 @@ def cargo_compatible(empleado, id_cargo):
     return empleado is not None and obtener_valor(empleado, "id_cargo") == id_cargo
 
 
+def area_compatible(empleado, id_area):
+    if id_area is None:
+        return True
+    return empleado is not None and obtener_valor(empleado, "id_area") == id_area
+
+
 def empleado_disponible(empleado, fecha, id_turno, disponibilidades):
     """Ausencia de registro significa disponibilidad; un ``false`` bloquea."""
 
@@ -82,6 +88,7 @@ def validar_asignacion(
         (
             empleado_activo(empleado),
             cargo_compatible(empleado, obtener_valor(asignacion, "id_cargo")),
+            area_compatible(empleado, obtener_valor(asignacion, "id_area")),
             empleado_disponible(
                 empleado,
                 obtener_valor(asignacion, "fecha"),

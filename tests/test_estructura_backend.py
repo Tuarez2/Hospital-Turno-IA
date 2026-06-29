@@ -8,6 +8,7 @@ from app import app
 MODULOS_FUNCIONALES = [
     "models.rol",
     "models.usuario",
+    "models.area",
     "models.cargo",
     "models.empleado",
     "models.turno",
@@ -17,6 +18,7 @@ MODULOS_FUNCIONALES = [
     "models.horario",
     "models.horario_detalle",
     "services.auth_service",
+    "services.area_service",
     "services.cargo_service",
     "services.empleado_service",
     "services.turno_service",
@@ -34,6 +36,7 @@ MODULOS_FUNCIONALES = [
 RUTAS_REQUERIDAS = {
     "/api/auth/login",
     "/api/auth/register",
+    "/api/areas",
     "/api/cargos",
     "/api/empleados",
     "/api/turnos",

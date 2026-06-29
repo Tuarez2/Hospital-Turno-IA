@@ -8,7 +8,7 @@ El proyecto está orientado a escenarios donde la planificación manual de turno
 
 ## Objetivo del proyecto
 
-Desarrollar una aplicación web que permita registrar empleados, cargos, turnos, disponibilidades y requerimientos de cobertura, para luego generar una propuesta de horario mediante un algoritmo genético que busque una asignación óptima o cercana a óptima.
+Desarrollar una aplicación web que permita registrar empleados, áreas hospitalarias, cargos, turnos, disponibilidades y requerimientos de cobertura, para luego generar una propuesta de horario mediante un algoritmo genético que busque una asignación óptima o cercana a óptima.
 
 ---
 
@@ -35,11 +35,12 @@ El alcance del proyecto se limita a un producto mínimo viable enfocado en la ge
 
 * Autenticación de usuarios.
 * Gestión de roles básicos.
+* Gestión de áreas hospitalarias.
 * Gestión de cargos o habilidades principales.
 * Gestión de empleados.
 * Gestión de turnos.
 * Registro de disponibilidad de empleados.
-* Registro de requerimientos de personal por fecha, turno y cargo.
+* Registro de requerimientos de personal por fecha, turno, cargo y área.
 * Generación automática de horarios mediante algoritmo genético.
 * Visualización del horario generado.
 * Almacenamiento del resultado en base de datos.
@@ -154,11 +155,24 @@ Ejemplos:
 
 Para el MVP, el cargo funciona como la habilidad principal usada por el algoritmo.
 
+### Áreas
+
+Representa la unidad hospitalaria donde trabaja el empleado o donde se requiere cobertura.
+
+Ejemplos:
+
+* Emergencia
+* UCI
+* Pediatría
+* Hospitalización
+
+El cargo describe la función o habilidad; el área describe el servicio o lugar operativo.
+
 ### Empleados
 
 Representa al personal que puede ser asignado a los turnos.
 
-Contiene información como cédula, nombres, apellidos, teléfono, cargo, horas contratadas y horas máximas semanales.
+Contiene información como cédula, nombres, apellidos, teléfono, cargo, área principal, horas contratadas y horas máximas semanales.
 
 ### Turnos
 
@@ -184,7 +198,7 @@ Estas preferencias se consideran restricciones blandas dentro del algoritmo.
 
 ### Requerimientos de turno
 
-Define cuántos empleados de cada cargo se necesitan para una fecha y turno determinados.
+Define cuántos empleados de cada cargo y área se necesitan para una fecha y turno determinados.
 
 Esta tabla es fundamental para que el algoritmo sepa qué debe cubrir.
 
@@ -204,6 +218,7 @@ Ejemplo:
 * Turno
 * Empleado
 * Cargo
+* Área
 
 ---
 
@@ -230,6 +245,7 @@ OptiShift_AI/
 │   ├── __init__.py
 │   ├── rol.py
 │   ├── usuario.py
+│   ├── area.py
 │   ├── cargo.py
 │   ├── empleado.py
 │   ├── turno.py
@@ -241,6 +257,7 @@ OptiShift_AI/
 │
 ├── routes/
 │   ├── auth_routes.py
+│   ├── areas_routes.py
 │   ├── cargos_routes.py
 │   ├── empleados_routes.py
 │   ├── turnos_routes.py
@@ -251,6 +268,7 @@ OptiShift_AI/
 │
 ├── controllers/
 │   ├── auth_controller.py
+│   ├── areas_controller.py
 │   ├── cargos_controller.py
 │   ├── empleados_controller.py
 │   ├── turnos_controller.py
@@ -261,6 +279,7 @@ OptiShift_AI/
 │
 ├── services/
 │   ├── auth_service.py
+│   ├── area_service.py
 │   ├── cargo_service.py
 │   ├── empleado_service.py
 │   ├── turno_service.py
@@ -292,6 +311,7 @@ OptiShift_AI/
 │
 ├── tests/
 │   ├── test_auth.py
+│   ├── test_areas.py
 │   ├── test_cargos.py
 │   ├── test_empleados.py
 │   ├── test_turnos.py
@@ -419,14 +439,15 @@ http://127.0.0.1:5000
 ```text
 1. El administrador o planificador inicia sesión.
 2. Registra cargos.
-3. Registra empleados.
-4. Registra turnos.
-5. Define disponibilidad de empleados.
-6. Define requerimientos de cobertura por fecha, turno y cargo.
-7. Ejecuta el algoritmo genético.
-8. El sistema genera una propuesta de horario.
-9. El horario se guarda en la base de datos.
-10. Los empleados pueden iniciar sesión y consultar sus turnos asignados.
+3. Registra áreas hospitalarias.
+4. Registra empleados con cargo y área principal.
+5. Registra turnos.
+6. Define disponibilidad de empleados.
+7. Define requerimientos de cobertura por fecha, turno, cargo y área.
+8. Ejecuta el algoritmo genético.
+9. El sistema genera una propuesta de horario.
+10. El horario se guarda en la base de datos.
+11. Los empleados pueden iniciar sesión y consultar sus turnos asignados.
 ```
 
 ---
@@ -450,6 +471,17 @@ GET    /api/cargos/<id>
 POST   /api/cargos
 PUT    /api/cargos/<id>
 PATCH  /api/cargos/<id>/desactivar
+```
+
+### Áreas
+
+```text
+GET    /api/areas
+GET    /api/areas/<id>
+POST   /api/areas
+PUT    /api/areas/<id>
+PATCH  /api/areas/<id>/desactivar
+PATCH  /api/areas/<id>/activar
 ```
 
 ### Empleados

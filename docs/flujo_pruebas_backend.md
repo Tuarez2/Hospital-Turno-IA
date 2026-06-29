@@ -18,7 +18,7 @@ mysql -u <usuario> -p <base_datos> < database/seed.sql
 mysql -u <usuario> -p <base_datos> < database/demo_data.sql
 ```
 
-`seed.sql` crea o reactiva los roles, cargos y turnos base. `demo_data.sql`
+`seed.sql` crea o reactiva los roles, cargos, áreas y turnos base. `demo_data.sql`
 depende de esos catálogos y agrega usuarios, empleados, disponibilidades,
 requerimientos y preferencias. Ambos son idempotentes y pueden ejecutarse de
 nuevo sin duplicar los registros demo.

@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from algorithms.genetic_scheduler import GeneticScheduler
 from database.connection import db
+from models.area import Area
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
 from models.horario import Horario
@@ -39,11 +40,20 @@ class AlgoritmoService:
             AlgoritmoService._validar_solicitud(data)
         )
 
+        areas_activas = Area.query.filter(Area.activo.is_(True)).all()
+        ids_areas_activas = {area.id_area for area in areas_activas}
+
         requerimientos = RequerimientoTurno.query.filter(
             RequerimientoTurno.activo.is_(True),
             RequerimientoTurno.fecha >= fecha_inicio,
             RequerimientoTurno.fecha <= fecha_fin,
         ).order_by(RequerimientoTurno.fecha, RequerimientoTurno.id_requerimiento).all()
+        requerimientos = [
+            requerimiento
+            for requerimiento in requerimientos
+            if requerimiento.id_area is None
+            or requerimiento.id_area in ids_areas_activas
+        ]
         if not requerimientos:
             raise AlgoritmoServiceError(
                 "No existen requerimientos activos en el rango solicitado",
@@ -137,6 +147,7 @@ class AlgoritmoService:
                     id_turno=asignacion["id_turno"],
                     id_empleado=asignacion["id_empleado"],
                     id_cargo=asignacion["id_cargo"],
+                    id_area=asignacion.get("id_area"),
                     creado_por=actor_id,
                     actualizado_por=actor_id,
                     fecha_creacion=ahora,

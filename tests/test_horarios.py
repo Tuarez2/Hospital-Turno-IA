@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
 from models.horario import Horario
@@ -47,9 +48,12 @@ class HorarioApiTestCase(unittest.TestCase):
         usuario = self._usuario(rol, "empleado_horarios", "empleado.horarios@example.com")
         self.cargo = Cargo(nombre="Enfermería", activo=True)
         self.otro_cargo = Cargo(nombre="Medicina", activo=True)
+        self.area = Area(nombre="Emergencia", activo=True)
+        self.otra_area = Area(nombre="UCI", activo=True)
         self.empleado = Empleado(
             usuario=usuario,
             cargo=self.cargo,
+            area=self.area,
             cedula="20000001",
             nombres="Ana",
             apellidos="Pérez",
@@ -64,7 +68,17 @@ class HorarioApiTestCase(unittest.TestCase):
             activo=True,
         )
         db.session.add_all(
-            [rol, self.admin, usuario, self.cargo, self.otro_cargo, self.empleado, self.turno]
+            [
+                rol,
+                self.admin,
+                usuario,
+                self.cargo,
+                self.otro_cargo,
+                self.area,
+                self.otra_area,
+                self.empleado,
+                self.turno,
+            ]
         )
         db.session.commit()
 
@@ -204,6 +218,8 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         data = response.get_json()["data"]
         self.assertEqual(data["fecha"], "2026-07-01")
+        self.assertEqual(data["id_area"], self.area.id_area)
+        self.assertEqual(data["area_nombre"], self.area.nombre)
         self.assertEqual(data["creado_por"], int(self.user_id))
 
     def test_rechaza_detalle_con_horario_inexistente(self):
@@ -242,6 +258,14 @@ class HorarioApiTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_POSITION_MISMATCH")
+
+    def test_rechaza_empleado_de_otra_area(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(
+            horario["id_horario"], id_area=self.otra_area.id_area
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_AREA_MISMATCH")
 
     def test_rechaza_detalle_duplicado(self):
         horario = self.crear_horario().get_json()["data"]

@@ -21,6 +21,65 @@ una sesión no autenticada, `403` para una cuenta inactiva, `404` para recursos
 inexistentes, `409` para conflictos de unicidad y `415` para un tipo de
 contenido no soportado.
 
+## Áreas
+
+Un área representa una unidad hospitalaria operativa donde se planifican
+turnos, por ejemplo Emergencia, UCI, Pediatría u Hospitalización. A diferencia
+del cargo, que describe la función o habilidad del empleado, el área describe
+el lugar o servicio principal donde trabaja.
+
+### `GET /api/areas`
+
+Lista las áreas activas. Por defecto no incluye áreas inactivas. Para incluir
+todas use:
+
+```text
+GET /api/areas?incluir_inactivos=true
+```
+
+### `GET /api/areas/<id_area>`
+
+Obtiene un área por su identificador, incluso si está inactiva.
+
+### `POST /api/areas`
+
+Crea un área activa.
+
+```json
+{
+  "nombre": "Emergencia",
+  "descripcion": "Área hospitalaria para atención inmediata"
+}
+```
+
+Ejemplo de respuesta:
+
+```json
+{
+  "id_area": 1,
+  "nombre": "Emergencia",
+  "descripcion": "Área hospitalaria para atención inmediata",
+  "activo": true
+}
+```
+
+`nombre` es obligatorio, único sin distinguir mayúsculas, minúsculas ni
+espacios externos, y admite hasta 100 caracteres. `descripcion` es opcional.
+
+### `PUT /api/areas/<id_area>`
+
+Actualiza `nombre` y/o `descripcion`.
+
+### `PATCH /api/areas/<id_area>/desactivar`
+
+Realiza una baja lógica asignando `activo = false`. Si existen empleados o
+requerimientos activos asociados, retorna `409` con
+`AREA_HAS_ACTIVE_DEPENDENCIES`.
+
+### `PATCH /api/areas/<id_area>/activar`
+
+Reactiva un área previamente desactivada.
+
 ## Cargos
 
 ### `GET /api/cargos`
@@ -86,6 +145,7 @@ Crea un empleado activo.
 {
   "id_usuario": 2,
   "id_cargo": 1,
+  "id_area": 1,
   "cedula": "10000001",
   "nombres": "Ana María",
   "apellidos": "Pérez López",
@@ -100,7 +160,10 @@ Son obligatorios `id_usuario`, `id_cargo`, `cedula`, `nombres` y
 `apellidos`. El usuario y el cargo deben existir y estar activos. La cédula
 debe ser única y un usuario no puede estar asociado a más de un empleado.
 `fecha_ingreso` usa el formato `YYYY-MM-DD`. Las horas contratadas no pueden
-superar las horas máximas semanales.
+superar las horas máximas semanales. `id_area` es opcional por compatibilidad
+con datos existentes; cuando se envía, el área debe existir y estar activa. La
+respuesta incluye `id_area`, `area_nombre` y el objeto resumido `area` si la
+relación existe.
 
 ### `PUT|PATCH /api/empleados/<id>`
 
@@ -296,18 +359,19 @@ planificación y no maneja estado activo/inactivo. Retorna `404` si no existe.
 ## Requerimientos de Turno
 
 Un requerimiento define cuántos empleados de un cargo se necesitan en una
-fecha y turno. Solo puede existir un requerimiento activo para una misma
-combinación de fecha, turno y cargo.
+fecha, turno y área. Solo puede existir un requerimiento activo para una misma
+combinación de fecha, turno, cargo y área. Si `id_area` se omite, se conserva
+el comportamiento histórico por fecha, turno y cargo.
 
 ### `GET /api/requerimientos`
 
 Lista los requerimientos activos ordenados por identificador. Admite los
-filtros opcionales `fecha` (`YYYY-MM-DD`), `id_turno`, `id_cargo` y `activo`.
-`activo` acepta `true` (valor predeterminado), `false` o `all`; todos los
-filtros pueden combinarse.
+filtros opcionales `fecha` (`YYYY-MM-DD`), `id_turno`, `id_cargo`, `id_area` y
+`activo`. `activo` acepta `true` (valor predeterminado), `false` o `all`;
+todos los filtros pueden combinarse.
 
 ```text
-GET /api/requerimientos?fecha=2026-07-01&id_turno=1&id_cargo=2
+GET /api/requerimientos?fecha=2026-07-01&id_turno=1&id_cargo=2&id_area=1
 ```
 
 Ejemplo de respuesta:
@@ -323,6 +387,8 @@ Ejemplo de respuesta:
         "fecha": "2026-07-01",
         "id_turno": 1,
         "id_cargo": 2,
+        "id_area": 1,
+        "area_nombre": "Emergencia",
         "cantidad_requerida": 3,
         "activo": true,
         "creado_por": 1,
@@ -352,19 +418,21 @@ debe ser un entero mayor a cero.
   "fecha": "2026-07-01",
   "id_turno": 1,
   "id_cargo": 2,
+  "id_area": 1,
   "cantidad_requerida": 3
 }
 ```
 
-Un duplicado activo retorna `409` con `error_code` igual a
+`id_area` es opcional por compatibilidad inicial; si se envía, debe existir y
+estar activa. Un duplicado activo retorna `409` con `error_code` igual a
 `REQUERIMIENTO_ALREADY_EXISTS`.
 
 ### `PUT /api/requerimientos/<id>`
 
-Actualiza uno o varios de los campos `fecha`, `id_turno`, `id_cargo` y
-`cantidad_requerida`. Se vuelven a validar las relaciones activas, la cantidad
-y la regla de unicidad. No permite modificar desde el cliente el estado ni los
-campos de auditoría.
+Actualiza uno o varios de los campos `fecha`, `id_turno`, `id_cargo`,
+`id_area` y `cantidad_requerida`. Se vuelven a validar las relaciones activas,
+la cantidad y la regla de unicidad. No permite modificar desde el cliente el
+estado ni los campos de auditoría.
 
 ### `PATCH /api/requerimientos/<id>/desactivar`
 
@@ -601,7 +669,7 @@ no se pueden agregar nuevas asignaciones a un horario inactivo.
 ### `GET /api/horarios/<id>/detalles`
 
 Lista las asignaciones del horario. Admite los filtros opcionales `fecha`,
-`id_turno`, `id_empleado` e `id_cargo`.
+`id_turno`, `id_empleado`, `id_cargo` e `id_area`.
 
 ```text
 GET /api/horarios/1/detalles?fecha=2026-07-01&id_turno=1
@@ -618,9 +686,15 @@ la fecha debe estar dentro del rango de la cabecera.
   "fecha": "2026-07-01",
   "id_turno": 1,
   "id_empleado": 3,
-  "id_cargo": 2
+  "id_cargo": 2,
+  "id_area": 1
 }
 ```
+
+`id_area` es opcional; si se omite y el empleado tiene área principal, se usa
+esa área. Si se envía, el área debe existir, estar activa y coincidir con el
+área principal del empleado cuando esta esté definida. Las respuestas de
+detalles incluyen `area_nombre` cuando la relación existe.
 
 No se puede asignar dos veces al mismo empleado en la misma fecha y turno del
 mismo horario. El duplicado retorna `409` con

@@ -26,6 +26,7 @@ OptiShift_AI/
 | Módulo | Modelo | Servicio | Controlador | Blueprint | Prueba |
 | --- | --- | --- | --- | --- | --- |
 | Autenticación y roles | `rol.py`, `usuario.py` | `auth_service.py` | `auth_controller.py` | `auth_routes.py` | `test_auth.py` |
+| Áreas | `area.py` | `area_service.py` | `areas_controller.py` | `areas_routes.py` | `test_areas.py` |
 | Cargos | `cargo.py` | `cargo_service.py` | `cargos_controller.py` | `cargos_routes.py` | `test_cargos.py` |
 | Empleados | `empleado.py` | `empleado_service.py` | `empleados_controller.py` | `empleados_routes.py` | `test_empleados.py` |
 | Turnos | `turno.py` | `turno_service.py` | `turnos_controller.py` | `turnos_routes.py` | `test_turnos.py` |
@@ -41,7 +42,7 @@ obligatorias y duplicados de método/ruta.
 
 ## Blueprints registrados
 
-`app.py` registra autenticación, cargos, empleados, turnos, disponibilidades,
+`app.py` registra autenticación, áreas, cargos, empleados, turnos, disponibilidades,
 requerimientos, preferencias y horarios. No existe un blueprint separado para
 roles: el rol predeterminado se usa durante el registro y los catálogos base se
 cargan mediante `database/seed.sql`.

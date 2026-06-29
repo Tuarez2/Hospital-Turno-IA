@@ -1,6 +1,7 @@
 
 from .rol import Rol
 from .usuario import Usuario
+from .area import Area
 from .cargo import Cargo
 from .empleado import Empleado
 from .turno import Turno

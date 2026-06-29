@@ -27,6 +27,19 @@ ON DUPLICATE KEY UPDATE
     activo = 1,
     fecha_actualizacion = NOW();
 
+INSERT INTO areas (
+    nombre, descripcion, activo, fecha_creacion, fecha_actualizacion
+)
+VALUES
+    ('Emergencia', 'Área hospitalaria para atención inmediata', 1, NOW(), NOW()),
+    ('UCI', 'Unidad de cuidados intensivos', 1, NOW(), NOW()),
+    ('Pediatría', 'Área de atención pediátrica', 1, NOW(), NOW()),
+    ('Hospitalización', 'Área de internación y seguimiento clínico', 1, NOW(), NOW())
+ON DUPLICATE KEY UPDATE
+    descripcion = VALUES(descripcion),
+    activo = 1,
+    fecha_actualizacion = NOW();
+
 INSERT INTO turnos (
     nombre, hora_inicio, hora_fin, duracion_horas, cruza_medianoche,
     activo, fecha_creacion, fecha_actualizacion

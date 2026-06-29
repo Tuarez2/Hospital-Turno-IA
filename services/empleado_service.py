@@ -5,6 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo, utc_now
 from models.empleado import Empleado
 from models.usuario import Usuario
@@ -22,6 +23,7 @@ class EmpleadoService:
     CREATE_FIELDS = {
         "id_usuario",
         "id_cargo",
+        "id_area",
         "cedula",
         "nombres",
         "apellidos",
@@ -75,9 +77,12 @@ class EmpleadoService:
         id_cargo = EmpleadoService._validate_positive_id(
             data["id_cargo"], "id_cargo"
         )
+        id_area = EmpleadoService._validate_optional_area(data.get("id_area"))
         EmpleadoService._get_active_usuario(id_usuario)
         EmpleadoService._ensure_usuario_available(id_usuario)
         EmpleadoService._get_active_cargo(id_cargo)
+        if id_area is not None:
+            EmpleadoService._get_active_area(id_area)
 
         cedula = EmpleadoService._validate_cedula(data["cedula"])
         EmpleadoService._ensure_unique_cedula(cedula)
@@ -105,6 +110,7 @@ class EmpleadoService:
         empleado = Empleado(
             id_usuario=id_usuario,
             id_cargo=id_cargo,
+            id_area=id_area,
             cedula=cedula,
             nombres=nombres,
             apellidos=apellidos,
@@ -135,6 +141,7 @@ class EmpleadoService:
 
         id_usuario = empleado.id_usuario
         id_cargo = empleado.id_cargo
+        id_area = empleado.id_area
         cedula = empleado.cedula
         nombres = empleado.nombres
         apellidos = empleado.apellidos
@@ -157,6 +164,11 @@ class EmpleadoService:
                 data["id_cargo"], "id_cargo"
             )
             EmpleadoService._get_active_cargo(id_cargo)
+
+        if "id_area" in data:
+            id_area = EmpleadoService._validate_optional_area(data["id_area"])
+            if id_area is not None:
+                EmpleadoService._get_active_area(id_area)
 
         if "cedula" in data:
             cedula = EmpleadoService._validate_cedula(data["cedula"])
@@ -194,6 +206,7 @@ class EmpleadoService:
 
         empleado.id_usuario = id_usuario
         empleado.id_cargo = id_cargo
+        empleado.id_area = id_area
         empleado.cedula = cedula
         empleado.nombres = nombres
         empleado.apellidos = apellidos
@@ -291,6 +304,29 @@ class EmpleadoService:
                 400,
             )
         return cargo
+
+    @staticmethod
+    def _validate_optional_area(value):
+        if value is None:
+            return None
+        return EmpleadoService._validate_positive_id(value, "id_area")
+
+    @staticmethod
+    def _get_active_area(id_area):
+        area = db.session.get(Area, id_area)
+        if area is None:
+            raise EmpleadoServiceError(
+                "El área no existe",
+                "AREA_NOT_FOUND",
+                404,
+            )
+        if not area.activo:
+            raise EmpleadoServiceError(
+                "El área está inactiva",
+                "AREA_INACTIVE",
+                400,
+            )
+        return area
 
     @staticmethod
     def _validate_cedula(cedula):

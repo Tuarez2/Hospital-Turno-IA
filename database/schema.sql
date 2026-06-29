@@ -16,6 +16,7 @@ WHERE table_schema = DATABASE()
   AND table_name IN (
       'roles',
       'usuarios',
+      'areas',
       'cargos',
       'empleados',
       'turnos',

@@ -16,7 +16,7 @@ mysql -u <usuario> -p <base_datos> < database/seed.sql
 mysql -u <usuario> -p <base_datos> < database/demo_data.sql
 ```
 
-`seed.sql` carga roles, cargos y turnos. `demo_data.sql` agrega usuarios,
+`seed.sql` carga roles, cargos, áreas y turnos. `demo_data.sql` agrega usuarios,
 empleados, disponibilidades, requerimientos y preferencias para el periodo del
 1 al 3 de julio de 2026. Consulte
 [`flujo_pruebas_backend.md`](flujo_pruebas_backend.md) para validar el endpoint

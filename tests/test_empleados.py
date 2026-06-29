@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
 from models.rol import Rol
@@ -60,6 +61,16 @@ class EmpleadoApiTestCase(unittest.TestCase):
             descripcion="No disponible",
             activo=False,
         )
+        self.area = Area(
+            nombre="Emergencia",
+            descripcion="Atención inmediata",
+            activo=True,
+        )
+        self.area_inactiva = Area(
+            nombre="Archivo clínico",
+            descripcion="No disponible",
+            activo=False,
+        )
         db.session.add_all(
             [
                 rol,
@@ -69,6 +80,8 @@ class EmpleadoApiTestCase(unittest.TestCase):
                 self.usuario_inactivo,
                 self.cargo,
                 self.cargo_inactivo,
+                self.area,
+                self.area_inactiva,
             ]
         )
         db.session.commit()
@@ -102,6 +115,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         return {
             "id_usuario": usuario.id_usuario,
             "id_cargo": self.cargo.id_cargo,
+            "id_area": self.area.id_area,
             "cedula": cedula,
             "nombres": "Ana María",
             "apellidos": "Pérez López",
@@ -133,11 +147,14 @@ class EmpleadoApiTestCase(unittest.TestCase):
         data = payload["data"]
         self.assertEqual(data["id_usuario"], self.usuario.id_usuario)
         self.assertEqual(data["id_cargo"], self.cargo.id_cargo)
+        self.assertEqual(data["id_area"], self.area.id_area)
+        self.assertEqual(data["area_nombre"], self.area.nombre)
         self.assertEqual(data["fecha_ingreso"], "2026-06-01")
         self.assertTrue(data["activo"])
         self.assertEqual(data["creado_por"], self.admin.id_usuario)
         self.assertEqual(data["actualizado_por"], self.admin.id_usuario)
         self.assertEqual(data["cargo"]["nombre"], self.cargo.nombre)
+        self.assertEqual(data["area"]["nombre"], self.area.nombre)
         self.assertEqual(
             data["usuario"]["nombre_usuario"],
             self.usuario.nombre_usuario,
@@ -351,6 +368,12 @@ class EmpleadoApiTestCase(unittest.TestCase):
                 {"id_cargo": self.cargo_inactivo.id_cargo},
                 400,
                 "CARGO_INACTIVE",
+            ),
+            ({"id_area": 9999}, 404, "AREA_NOT_FOUND"),
+            (
+                {"id_area": self.area_inactiva.id_area},
+                400,
+                "AREA_INACTIVE",
             ),
         ]
 
