@@ -14,6 +14,30 @@ body.overflow-hidden {
   overflow: hidden;
 }
 
+body[data-page]:not([data-page=""]):not(.data-ready) main {
+  position: relative;
+  min-height: 24rem;
+}
+
+body[data-page]:not([data-page=""]):not(.data-ready) main > * {
+  opacity: 0;
+  visibility: hidden;
+}
+
+body[data-page]:not([data-page=""]):not(.data-ready) main::before {
+  content: "Cargando datos...";
+  position: absolute;
+  inset: 1.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.82);
+  color: #64748b;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
 input,
 textarea,
 select {

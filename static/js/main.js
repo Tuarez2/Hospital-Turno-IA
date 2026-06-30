@@ -676,23 +676,33 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
 }, true);
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   const page = document.body.dataset.page;
-  if (page === "dashboard") initDashboard();
-  if (page === "cargos") initCargos();
-  if (page === "turnos") initTurnos();
-  if (page === "empleados") initEmployees();
-  if (page === "disponibilidad") initAvailability();
-  if (page === "preferencias") initPreferences();
-  if (page === "requerimientos") initRequirements();
-  if (page === "permisos") initPermissions();
-  if (page === "generador_ia") initAiPage();
-  if (page === "horarios") initSchedules();
-  if (page === "mi_horario") initMySchedule();
-  if (page === "mi_perfil") initMyProfile();
-  if (page === "mis_permisos") initMyPermissions();
   initPasswordToggle();
   initEmployeeFilters();
+  const initializers = {
+    dashboard: initDashboard,
+    cargos: initCargos,
+    turnos: initTurnos,
+    empleados: initEmployees,
+    disponibilidad: initAvailability,
+    preferencias: initPreferences,
+    requerimientos: initRequirements,
+    permisos: initPermissions,
+    generador_ia: initAiPage,
+    horarios: initSchedules,
+    mi_horario: initMySchedule,
+    mi_perfil: initMyProfile,
+    mis_permisos: initMyPermissions,
+  };
+  try {
+    if (initializers[page]) await initializers[page]();
+  } catch {
+    clearInitialData(page);
+    showToast("No se pudieron cargar los datos");
+  } finally {
+    document.body.classList.add("data-ready");
+  }
 });
 
 document.addEventListener("click", (event) => {
@@ -774,40 +784,36 @@ async function handleLogin(form) {
 }
 
 async function initDashboard() {
-  try {
-    const data = await apiGet("/api/dashboard/resumen");
-    setKpis([
-      data.empleados_activos,
-      data.turnos_dia,
-      `${data.cobertura_actual}%`,
-      data.conflictos,
-    ]);
-    const tbody = qs("tbody");
-    if (tbody) {
-      tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
-        const isConflict = normalizeText(item.estado).includes("conflicto");
-        const statusClassName = isConflict ? "status-danger" : item.estado === "Cubierto" ? "status-active" : "status-warning";
-        return `
-        <tr>
-          <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
-          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
-          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
-          <td class="px-4 py-4 text-slate-600">${escapeHtml(item.turno)}</td>
-          <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
-          <td class="px-4 py-4">
-            <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
-            ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleado)}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a un empleado disponible del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
-          </td>
-        </tr>
-      `;
-      }).join("") || emptyRow(6);
-    }
-    const sideCards = qsa(".space-y-6 .soft-card");
-    if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = data.alertas.map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("");
-    if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = data.actividad_reciente.map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("");
-  } catch {
-    showToast("No se pudieron cargar los datos");
+  const data = await apiGet("/api/dashboard/resumen");
+  setKpis([
+    data.empleados_activos,
+    data.turnos_dia,
+    `${data.cobertura_actual}%`,
+    data.conflictos,
+  ]);
+  const tbody = qs("tbody");
+  if (tbody) {
+    tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
+      const isConflict = normalizeText(item.estado).includes("conflicto");
+      const statusClassName = isConflict ? "status-danger" : item.estado === "Cubierto" ? "status-active" : "status-warning";
+      return `
+      <tr>
+        <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.turno)}</td>
+        <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
+        <td class="px-4 py-4">
+          <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+          ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleado)}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a un empleado disponible del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
+        </td>
+      </tr>
+    `;
+    }).join("") || emptyRow(6);
   }
+  const sideCards = qsa(".space-y-6 .soft-card");
+  if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
+  if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.actividad_reciente || []).map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay actividad reciente.");
 }
 
 async function initCargos() {
@@ -1756,6 +1762,21 @@ function statusMessage(entity, active, id) {
   }
   if (entity === "preferencia") return active ? "Preferencia activada correctamente." : "Preferencia desactivada correctamente.";
   return `${label} ${active ? "activado" : "desactivado"} correctamente.`;
+}
+
+function clearInitialData(page) {
+  setKpis(["0", "0", "0", "0"]);
+  qsa("tbody").forEach((tbody) => {
+    const columns = qs("thead tr", tbody.closest("table"))?.children.length || 1;
+    tbody.innerHTML = emptyRow(columns);
+  });
+  qsa("article .mt-5.grid.gap-3, article .mt-5.space-y-3, .space-y-6 .soft-card .space-y-3").forEach((container) => {
+    container.innerHTML = emptyState("No hay datos disponibles.");
+  });
+  if (page === "turnos") {
+    const grid = qs("section.grid.gap-4.md\\:grid-cols-2");
+    if (grid) grid.innerHTML = emptyState("No hay turnos disponibles.");
+  }
 }
 
 function setKpis(values) {

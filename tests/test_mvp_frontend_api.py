@@ -154,7 +154,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             json={
                 "nombres": "Nueva",
                 "apellidos": "Persona",
-                "cedula": "MVP-002",
+                "cedula": "1000000002",
                 "telefono": "3000000001",
                 "id_cargo": self.cargo.id_cargo,
                 "id_area": self.area.id_area,

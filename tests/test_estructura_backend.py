@@ -27,6 +27,9 @@ MODULOS_FUNCIONALES = [
     "services.preferencia_service",
     "services.horario_service",
     "services.algoritmo_service",
+    "services.ia.constraints",
+    "services.ia.fitness",
+    "services.ia.genetic_scheduler",
     "algorithms.chromosome",
     "algorithms.constraints",
     "algorithms.fitness",
@@ -45,6 +48,7 @@ RUTAS_REQUERIDAS = {
     "/api/preferencias-turno",
     "/api/horarios",
     "/api/horarios/generar",
+    "/api/ia/generar-horario",
 }
 
 

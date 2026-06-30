@@ -1,0 +1,35 @@
+from flask import Blueprint
+
+from controllers.ia_controller import IaController
+from middleware.auth import active_user_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
+
+
+ia_bp = Blueprint("ia_api", __name__, url_prefix="/api/ia")
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@ia_bp.route("/generar-horario", methods=["POST"])
+@active_user_required
+def generar_horario():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return IaController.generar_horario(data)
+
+
+# Pendiente: /api/ia/guardar-horario-generado puede reutilizar HorarioService
+# cuando el flujo de revision/aprobacion del administrador quede definido.

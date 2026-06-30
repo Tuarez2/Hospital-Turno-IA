@@ -48,9 +48,12 @@ Antes de mover archivos se revisaron referencias por rutas Flask, `render_templa
 - `static/css/styles.css`
 - `static/js/main.js`
 
-## Movido a legacy
+## Legacy eliminado
 
-Templates movidos a `templates/_legacy/`:
+Tras una nueva revisión técnica se eliminaron los archivos legacy porque no
+estaban conectados a rutas Flask, templates vigentes, scripts activos ni tests.
+
+Templates eliminados desde `templates/_legacy/`:
 
 - `templates/_legacy/dashboard/`
 - `templates/_legacy/empleados/`
@@ -63,7 +66,7 @@ Templates movidos a `templates/_legacy/`:
 - `templates/_legacy/configuracion/`
 - `templates/_legacy/base.html`
 
-Assets movidos a `static/_legacy/`:
+Assets eliminados desde `static/_legacy/`:
 
 - `static/_legacy/css/app.css`
 - `static/_legacy/css/tailwind.css`
@@ -71,18 +74,13 @@ Assets movidos a `static/_legacy/`:
 - `static/_legacy/js/api/client.js`
 - `static/_legacy/js/modules/`
 
-## Archivos que no se deben usar
+## Archivos que no se deben reintroducir sin validar
 
-No usar como frontend activo:
+No recrear como frontend activo sin revisar rutas, includes y dependencias:
 
-- Cualquier archivo dentro de `templates/_legacy/`
-- Cualquier archivo dentro de `static/_legacy/`
-- `templates/_legacy/base.html`
-- `static/_legacy/css/app.css`
-- `static/_legacy/css/tailwind.css`
-- `static/_legacy/js/app.js`
-- `static/_legacy/js/api/client.js`
-- Los módulos en `static/_legacy/js/modules/`
+- Estructuras equivalentes a `templates/_legacy/`
+- Estructuras equivalentes a `static/_legacy/`
+- Bundles o exports generados directamente desde Stitch dentro del repositorio
 
 ## Resultado de la revision de referencias
 
@@ -90,4 +88,5 @@ No usar como frontend activo:
 - Los layouts vigentes solo cargan `static/css/styles.css` y `static/js/main.js`.
 - Los includes vigentes apuntan a `templates/partials/`.
 - No se detectaron imports JS que conecten `static/_legacy/js/modules/` o `static/_legacy/js/api/client.js` con el frontend vigente.
-- Las referencias legacy restantes pertenecen a documentación historica o a contenido ya movido dentro de `_legacy`.
+- Las referencias legacy restantes pertenecen a esta documentación histórica de
+  limpieza.

@@ -110,6 +110,102 @@ todas las áreas. `restricciones` controla las métricas simuladas.
 }
 ```
 
+## IA y optimización de horarios
+
+El módulo `services/ia` implementa un MVP académico de optimización
+combinatoria para proponer horarios hospitalarios 24/7. A diferencia de
+`POST /api/horarios/generar`, este flujo no persiste el resultado: devuelve
+una propuesta para revisión del administrador.
+
+Problema optimizado:
+
+- Variables de decisión: asignaciones `{fecha, id_turno, id_empleado}`.
+- Función objetivo: minimizar penalizaciones; menor `mejor_fitness` significa
+  mejor propuesta.
+- Restricciones duras: empleado activo, no solapamiento, disponibilidad
+  explícita, horas máximas semanales, descanso mínimo y cobertura por cargo.
+- Restricciones blandas: preferencias de turno y equilibrio de carga.
+- Método: algoritmo genético con población inicial, evaluación por fitness,
+  selección por torneo, cruce, mutación, elitismo y reparación de candidatos.
+
+La fórmula base usa pesos ajustables en `services/ia/fitness.py`:
+
+```text
+fitness =
+    conflictos_duros * 1000
+  + cobertura_incumplida * 800
+  + exceso_horas * 500
+  + descanso_incumplido * 400
+  + preferencias_incumplidas * 50
+  + desequilibrio_carga * 20
+```
+
+Los pesos grandes protegen restricciones duras; las preferencias tienen menor
+peso porque son deseables, pero no deben superar cobertura ni seguridad.
+
+### `POST /api/ia/generar-horario`
+
+Genera una propuesta automática sin guardar registros en `horarios` ni
+`horario_detalles`.
+
+```json
+{
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
+  "tamano_poblacion": 30,
+  "generaciones": 50,
+  "probabilidad_mutacion": 0.1,
+  "elite_size": 2,
+  "semilla_random": 42
+}
+```
+
+Los parámetros opcionales son `tamano_poblacion`, `generaciones`,
+`probabilidad_mutacion`, `elite_size` y `semilla_random`.
+
+Respuesta exitosa:
+
+```json
+{
+  "success": true,
+  "message": "Horario generado correctamente",
+  "data": {
+    "mejor_fitness": 120,
+    "generaciones": 50,
+    "horario": [
+      {
+        "id_turno": 1,
+        "id_empleado": 5,
+        "fecha": "2026-07-01",
+        "id_cargo": 2,
+        "id_area": 1,
+        "id_requerimiento": 3
+      }
+    ],
+    "resumen": {
+      "conflictos": 0,
+      "exceso_horas": 0,
+      "preferencias_incumplidas": 2,
+      "cobertura_incumplida": 0,
+      "descanso_incumplido": 0,
+      "desequilibrio_carga": 1
+    }
+  }
+}
+```
+
+Errores propios del endpoint:
+
+| HTTP | `error_code` | Causa |
+| --- | --- | --- |
+| 400 | `MISSING_FIELDS` | Falta `fecha_inicio` o `fecha_fin` |
+| 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
+| 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
+| 400 | `INVALID_PARAMETERS` | Parámetros inválidos o fuera de rango |
+| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
+| 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
+| 500 | `INTERNAL_ERROR` | Error inesperado durante la generación |
+
 ### `GET /api/horarios/borrador-actual`
 
 Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna

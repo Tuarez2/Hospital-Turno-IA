@@ -308,12 +308,6 @@ OptiShift_AI/
 │   ├── chromosome.py
 │   └── constraints.py
 │
-├── frontend/
-│   ├── README.md
-│   ├── integration_notes.md
-│   └── stitch_exports/
-│       └── README.md
-│
 ├── utils/
 │   ├── response.py
 │   ├── request_helpers.py
@@ -342,32 +336,28 @@ OptiShift_AI/
 │
 ├── templates/
 │   ├── layouts/
-│   │   └── base.html
+│   │   ├── base_admin.html
+│   │   └── base_employee.html
 │   ├── partials/
 │   ├── auth/
-│   ├── dashboard/
-│   ├── empleados/
-│   ├── cargos/
-│   ├── turnos/
-│   ├── horarios/
+│   ├── admin/
+│   ├── empleado/
 │   └── errores/
 │
 └── static/
     ├── css/
-    │   ├── app.css
-    │   └── tailwind.css
+    │   └── styles.css
     ├── js/
-    │   ├── app.js
-    │   ├── api/
-    │   │   └── client.js
-    │   └── modules/
+    │   ├── api.js
+    │   └── main.js
     └── img/
+        └── favicon.svg
 ```
 
 La descripción detallada y actualizada de cada área está en
-[`docs/estructura_proyecto.md`](docs/estructura_proyecto.md). Los diseños de
-Stitch se conservan como referencia y se integran progresivamente con Tailwind,
-templates y JavaScript modular según [`frontend/README.md`](frontend/README.md).
+[`docs/estructura_proyecto.md`](docs/estructura_proyecto.md). Los exports de
+Stitch no se versionan como una carpeta `frontend/`; cuando haya una integración
+definitiva se documentará y se conectará contra las APIs existentes.
 
 ---
 

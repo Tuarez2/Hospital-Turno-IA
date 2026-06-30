@@ -17,6 +17,8 @@ OptiShift_AI/
 ├── models/                   # Modelos SQLAlchemy y relaciones
 ├── routes/                   # Blueprints HTTP
 ├── services/                 # Reglas de negocio y persistencia
+├── static/                   # Assets activos de la UI Flask vigente
+├── templates/                # Templates activos renderizados por frontend_routes
 ├── tests/                    # Pruebas unitarias, API, algoritmo e integración
 └── utils/                    # JSON, seguridad, validación y parsing de request
 ```
@@ -35,6 +37,7 @@ OptiShift_AI/
 | Preferencias | `preferencia_turno.py` | `preferencia_service.py` | `preferencias_controller.py` | `preferencias_routes.py` | `test_preferencias_turno.py` |
 | Horarios y detalles | `horario.py`, `horario_detalle.py` | `horario_service.py` | `horarios_controller.py` | `horarios_routes.py` | `test_horarios.py` |
 | Algoritmo genético | modelos anteriores | `algoritmo_service.py` | `horarios_controller.py` | `POST /api/horarios/generar` | `test_algoritmo.py` |
+| IA no persistente | modelos anteriores | `services/ia/` | `ia_controller.py` | `ia_routes.py` | `test_ia_scheduler.py` |
 
 `test_flujo_completo.py` valida el recorrido integrado con datos equivalentes
 a la demostración. `test_estructura_backend.py` comprueba imports, rutas
@@ -42,13 +45,16 @@ obligatorias y duplicados de método/ruta.
 
 ## Blueprints registrados
 
-`app.py` registra autenticación, áreas, cargos, empleados, turnos, disponibilidades,
-requerimientos, preferencias y horarios. No existe un blueprint separado para
-roles: el rol predeterminado se usa durante el registro y los catálogos base se
-cargan mediante `database/seed.sql`.
+`app.py` registra autenticación, áreas, cargos, empleados, turnos,
+disponibilidades, requerimientos, preferencias, horarios, permisos, dashboard,
+generador IA, portal empleado, rutas frontend Jinja y el endpoint IA no
+persistente. No existe un blueprint separado para roles: el rol predeterminado
+se usa durante el registro y los catálogos base se cargan mediante
+`database/seed.sql`.
 
 Los modelos `Configuracion`, `GeneracionIA` y `SolicitudPermiso` pertenecen al
-esquema histórico, pero no exponen API en el alcance actual. No se mantienen
+esquema histórico/MVP. `SolicitudPermiso` ya tiene API de permisos; los otros
+dos se conservan por compatibilidad con esquema y migraciones. No se mantienen
 rutas, controladores o servicios vacíos para simular módulos que aún no están
 implementados.
 
