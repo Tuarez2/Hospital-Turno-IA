@@ -22,7 +22,15 @@
   </article>
   {% endfor %}
 </section>
-<article class="soft-card rounded-xl p-5">
+<section class="mb-4 flex flex-wrap gap-2">
+  <button data-catalog-tab="cargos" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white" type="button">Cargos</button>
+  <button data-catalog-tab="areas" class="rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-bold text-blue-700" type="button">Áreas hospitalarias</button>
+  <button data-modal-target="modal-area" class="ml-auto inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700" type="button">
+    <span class="material-symbols-outlined text-[20px]">add_location_alt</span>
+    Agregar área
+  </button>
+</section>
+<article data-catalog-section="cargos" class="soft-card rounded-xl p-5">
   <div class="overflow-x-auto">
     <table class="responsive-table w-full text-left text-sm">
       <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -51,6 +59,20 @@
     </table>
   </div>
 </article>
+<article data-catalog-section="areas" class="soft-card hidden rounded-xl p-5">
+  <div class="mb-5">
+    <h2 class="text-lg font-extrabold text-slate-950">Áreas hospitalarias</h2>
+    <p class="text-sm text-slate-500">Emergencia, UCI, Pediatría y Hospitalización se gestionan aquí para la planificación.</p>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="responsive-table w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr><th class="px-4 py-3">Nombre del área</th><th class="px-4 py-3">Descripción</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr>
+      </thead>
+      <tbody data-areas-body class="divide-y divide-slate-100"></tbody>
+    </table>
+  </div>
+</article>
 <div id="modal-cargo" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
   <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
     <div class="flex justify-between gap-4"><div><h2 data-cargo-title class="text-xl font-extrabold">Agregar cargo</h2><p class="mt-1 text-sm text-slate-500">Catálogo académico del MVP.</p></div><button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button></div>
@@ -61,6 +83,17 @@
       <label class="block text-sm font-bold text-slate-700">Observación o nota interna opcional<textarea data-cargo-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2">Registro disponible para planificación de turnos.</textarea></label>
     </div>
     <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-cargo-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar cargo</button></div>
+  </div>
+</div>
+<div id="modal-area" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+    <div class="flex justify-between gap-4"><div><h2 data-area-title class="text-xl font-extrabold">Agregar área</h2><p class="mt-1 text-sm text-slate-500">Catálogo de áreas usado por empleados, requerimientos y horarios.</p></div><button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="mt-6 grid gap-4">
+      <label class="block text-sm font-bold text-slate-700">Nombre del área<input data-area-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Emergencia"/></label>
+      <label class="block text-sm font-bold text-slate-700">Descripción<textarea data-area-field="description" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="3">Área hospitalaria activa para planificación de turnos.</textarea></label>
+      <label class="flex items-center gap-3 text-sm font-bold text-slate-700"><input data-area-field="active" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>Estado activo</label>
+    </div>
+    <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-area-save class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar área</button></div>
   </div>
 </div>
 {% endblock %}

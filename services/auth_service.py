@@ -71,26 +71,29 @@ class AuthService:
             return None, f"Error al registrar usuario: {str(e)}"
 
     @staticmethod
-    def login_user(username: str, password: str) -> tuple[Usuario, str]:
+    def login_user(email: str, password: str) -> tuple[Usuario, str]:
         """
         Autenticar usuario
         Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
         """
-        if not username or not password:
-            return None, "Usuario y contraseña son requeridos"
+        if not email or not password:
+            return None, "Correo electrónico y contraseña son requeridos"
 
-        usuario = Usuario.query.filter_by(nombre_usuario=username).first()
-        if usuario is None:
-            usuario = Usuario.query.filter_by(correo=username).first()
+        email = email.strip().lower()
+        valid_email, _ = validate_email(email)
+        if not valid_email:
+            return None, "Correo o contraseña incorrectos"
+
+        usuario = Usuario.query.filter_by(correo=email).first()
 
         if not usuario:
-            return None, "Usuario o contraseña incorrectos"
+            return None, "Correo o contraseña incorrectos"
 
         if not usuario.activo:
             return None, "La cuenta está desactivada"
 
         if not usuario.check_password(password):
-            return None, "Usuario o contraseña incorrectos"
+            return None, "Correo o contraseña incorrectos"
 
         # Actualizar último login
         try:

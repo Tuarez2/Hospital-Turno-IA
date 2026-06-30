@@ -38,6 +38,23 @@
   <button data-panel-close class="mt-6 w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cerrar</button>
 </aside>
 
+<aside id="panel-area-detalle" class="side-panel fixed right-0 top-0 z-[65] h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
+  <div class="flex items-start justify-between">
+    <div>
+      <h2 class="text-xl font-extrabold text-slate-950">Detalle del área</h2>
+      <p class="mt-1 text-sm text-slate-500">Información del área hospitalaria seleccionada.</p>
+    </div>
+    <button data-panel-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
+  </div>
+  <div class="mt-6 space-y-4 text-sm">
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Nombre del área</p><p data-area-detail="name" class="mt-1 font-extrabold text-slate-900">Emergencia</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Descripción</p><p data-area-detail="description" class="mt-1 font-semibold text-slate-700">Área hospitalaria activa.</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Empleados asociados</p><p data-area-detail="employees" class="mt-1 font-semibold text-slate-700">0</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Estado</p><p data-area-detail="status" class="mt-1 font-semibold text-slate-700">Activo</p></div>
+  </div>
+  <button data-panel-close class="mt-6 w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cerrar</button>
+</aside>
+
 <aside id="panel-turno-detalle" class="side-panel fixed right-0 top-0 z-[65] h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
   <div class="flex items-start justify-between">
     <div>
@@ -52,6 +69,7 @@
     <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Área</p><p data-shift-detail="area" class="mt-1 font-semibold text-slate-700">Emergencia</p></div>
     <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Turno</p><p data-shift-detail="shift" class="mt-1 font-semibold text-slate-700">Mañana</p></div>
     <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Estado</p><p data-shift-detail="status" class="mt-1 font-semibold text-slate-700">Cubierto</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Observación</p><p data-shift-detail="note" class="mt-1 font-semibold text-slate-700">Sin observación</p></div>
   </div>
   <button data-panel-close class="mt-6 w-full rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cerrar</button>
 </aside>
@@ -85,22 +103,43 @@
     <button data-panel-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
   </div>
   <div class="mt-6 space-y-4 text-sm">
-    <label class="block text-sm font-bold text-slate-700">Nombre
-      <input data-assignment-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="María Intriago"/>
+    <label class="block text-sm font-bold text-slate-700">Empleado
+      <input data-assignment-field="name" class="mt-2 w-full rounded-lg border-slate-200 bg-slate-50 text-sm" readonly value="María Intriago"/>
     </label>
     <label class="block text-sm font-bold text-slate-700">Cargo
-      <input data-assignment-field="role" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Enfermera"/>
+      <input data-assignment-field="role" class="mt-2 w-full rounded-lg border-slate-200 bg-slate-50 text-sm" readonly value="Enfermera"/>
     </label>
     <label class="block text-sm font-bold text-slate-700">Área
-      <input data-assignment-field="area" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Emergencia"/>
+      <input data-assignment-field="area" class="mt-2 w-full rounded-lg border-slate-200 bg-slate-50 text-sm" readonly value="Emergencia"/>
     </label>
     <label class="block text-sm font-bold text-slate-700">Turno
-      <input data-assignment-field="shift" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Mañana"/>
+      <input data-assignment-field="shift" class="mt-2 w-full rounded-lg border-slate-200 bg-slate-50 text-sm" readonly value="Mañana"/>
+    </label>
+    <label class="block text-sm font-bold text-slate-700">Estado
+      <input data-assignment-field="status" class="mt-2 w-full rounded-lg border-slate-200 bg-slate-50 text-sm" readonly value="Sin conflicto"/>
     </label>
   </div>
   <div class="mt-6 flex gap-3">
     <button data-panel-close class="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cerrar</button>
-    <button data-panel-close data-toast-trigger data-toast-message="Asignación guardada visualmente" class="primary-gradient flex-1 rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Editar asignación</button>
+    <button data-assignment-resolve class="hidden primary-gradient flex-1 rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Resolver conflicto</button>
+  </div>
+</aside>
+
+<aside id="panel-requerimiento-problema" class="side-panel fixed right-0 top-0 z-[65] h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
+  <div class="flex items-start justify-between">
+    <div>
+      <h2 class="text-xl font-extrabold text-slate-950">Validación de requerimiento</h2>
+      <p class="mt-1 text-sm text-slate-500">Restricción dura para el generador IA.</p>
+    </div>
+    <button data-panel-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
+  </div>
+  <div class="mt-6 space-y-4 text-sm">
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Área</p><p data-requirement-detail="area" class="mt-1 font-extrabold text-slate-900">Pediatría</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Turno</p><p data-requirement-detail="shift" class="mt-1 font-semibold text-slate-700">Tarde</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Cargo requerido</p><p data-requirement-detail="role" class="mt-1 font-semibold text-slate-700">Enfermera</p></div>
+    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Cantidad mínima</p><p data-requirement-detail="minimum" class="mt-1 font-semibold text-slate-700">2</p></div>
+    <div class="rounded-xl bg-amber-50 p-4"><p class="text-xs font-bold uppercase text-amber-700">Problema detectado</p><p data-requirement-detail="problem" class="mt-1 font-semibold text-amber-900">No hay suficientes empleados activos para cubrir este requerimiento.</p></div>
+    <div class="rounded-xl bg-blue-50 p-4"><p class="text-xs font-bold uppercase text-blue-700">Recomendación</p><p data-requirement-detail="recommendation" class="mt-1 font-semibold text-blue-800">Revisar empleados activos, cargo, área o cantidad mínima.</p></div>
   </div>
 </aside>
 

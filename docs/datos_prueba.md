@@ -15,29 +15,27 @@ El script usa la configuración actual del proyecto (`config.py` y `.env`), crea
 ## Usuarios de prueba
 
 Administrador:
-- Usuario: admin
 - Correo: admin@optishift.edu.ec
 - Contraseña: Admin12345
 
 Empleado:
-- Usuario: maria.intriago
 - Correo: maria.intriago@optishift.edu.ec
 - Contraseña: Empleado12345
 
 Empleado:
-- Usuario: cristhian.tuarez
 - Correo: cristhian.tuarez@optishift.edu.ec
 - Contraseña: Empleado12345
 
 Empleado:
-- Usuario: ana.zambrano
 - Correo: ana.zambrano@optishift.edu.ec
 - Contraseña: Empleado12345
 
 Empleado:
-- Usuario: luis.vera
 - Correo: luis.vera@optishift.edu.ec
 - Contraseña: Empleado12345
+
+El login del MVP acepta únicamente correo electrónico. No debe iniciarse sesión
+con `admin`, `maria.intriago` u otro nombre de usuario corto.
 
 ## Datos cargados
 
@@ -99,17 +97,19 @@ Horario:
 
 ## Módulos listos para probar
 
-- Login de administrador.
-- Login de empleados con usuario asociado.
+- Login de administrador por correo.
+- Login de empleados por correo.
 - Dashboard con conteos base.
 - Gestión y listado de áreas.
 - Gestión y listado de cargos.
+- Gestión de áreas dentro de la pantalla de Cargos.
 - Gestión y listado de empleados.
 - Gestión y listado de turnos.
 - Disponibilidad.
 - Preferencias de turno.
 - Requerimientos de cobertura.
 - Solicitudes de permisos.
+- Solicitudes de permisos desde el portal empleado.
 - Generador IA inicial con datos base.
 - Horarios y borrador semanal.
 

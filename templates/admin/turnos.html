@@ -43,6 +43,23 @@
   </article>
   {% endfor %}
 </section>
+<section class="my-6 grid gap-4 lg:grid-cols-[1fr_auto]">
+  <article class="soft-card rounded-xl p-5">
+    <h2 class="text-lg font-extrabold text-slate-950">Ciclo diario de turnos</h2>
+    <div class="mt-4 grid gap-3 sm:grid-cols-3">
+      {% for nombre, hora, icon in [("Mañana", "07:00 - 15:00", "wb_sunny"), ("Tarde", "15:00 - 23:00", "routine"), ("Noche", "23:00 - 07:00", "bedtime")] %}
+      <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <div class="flex items-center gap-2 text-sm font-extrabold text-slate-900"><span class="material-symbols-outlined text-blue-600">{{ icon }}</span>{{ nombre }}</div>
+        <p class="mt-2 text-sm font-semibold text-slate-500">{{ hora }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+  <aside class="soft-card rounded-xl p-5 lg:w-72">
+    <p class="text-sm font-extrabold text-slate-900">Resumen 24h</p>
+    <p class="mt-2 text-sm leading-6 text-slate-600">Estos turnos serán usados por el Generador IA para cubrir el ciclo diario de planificación.</p>
+  </aside>
+</section>
 <div id="modal-turno-catalogo" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
   <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
     <div class="flex items-start justify-between gap-4">

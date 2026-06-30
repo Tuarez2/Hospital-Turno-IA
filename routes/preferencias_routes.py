@@ -68,3 +68,12 @@ def actualizar_preferencia(id_preferencia):
 @active_user_required
 def desactivar_preferencia(id_preferencia):
     return PreferenciasController.desactivar_preferencia(id_preferencia)
+
+
+@preferencias_bp.route(
+    "/<int:id_preferencia>/activar",
+    methods=["PATCH"],
+)
+@active_user_required
+def activar_preferencia(id_preferencia):
+    return PreferenciasController.activar_preferencia(id_preferencia)

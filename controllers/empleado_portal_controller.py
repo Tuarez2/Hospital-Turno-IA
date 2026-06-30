@@ -1,6 +1,7 @@
 from flask_login import current_user
 
 from services.empleado_portal_service import EmpleadoPortalService
+from services.permiso_service import PermisoServiceError
 from utils.response import error_response, success_response
 
 
@@ -31,6 +32,38 @@ class EmpleadoPortalController:
         except Exception:
             return error_response(
                 "Error interno al obtener el perfil del empleado",
+                "INTERNAL_ERROR",
+                500,
+            )
+
+    @staticmethod
+    def mis_permisos():
+        try:
+            return success_response(
+                "Permisos del empleado obtenidos correctamente",
+                EmpleadoPortalService.mis_permisos(current_user),
+                200,
+            )
+        except Exception:
+            return error_response(
+                "Error interno al obtener los permisos del empleado",
+                "INTERNAL_ERROR",
+                500,
+            )
+
+    @staticmethod
+    def solicitar_permiso(data):
+        try:
+            return success_response(
+                "Solicitud de permiso enviada para revisión.",
+                EmpleadoPortalService.solicitar_permiso(current_user, data),
+                201,
+            )
+        except PermisoServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
+        except Exception:
+            return error_response(
+                "Error interno al registrar la solicitud de permiso",
                 "INTERNAL_ERROR",
                 500,
             )

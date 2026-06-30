@@ -24,9 +24,10 @@ class RequerimientoService:
         "id_cargo",
         "id_area",
         "cantidad_requerida",
+        "cantidad_minima",
     }
     UPDATE_FIELDS = CREATE_FIELDS
-    REQUIRED_FIELDS = CREATE_FIELDS - {"id_area"}
+    REQUIRED_FIELDS = {"fecha", "id_turno", "id_cargo"}
     FILTER_FIELDS = {"fecha", "id_turno", "id_cargo", "id_area", "activo"}
 
     @staticmethod
@@ -89,6 +90,8 @@ class RequerimientoService:
             RequerimientoService.CREATE_FIELDS,
         )
         missing_fields = RequerimientoService.REQUIRED_FIELDS - set(data)
+        if "cantidad_requerida" not in data and "cantidad_minima" not in data:
+            missing_fields.add("cantidad_minima")
         if missing_fields:
             raise RequerimientoServiceError(
                 "Campos obligatorios faltantes: "
@@ -112,7 +115,7 @@ class RequerimientoService:
             data.get("id_area")
         )
         cantidad = RequerimientoService._validate_quantity(
-            data["cantidad_requerida"]
+            data.get("cantidad_requerida", data.get("cantidad_minima"))
         )
         RequerimientoService._get_active_shift(id_turno)
         RequerimientoService._get_active_position(id_cargo)
@@ -182,9 +185,9 @@ class RequerimientoService:
             id_area = RequerimientoService._validate_optional_area(
                 data["id_area"]
             )
-        if "cantidad_requerida" in data:
+        if "cantidad_requerida" in data or "cantidad_minima" in data:
             cantidad = RequerimientoService._validate_quantity(
-                data["cantidad_requerida"]
+                data.get("cantidad_requerida", data.get("cantidad_minima"))
             )
 
         RequerimientoService._get_active_shift(id_turno)
@@ -216,6 +219,28 @@ class RequerimientoService:
             id_requerimiento
         )
         requerimiento.activo = False
+        requerimiento.actualizado_por = actor_id
+        requerimiento.fecha_actualizacion = utc_now()
+        RequerimientoService._commit()
+        return requerimiento
+
+    @staticmethod
+    def activar_requerimiento(id_requerimiento, actor_id=None):
+        requerimiento = RequerimientoService.obtener_requerimiento_por_id(
+            id_requerimiento
+        )
+        RequerimientoService._get_active_shift(requerimiento.id_turno)
+        RequerimientoService._get_active_position(requerimiento.id_cargo)
+        if requerimiento.id_area is not None:
+            RequerimientoService._get_active_area(requerimiento.id_area)
+        RequerimientoService._ensure_unique_active(
+            requerimiento.fecha,
+            requerimiento.id_turno,
+            requerimiento.id_cargo,
+            requerimiento.id_area,
+            exclude_id=id_requerimiento,
+        )
+        requerimiento.activo = True
         requerimiento.actualizado_por = actor_id
         requerimiento.fecha_actualizacion = utc_now()
         RequerimientoService._commit()
@@ -367,7 +392,6 @@ class RequerimientoService:
     @staticmethod
     def _ensure_unique_active(fecha, id_turno, id_cargo, id_area, exclude_id=None):
         query = RequerimientoTurno.query.filter_by(
-            fecha=fecha,
             id_turno=id_turno,
             id_cargo=id_cargo,
             activo=True,
@@ -382,7 +406,7 @@ class RequerimientoService:
             )
         if query.first() is not None:
             raise RequerimientoServiceError(
-                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "Ya existe un requerimiento activo para esta área, cargo y turno.",
                 "REQUERIMIENTO_ALREADY_EXISTS",
                 409,
             )
@@ -394,7 +418,7 @@ class RequerimientoService:
         except IntegrityError as exc:
             db.session.rollback()
             raise RequerimientoServiceError(
-                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "Ya existe un requerimiento activo para esta área, cargo y turno.",
                 "REQUERIMIENTO_ALREADY_EXISTS",
                 409,
             ) from exc

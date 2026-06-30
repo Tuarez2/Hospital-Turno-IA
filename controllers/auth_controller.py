@@ -20,9 +20,9 @@ class AuthController:
         )
 
     @staticmethod
-    def login(username: str, password: str, remember_me: bool = False):
+    def login(email: str, password: str, remember_me: bool = False):
         """Controlador para login de usuario"""
-        usuario, error = AuthService.login_user(username, password)
+        usuario, error = AuthService.login_user(email, password)
 
         if error:
             return error_response(error, "LOGIN_ERROR", 401)

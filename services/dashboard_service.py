@@ -175,12 +175,48 @@ class GeneradorIaService:
     @staticmethod
     def generar_borrador(data, actor_id=None):
         hoy = date.today()
-        cobertura = 92 if Empleado.query.filter_by(activo=True).count() else 0
-        conflictos = max(
-            0,
-            RequerimientoTurno.query.filter_by(activo=True).count()
-            - Empleado.query.filter_by(activo=True).count(),
-        )
+        id_area = data.get("id_area")
+        restricciones = data.get("restricciones") or {}
+        area = None
+        empleados_query = Empleado.query.filter_by(activo=True)
+        requerimientos_query = RequerimientoTurno.query.filter_by(activo=True)
+        if id_area:
+            area = Area.query.filter_by(id_area=id_area, activo=True).first()
+            empleados_query = empleados_query.filter(Empleado.id_area == id_area)
+            requerimientos_query = requerimientos_query.filter(
+                RequerimientoTurno.id_area == id_area
+            )
+
+        empleados_count = empleados_query.count()
+        requerimientos_count = requerimientos_query.count()
+        cobertura = 92 if empleados_count else 0
+        conflictos = max(0, requerimientos_count - empleados_count)
+        eficiencia = 87
+        advertencias = []
+        if not restricciones.get("requerimientos_minimos", True):
+            cobertura -= 18
+            conflictos += 5
+            eficiencia -= 20
+            advertencias.append(
+                "No se recomienda generar horarios sin requerimientos mínimos."
+            )
+        if not restricciones.get("descanso_minimo", True):
+            conflictos += 3
+            eficiencia -= 15
+        if not restricciones.get("horas_contratadas", True):
+            conflictos += 2
+            eficiencia -= 11
+        if not restricciones.get("preferencias", True):
+            eficiencia -= 5
+        if restricciones and not any(restricciones.values()):
+            cobertura -= 12
+            conflictos += 4
+            eficiencia -= 10
+            advertencias.append(
+                "La propuesta puede ser inválida porque no se están considerando restricciones clave."
+            )
+        cobertura = max(0, min(100, cobertura))
+        eficiencia = max(0, min(100, eficiencia))
         horario = Horario.query.filter_by(estado="BORRADOR", activo=True).first()
         if horario is None:
             horario = Horario(
@@ -203,7 +239,14 @@ class GeneradorIaService:
             "estado": "borrador",
             "cobertura": cobertura,
             "conflictos": conflictos,
-            "eficiencia": 87,
+            "eficiencia": eficiencia,
             "id_horario": horario.id_horario,
-            "nota": "Borrador simulado basado en datos reales disponibles.",
+            "alcance": area.nombre if area else "Todas las áreas",
+            "advertencias": advertencias,
+            "mensaje": (
+                f"Propuesta generada para el área {area.nombre}."
+                if area
+                else "Propuesta generada considerando todas las áreas."
+            ),
+            "nota": "Borrador simulado basado en datos reales y parámetros seleccionados.",
         }

@@ -33,18 +33,19 @@ El alcance del proyecto se limita a un producto mínimo viable enfocado en la ge
 
 ### Estado de integración frontend/backend
 
-El frontend vigente en templates Jinja ya consume APIs reales para login,
-dashboard, cargos, turnos, empleados, disponibilidad, preferencias,
-requerimientos, permisos, generador IA inicial, horarios en borrador y portal
-empleado. La generación IA avanzada y la resolución formal de conflictos se
-mantienen como mocks controlados documentados en `docs/frontend_actual.md` y
+El frontend vigente en templates Jinja ya consume APIs reales para login por
+correo, dashboard, cargos, áreas dentro de Cargos, turnos, empleados,
+disponibilidad, preferencias, requerimientos, permisos, generador IA inicial,
+horarios en borrador y portal empleado. La generación IA avanzada y la
+resolución formal de conflictos se mantienen como mocks controlados
+documentados en `docs/frontend_actual.md`, `docs/algoritmo_ia.md` y
 `docs/backend_pendientes.md`.
 
 ### Funcionalidades principales
 
 * Autenticación de usuarios.
 * Gestión de roles básicos.
-* Gestión de áreas hospitalarias.
+* Gestión de áreas hospitalarias dentro de la pantalla de Cargos.
 * Gestión de cargos o habilidades principales.
 * Gestión de empleados.
 * Gestión de turnos.
@@ -149,7 +150,8 @@ Ejemplos:
 
 Representa las credenciales de acceso al sistema.
 
-Cada empleado tendrá un usuario asociado para poder iniciar sesión y consultar su horario.
+Cada empleado tendrá un usuario asociado para poder iniciar sesión con correo
+electrónico y consultar su horario.
 
 ### Cargos
 
@@ -209,7 +211,8 @@ Estas preferencias se consideran restricciones blandas dentro del algoritmo.
 
 Define cuántos empleados de cada cargo y área se necesitan para una fecha y turno determinados.
 
-Esta tabla es fundamental para que el algoritmo sepa qué debe cubrir.
+Esta tabla es fundamental para que el algoritmo sepa qué debe cubrir. En el
+MVP los requerimientos mínimos por área, cargo y turno son restricciones duras.
 
 ### Horarios
 
@@ -466,7 +469,7 @@ El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`
 ## Flujo general del sistema
 
 ```text
-1. El administrador o planificador inicia sesión.
+1. El administrador o planificador inicia sesión con correo electrónico.
 2. Registra cargos.
 3. Registra áreas hospitalarias.
 4. Registra empleados con cargo y área principal.
@@ -476,7 +479,7 @@ El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`
 8. Ejecuta el algoritmo genético.
 9. El sistema genera una propuesta de horario.
 10. El horario se guarda en la base de datos.
-11. Los empleados pueden iniciar sesión y consultar sus turnos asignados.
+11. Los empleados pueden iniciar sesión con correo, consultar sus turnos y solicitar permisos.
 ```
 
 ---

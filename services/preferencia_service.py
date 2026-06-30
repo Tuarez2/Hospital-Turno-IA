@@ -199,6 +199,24 @@ class PreferenciaService:
         return preferencia
 
     @staticmethod
+    def activar_preferencia_turno(id_preferencia, actor_id=None):
+        preferencia = PreferenciaService.obtener_preferencia_turno_por_id(
+            id_preferencia
+        )
+        PreferenciaService._get_active_employee(preferencia.id_empleado)
+        PreferenciaService._get_active_shift(preferencia.id_turno)
+        PreferenciaService._ensure_unique_active(
+            preferencia.id_empleado,
+            preferencia.id_turno,
+            exclude_id=id_preferencia,
+        )
+        preferencia.activo = True
+        preferencia.actualizado_por = actor_id
+        preferencia.fecha_actualizacion = utc_now()
+        PreferenciaService._commit()
+        return preferencia
+
+    @staticmethod
     def _validate_fields(data, allowed_fields):
         if not isinstance(data, dict):
             raise PreferenciaServiceError(

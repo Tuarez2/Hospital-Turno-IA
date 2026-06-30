@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}"/>
 </head>
 <body class="min-h-screen" data-page="login">
@@ -43,16 +44,25 @@
         <p class="mt-2 text-sm text-slate-500">Accede al panel MVP de OptiShift AI.</p>
         <form data-login-form data-redirect="{{ url_for('frontend.dashboard') }}" class="mt-8 space-y-5">
           <label class="block text-sm font-bold text-slate-700">Correo electrónico
-            <input data-login-username class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="text" value="admin_demo" required/>
+            <span class="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500">
+              <span class="material-symbols-outlined text-slate-400">mail</span>
+              <input data-login-email class="w-full border-0 p-0 text-sm focus:ring-0" type="email" placeholder="admin@optishift.edu.ec" autocomplete="email" required/>
+            </span>
           </label>
           <label class="block text-sm font-bold text-slate-700">Contraseña
-            <input data-login-password class="mt-2 w-full rounded-xl border-slate-200 px-4 py-3 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Demo1234!" required/>
+            <span class="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500">
+              <span class="material-symbols-outlined text-slate-400">lock</span>
+              <input data-login-password class="w-full border-0 p-0 text-sm focus:ring-0" type="password" autocomplete="current-password" required/>
+              <button data-password-toggle class="table-action h-8 w-8" type="button" aria-label="Mostrar contraseña">
+                <span class="material-symbols-outlined text-[20px]">visibility</span>
+              </button>
+            </span>
           </label>
           <label class="flex items-center gap-3 text-sm font-semibold text-slate-600">
             <input data-login-remember class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>
             Recordar dispositivo
           </label>
-          <p data-login-error class="hidden rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">Usuario o contraseña incorrectos</p>
+          <p data-login-error class="hidden rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">Correo o contraseña incorrectos</p>
           <button class="primary-gradient flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-80" type="submit">
             <span class="material-symbols-outlined text-[20px]">login</span>
             Ingresar

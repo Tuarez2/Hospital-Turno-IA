@@ -257,9 +257,10 @@ class RequerimientoApiTestCase(unittest.TestCase):
 
     def test_lista_filtrando_por_fecha(self):
         self.crear_requerimiento()
-        esperado = self.crear_requerimiento(fecha="2026-07-02").get_json()[
-            "data"
-        ]
+        esperado = self.crear_requerimiento(
+            fecha="2026-07-02",
+            id_turno=self.otro_turno.id_turno,
+        ).get_json()["data"]
 
         data = self.client.get(
             "/api/requerimientos?fecha=2026-07-02"

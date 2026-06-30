@@ -206,7 +206,7 @@ def mi_info():
 ```json
 {
   "success": false,
-  "message": "Usuario o contraseña incorrectos",
+  "message": "Correo o contraseña incorrectos",
   "error_code": "LOGIN_ERROR",
   "data": null
 }

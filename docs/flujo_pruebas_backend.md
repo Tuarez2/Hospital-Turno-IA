@@ -33,7 +33,7 @@ El escenario usa el periodo `2026-07-01` a `2026-07-03` e incluye:
 - 27 requerimientos: una persona por cada fecha, turno y cargo.
 - Una preferencia `PREFERIDO` de peso 3 y una `EVITAR` de peso 2.
 
-Las credenciales de demostración son `admin_demo` / `Demo1234!`. Deben usarse
+Las credenciales de demostración son `admin@optishift.edu.ec` / `Demo1234!`. Deben usarse
 solo en un entorno local de demostración.
 
 ## 2. Probar primero la autenticación
@@ -44,7 +44,7 @@ planificación requieren una sesión activa:
 ```bash
 curl -i -c cookies.txt \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin_demo","password":"Demo1234!"}' \
+  -d '{"email":"admin@optishift.edu.ec","password":"Demo1234!"}' \
   http://127.0.0.1:5000/api/auth/login
 ```
 

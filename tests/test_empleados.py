@@ -110,7 +110,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
             session["_user_id"] = self.user_id
             session["_fresh"] = True
 
-    def empleado_payload(self, usuario=None, cedula="10000001"):
+    def empleado_payload(self, usuario=None, cedula="1000000001"):
         usuario = usuario or self.usuario
         return {
             "id_usuario": usuario.id_usuario,
@@ -119,13 +119,13 @@ class EmpleadoApiTestCase(unittest.TestCase):
             "cedula": cedula,
             "nombres": "Ana María",
             "apellidos": "Pérez López",
-            "telefono": "+57 300 123 4567",
+            "telefono": "3001234567",
             "horas_contratadas": 40,
             "horas_maximas_semana": 48,
             "fecha_ingreso": "2026-06-01",
         }
 
-    def create_empleado(self, usuario=None, cedula="10000001", **changes):
+    def create_empleado(self, usuario=None, cedula="1000000001", **changes):
         payload = self.empleado_payload(usuario, cedula)
         payload.update(changes)
         return self.client.post("/api/empleados", json=payload)
@@ -177,7 +177,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.authenticate()
         active = self.create_empleado().get_json()["data"]
         inactive = self.create_empleado(
-            self.otro_usuario, "10000002"
+            self.otro_usuario, "1000000002"
         ).get_json()["data"]
         changed = self.client.patch(
             f"/api/empleados/{inactive['id_empleado']}/desactivar",
@@ -339,7 +339,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.assertEqual(first.status_code, 201)
 
         duplicate_cedula = self.create_empleado(
-            self.otro_usuario, " 10000001 "
+            self.otro_usuario, " 1000000001 "
         )
         self.assertEqual(duplicate_cedula.status_code, 409)
         self.assertEqual(
@@ -347,7 +347,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
             "CEDULA_ALREADY_EXISTS",
         )
 
-        duplicate_user = self.create_empleado(self.usuario, "10000003")
+        duplicate_user = self.create_empleado(self.usuario, "1000000003")
         self.assertEqual(duplicate_user.status_code, 409)
         self.assertEqual(
             duplicate_user.get_json()["error_code"],
@@ -387,7 +387,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.authenticate()
         cases = [
             ({"cedula": ""}, "INVALID_CEDULA"),
-            ({"cedula": "1" * 21}, "INVALID_CEDULA"),
+            ({"cedula": "1" * 9}, "INVALID_CEDULA"),
             ({"nombres": "  "}, "INVALID_NOMBRES"),
             ({"apellidos": None}, "INVALID_APELLIDOS"),
             ({"horas_contratadas": 0}, "INVALID_HOURS"),

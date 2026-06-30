@@ -101,6 +101,23 @@ class RequerimientosController:
             return RequerimientosController._internal_error()
 
     @staticmethod
+    def activar_requerimiento(id_requerimiento):
+        try:
+            requerimiento = RequerimientoService.activar_requerimiento(
+                id_requerimiento,
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Requerimiento activado correctamente",
+                requerimiento.to_dict(),
+                200,
+            )
+        except RequerimientoServiceError as exc:
+            return RequerimientosController._service_error(exc)
+        except Exception:
+            return RequerimientosController._internal_error()
+
+    @staticmethod
     def _service_error(exc):
         return error_response(exc.message, exc.error_code, exc.status_code)
 

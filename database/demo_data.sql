@@ -4,7 +4,7 @@
 --   2. Ejecutar `database/seed.sql`.
 --   3. Ejecutar este archivo sobre la misma base MySQL.
 -- El periodo demo es 2026-07-01 a 2026-07-03 y el script es idempotente.
--- Credenciales demo: admin_demo / Demo1234!
+-- Credenciales demo: admin@optishift.edu.ec / Demo1234!
 
 START TRANSACTION;
 
@@ -19,7 +19,7 @@ INSERT INTO usuarios (
     fecha_creacion, fecha_actualizacion
 )
 VALUES
-    (@rol_admin, 'admin_demo', 'admin.demo@optishift.local', @password_demo, 1, NOW(), NOW()),
+    (@rol_admin, 'admin', 'admin@optishift.edu.ec', @password_demo, 1, NOW(), NOW()),
     (@rol_planificador, 'planificador_demo', 'planificador.demo@optishift.local', @password_demo, 1, NOW(), NOW()),
     (@rol_empleado, 'enfermero_ana', 'ana.demo@optishift.local', @password_demo, 1, NOW(), NOW()),
     (@rol_empleado, 'enfermero_bruno', 'bruno.demo@optishift.local', @password_demo, 1, NOW(), NOW()),
@@ -32,7 +32,7 @@ ON DUPLICATE KEY UPDATE
     activo = 1,
     fecha_actualizacion = NOW();
 
-SET @admin = (SELECT id_usuario FROM usuarios WHERE nombre_usuario = 'admin_demo' LIMIT 1);
+SET @admin = (SELECT id_usuario FROM usuarios WHERE correo = 'admin@optishift.edu.ec' LIMIT 1);
 SET @cargo_enfermero = (SELECT id_cargo FROM cargos WHERE nombre = 'Enfermero' LIMIT 1);
 SET @cargo_auxiliar = (SELECT id_cargo FROM cargos WHERE nombre = 'Auxiliar' LIMIT 1);
 SET @cargo_medico = (SELECT id_cargo FROM cargos WHERE nombre = 'Médico' LIMIT 1);

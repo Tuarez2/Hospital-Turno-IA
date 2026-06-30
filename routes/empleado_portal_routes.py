@@ -2,6 +2,8 @@ from flask import Blueprint
 
 from controllers.empleado_portal_controller import EmpleadoPortalController
 from middleware.auth import active_user_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
 
 
 empleado_portal_bp = Blueprint(
@@ -21,3 +23,31 @@ def mi_horario():
 @active_user_required
 def mi_perfil():
     return EmpleadoPortalController.mi_perfil()
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@empleado_portal_bp.route("/mis-permisos", methods=["GET"])
+@active_user_required
+def mis_permisos():
+    return EmpleadoPortalController.mis_permisos()
+
+
+@empleado_portal_bp.route("/mis-permisos", methods=["POST"])
+@active_user_required
+def solicitar_permiso():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadoPortalController.solicitar_permiso(data)

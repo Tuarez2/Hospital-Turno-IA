@@ -4,6 +4,7 @@ from models.empleado import Empleado
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.turno import Turno
+from services.permiso_service import PermisoService
 
 
 class EmpleadoPortalService:
@@ -59,6 +60,29 @@ class EmpleadoPortalService:
             "total_horas": total_horas,
             "mock_controlado": fallback,
         }
+
+    @staticmethod
+    def mis_permisos(usuario):
+        empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
+        if empleado is None:
+            return {"permisos": [], "total": 0, "mock_controlado": True}
+        permisos = PermisoService.listar_permisos_empleado(empleado.id_empleado)
+        return {
+            "permisos": [permiso.to_dict() for permiso in permisos],
+            "total": len(permisos),
+            "mock_controlado": fallback,
+        }
+
+    @staticmethod
+    def solicitar_permiso(usuario, data):
+        empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
+        if empleado is None:
+            return {"permiso": None, "mock_controlado": True}
+        payload = dict(data or {})
+        payload["id_empleado"] = empleado.id_empleado
+        payload["estado"] = "PENDIENTE"
+        permiso = PermisoService.crear_permiso(payload)
+        return {"permiso": permiso.to_dict(), "mock_controlado": fallback}
 
     @staticmethod
     def _empleado_actual(usuario):

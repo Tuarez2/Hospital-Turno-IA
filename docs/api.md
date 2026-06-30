@@ -23,6 +23,22 @@ contenido no soportado.
 
 ## Endpoints agregados para conexión MVP frontend
 
+### `POST /api/auth/login`
+
+Autentica únicamente por correo electrónico. No acepta `nombre_usuario` ni
+`username` como identificador de acceso.
+
+```json
+{
+  "email": "admin@optishift.edu.ec",
+  "password": "Admin12345",
+  "remember_me": false
+}
+```
+
+Si el correo no existe, el formato no es válido o la contraseña es incorrecta,
+la respuesta usa el mensaje `Correo o contraseña incorrectos`.
+
 ### `POST /api/empleados/registrar-completo`
 
 Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
@@ -32,20 +48,23 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
 {
   "nombres": "Ana",
   "apellidos": "Torres",
-  "cedula": "DEMO-1001",
-  "telefono": "3000001001",
+  "cedula": "1310000001",
+  "telefono": "0990000001",
   "id_cargo": 1,
   "id_area": 1,
   "horas_contratadas": 40,
   "horas_maximas_semana": 48,
   "activo": true,
-  "nombre_usuario": "ana.torres",
-  "correo_acceso": "ana.torres@optishift.local",
+  "correo_acceso": "ana.torres@optishift.edu.ec",
   "password_temporal": "Demo1234!",
   "confirm_password": "Demo1234!",
   "solicitar_cambio_password": true
 }
 ```
+
+La cédula y el celular deben tener exactamente 10 dígitos. El correo de acceso
+debe ser único. La contraseña se guarda con `password_hash`, nunca en texto
+plano.
 
 ### `GET /api/dashboard/resumen`
 
@@ -75,13 +94,19 @@ Retorna conteos y catálogos reales para alimentar el Generador IA.
 Genera un borrador simulado/controlado basado en datos reales disponibles.
 No reemplaza el algoritmo genético real de `/api/horarios/generar`.
 
+Puede recibir `id_area` para limitar el mock a un área activa o `null` para
+todas las áreas. `restricciones` controla las métricas simuladas.
+
 ```json
 {
-  "estado": "borrador",
-  "cobertura": 92,
-  "conflictos": 4,
-  "eficiencia": 87,
-  "id_horario": 1
+  "semana": "2026-W27",
+  "id_area": 2,
+  "restricciones": {
+    "horas_contratadas": true,
+    "descanso_minimo": true,
+    "requerimientos_minimos": true,
+    "preferencias": true
+  }
 }
 ```
 
@@ -108,7 +133,8 @@ Obtiene una solicitud de permiso.
 
 ### `POST /api/permisos`
 
-Crea una solicitud pendiente.
+Crea una solicitud. Desde empleado siempre se usa estado pendiente; desde admin
+puede enviarse `estado` inicial.
 
 ```json
 {
@@ -116,7 +142,8 @@ Crea una solicitud pendiente.
   "tipo_permiso": "Cita médica",
   "fecha_inicio": "2026-07-02",
   "fecha_fin": "2026-07-02",
-  "motivo": "Control médico"
+  "motivo": "Control médico",
+  "estado": "PENDIENTE"
 }
 ```
 
@@ -138,6 +165,23 @@ tiene empleado asociado, usa temporalmente el primer empleado activo y marca
 
 Retorna datos personales, usuario, cargo, área y horas contratadas del
 empleado autenticado. Usa el mismo fallback controlado que Mi horario.
+
+### `GET /api/empleado/mis-permisos`
+
+Lista las solicitudes del empleado autenticado.
+
+### `POST /api/empleado/mis-permisos`
+
+Crea una solicitud propia en estado `PENDIENTE`.
+
+```json
+{
+  "tipo_permiso": "Cita médica",
+  "fecha_inicio": "2026-07-02",
+  "fecha_fin": "2026-07-02",
+  "motivo": "Control médico"
+}
+```
 
 ### `PATCH /api/turnos/<id>/estado`
 
@@ -274,10 +318,10 @@ Crea un empleado activo.
   "id_usuario": 2,
   "id_cargo": 1,
   "id_area": 1,
-  "cedula": "10000001",
+  "cedula": "1000000001",
   "nombres": "Ana María",
   "apellidos": "Pérez López",
-  "telefono": "+57 300 123 4567",
+  "telefono": "3001234567",
   "horas_contratadas": 40,
   "horas_maximas_semana": 48,
   "fecha_ingreso": "2026-06-01"
@@ -286,7 +330,9 @@ Crea un empleado activo.
 
 Son obligatorios `id_usuario`, `id_cargo`, `cedula`, `nombres` y
 `apellidos`. El usuario y el cargo deben existir y estar activos. La cédula
-debe ser única y un usuario no puede estar asociado a más de un empleado.
+debe tener exactamente 10 dígitos, ser única, y un usuario no puede estar
+asociado a más de un empleado. El celular, cuando se envía, debe tener 10
+dígitos.
 `fecha_ingreso` usa el formato `YYYY-MM-DD`. Las horas contratadas no pueden
 superar las horas máximas semanales. `id_area` es opcional por compatibilidad
 con datos existentes; cuando se envía, el área debe existir y estar activa. La
@@ -487,9 +533,9 @@ planificación y no maneja estado activo/inactivo. Retorna `404` si no existe.
 ## Requerimientos de Turno
 
 Un requerimiento define cuántos empleados de un cargo se necesitan en una
-fecha, turno y área. Solo puede existir un requerimiento activo para una misma
-combinación de fecha, turno, cargo y área. Si `id_area` se omite, se conserva
-el comportamiento histórico por fecha, turno y cargo.
+fecha, turno y área. Para el generador IA se trata como restricción dura.
+Solo puede existir un requerimiento activo para una misma combinación de área,
+cargo y turno. Si `id_area` se omite, se conserva compatibilidad histórica.
 
 ### `GET /api/requerimientos`
 
@@ -547,25 +593,32 @@ debe ser un entero mayor a cero.
   "id_turno": 1,
   "id_cargo": 2,
   "id_area": 1,
-  "cantidad_requerida": 3
+  "cantidad_minima": 3
 }
 ```
 
 `id_area` es opcional por compatibilidad inicial; si se envía, debe existir y
 estar activa. Un duplicado activo retorna `409` con `error_code` igual a
-`REQUERIMIENTO_ALREADY_EXISTS`.
+`REQUERIMIENTO_ALREADY_EXISTS` y mensaje
+`Ya existe un requerimiento activo para esta área, cargo y turno.`
+`cantidad_requerida` sigue aceptándose como alias compatible.
 
 ### `PUT /api/requerimientos/<id>`
 
 Actualiza uno o varios de los campos `fecha`, `id_turno`, `id_cargo`,
-`id_area` y `cantidad_requerida`. Se vuelven a validar las relaciones activas,
-la cantidad y la regla de unicidad. No permite modificar desde el cliente el
+`id_area`, `cantidad_requerida` o `cantidad_minima`. Se vuelven a validar las
+relaciones activas, la cantidad y la regla de unicidad. No permite modificar desde el cliente el
 estado ni los campos de auditoría.
 
 ### `PATCH /api/requerimientos/<id>/desactivar`
 
 Realiza una baja lógica asignando `activo = false`. El registro permanece en
 la base de datos y puede consultarse con `activo=false` o `activo=all`.
+
+### `PATCH /api/requerimientos/<id>/activar`
+
+Reactiva un requerimiento si sus relaciones existen, están activas y no genera
+un duplicado exacto activo.
 
 ## Preferencias de Turno
 
@@ -665,6 +718,11 @@ desde el cliente.
 Realiza una baja lógica asignando `activo = false`. El registro se conserva y
 puede consultarse con `activo=false` o `activo=all`. Tras desactivarlo, se puede
 crear una nueva preferencia activa para el mismo empleado y turno.
+
+### `PATCH /api/preferencias-turno/<id>/activar`
+
+Reactiva la preferencia existente sin crear un nuevo registro. Valida que no
+exista otra preferencia activa para el mismo empleado y turno.
 
 ## Horarios
 

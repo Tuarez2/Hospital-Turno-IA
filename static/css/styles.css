@@ -14,6 +14,19 @@ body.overflow-hidden {
   overflow: hidden;
 }
 
+input,
+textarea,
+select {
+  max-width: 100%;
+}
+
+textarea {
+  resize: none;
+  min-height: 5rem;
+  max-height: 11rem;
+  overflow: auto;
+}
+
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 450, "GRAD" 0, "opsz" 24;
 }
@@ -77,6 +90,31 @@ body.overflow-hidden {
 .table-action:hover {
   background: #eff6ff;
   color: #2563eb;
+}
+
+.responsive-table {
+  border-collapse: separate;
+  border-spacing: 0 0.35rem;
+}
+
+.responsive-table tbody tr {
+  background: rgba(255, 255, 255, 0.9);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.responsive-table tbody tr:hover {
+  background: #f8fafc;
+  box-shadow: 0 10px 24px -22px rgba(15, 23, 42, 0.45);
+}
+
+.responsive-table tbody td:first-child {
+  border-bottom-left-radius: 0.75rem;
+  border-top-left-radius: 0.75rem;
+}
+
+.responsive-table tbody td:last-child {
+  border-bottom-right-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
 }
 
 .status-pill {

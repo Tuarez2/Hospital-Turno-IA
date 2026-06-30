@@ -26,7 +26,7 @@ Existían servicios/controladores para auth, áreas, cargos, empleados, turnos, 
 
 ### Rutas frontend vigentes
 
-`/login`, `/admin/dashboard`, `/admin/empleados`, `/admin/cargos`, `/admin/turnos`, `/admin/disponibilidad`, `/admin/preferencias`, `/admin/requerimientos`, `/admin/horarios`, `/admin/generador-ia`, `/admin/permisos`, `/empleado/mi-horario`, `/empleado/mi-perfil`.
+`/login`, `/admin/dashboard`, `/admin/empleados`, `/admin/cargos`, `/admin/turnos`, `/admin/disponibilidad`, `/admin/preferencias`, `/admin/requerimientos`, `/admin/horarios`, `/admin/generador-ia`, `/admin/permisos`, `/empleado/mi-horario`, `/empleado/mi-perfil`, `/empleado/mis-permisos`.
 
 ### Formularios listos para conectar
 
@@ -40,19 +40,20 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 
 ## Pantallas conectadas
 
-- `/login`: llama `/api/auth/login`, muestra loader, error visual y redirige por rol.
-- `/admin/dashboard`: consume `/api/dashboard/resumen`.
-- `/admin/cargos`: lista, crea, edita y cambia estado con API real.
+- `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, error visual, botón de mostrar/ocultar contraseña y redirige por rol.
+- `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y resolver conflicto se mantiene visual.
+- `/admin/cargos`: lista, crea, edita y cambia estado de cargos con API real. La misma pantalla incluye pestaña/sección para CRUD de áreas hospitalarias.
 - `/admin/turnos`: lista, crea, edita y cambia estado con API real.
-- `/admin/empleados`: lista, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
+- `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
 - `/admin/disponibilidad`: lista, crea, edita y elimina disponibilidad.
-- `/admin/preferencias`: lista, crea, edita y desactiva preferencias usando `/api/preferencias-turno`.
-- `/admin/requerimientos`: lista, crea, edita y desactiva requerimientos.
-- `/admin/permisos`: lista permisos y aprueba/rechaza.
-- `/admin/generador-ia`: carga datos base reales y genera borrador simulado controlado.
-- `/admin/horarios`: carga borrador actual, guarda y descarta borrador.
+- `/admin/preferencias`: lista, crea, edita, activa y desactiva preferencias usando `/api/preferencias-turno`; la edición usa PUT sobre el registro existente.
+- `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida requerimientos como restricciones duras.
+- `/admin/permisos`: lista permisos, aprueba/rechaza y permite registrar solicitud manual desde modal.
+- `/admin/generador-ia`: carga datos base reales y genera borrador simulado controlado según área y restricciones seleccionadas.
+- `/admin/horarios`: carga borrador actual, confirma guardado, descarta borrador y muestra detalle de asignación antes de resolver conflictos.
 - `/empleado/mi-horario`: consume `/api/empleado/mi-horario`.
 - `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil`.
+- `/empleado/mis-permisos`: lista solicitudes propias y crea solicitudes pendientes.
 
 ## Selects dinámicos
 
@@ -60,11 +61,17 @@ Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargo
 
 ## Mocks controlados que permanecen
 
-- Algoritmo IA de `/api/generador-ia/generar-borrador`: devuelve métricas iniciales y crea/reutiliza un horario BORRADOR, pero no ejecuta optimización real.
+- Algoritmo IA de `/api/generador-ia/generar-borrador`: devuelve métricas simuladas y crea/reutiliza un horario BORRADOR. Aún no ejecuta optimización real, pero responde a `id_area` y checkboxes de restricciones.
 - `/api/horarios/borrador-actual`: si no hay detalles persistidos, arma una vista semanal simulada con empleados, turnos y áreas reales.
 - Resolver conflicto sigue siendo interacción visual en dashboard/horarios.
-- Crear nueva solicitud de permiso desde la pantalla admin queda pendiente porque no existía formulario visual sin rediseñar.
 - Cambio de contraseña en Mi perfil sigue visual.
+
+## Correcciones visuales globales
+
+- Los textareas tienen `resize: none`, altura controlada y scroll interno.
+- Las tablas usan separación entre filas, hover suave y badges de estado.
+- Los toasts evitan mensajes genéricos y usan textos de acción específicos.
+- El sidebar admin usa logo arriba, navegación central con scroll y bloque inferior visible con logout e indicador IA.
 
 ## Manejo de errores y vacíos
 

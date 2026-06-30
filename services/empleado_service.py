@@ -265,13 +265,13 @@ class EmpleadoService:
                 data.get("nombre_completo") or data.get("nombre")
             )
 
-        username = (data.get("nombre_usuario") or "").strip()
         correo = (
             data.get("correo_acceso")
             or data.get("correo")
             or data.get("email")
             or ""
         ).strip()
+        username = (data.get("nombre_usuario") or correo.split("@")[0]).strip()
         password = (data.get("password_temporal") or "").strip()
         confirm_password = data.get("confirm_password")
 
@@ -292,13 +292,13 @@ class EmpleadoService:
             )
         if Usuario.query.filter_by(nombre_usuario=username).first():
             raise EmpleadoServiceError(
-                "El nombre de usuario ya está en uso",
+                "Ya existe un usuario con este correo.",
                 "USERNAME_ALREADY_EXISTS",
                 409,
             )
         if Usuario.query.filter_by(correo=correo).first():
             raise EmpleadoServiceError(
-                "El correo de acceso ya está registrado",
+                "Ya existe un usuario con este correo.",
                 "EMAIL_ALREADY_EXISTS",
                 409,
             )
@@ -508,7 +508,13 @@ class EmpleadoService:
         cedula = cedula.strip()
         if len(cedula) > 20:
             raise EmpleadoServiceError(
-                "La cédula no puede exceder 20 caracteres",
+                "La cédula debe tener 10 dígitos.",
+                "INVALID_CEDULA",
+                400,
+            )
+        if not cedula.isdigit() or len(cedula) != 10:
+            raise EmpleadoServiceError(
+                "La cédula debe tener 10 dígitos.",
                 "INVALID_CEDULA",
                 400,
             )
@@ -523,7 +529,7 @@ class EmpleadoService:
             query = query.filter(Empleado.id_empleado != exclude_id)
         if query.first() is not None:
             raise EmpleadoServiceError(
-                "Ya existe un empleado con esa cédula",
+                "Ya existe un empleado con esta cédula.",
                 "CEDULA_ALREADY_EXISTS",
                 409,
             )
@@ -557,9 +563,9 @@ class EmpleadoService:
                 400,
             )
         telefono = telefono.strip()
-        if len(telefono) > 20:
+        if telefono and (not telefono.isdigit() or len(telefono) != 10):
             raise EmpleadoServiceError(
-                "El teléfono no puede exceder 20 caracteres",
+                "El celular debe tener 10 dígitos.",
                 "INVALID_TELEFONO",
                 400,
             )
@@ -628,7 +634,7 @@ class EmpleadoService:
         except IntegrityError as exc:
             db.session.rollback()
             raise EmpleadoServiceError(
-                "La cédula o el usuario ya están asociados a otro empleado",
+                "Ya existe un empleado con esta cédula.",
                 "EMPLOYEE_CONFLICT",
                 409,
             ) from exc

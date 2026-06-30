@@ -72,7 +72,7 @@ class AuthApiTestCase(unittest.TestCase):
         login = self.client.post(
             "/api/auth/login",
             json={
-                "username": "testuser",
+                "email": "test@example.com",
                 "password": "SecurePass123",
                 "remember_me": False,
             },
@@ -90,7 +90,7 @@ class AuthApiTestCase(unittest.TestCase):
 
         response = self.client.post(
             "/api/auth/login",
-            json={"username": "testuser", "password": "WrongPassword"},
+            json={"email": "test@example.com", "password": "WrongPassword"},
         )
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error_code"], "LOGIN_ERROR")
@@ -120,7 +120,7 @@ class AuthApiTestCase(unittest.TestCase):
         remember_me = self.client.post(
             "/api/auth/login",
             json={
-                "username": "testuser",
+                "email": "test@example.com",
                 "password": "SecurePass123",
                 "remember_me": "si",
             },

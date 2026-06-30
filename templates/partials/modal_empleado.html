@@ -11,14 +11,17 @@
     </div>
     <form class="mt-6 space-y-5">
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="text-sm font-semibold text-slate-700">Nombre completo
-          <input data-employee-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="María Intriago"/>
+        <label class="text-sm font-semibold text-slate-700">Nombres
+          <input data-employee-field="firstNames" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="María"/>
+        </label>
+        <label class="text-sm font-semibold text-slate-700">Apellidos
+          <input data-employee-field="lastNames" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="Intriago"/>
         </label>
         <label class="text-sm font-semibold text-slate-700">Cédula
-          <input data-employee-field="cedula" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="1310000001"/>
+          <input data-employee-field="cedula" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" inputmode="numeric" maxlength="10" value="1310000001"/>
         </label>
         <label class="text-sm font-semibold text-slate-700">Número de celular
-          <input data-employee-field="phone" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="0990000001"/>
+          <input data-employee-field="phone" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" inputmode="numeric" maxlength="10" value="0990000001"/>
         </label>
         <label class="text-sm font-semibold text-slate-700">Cargo
           <select data-employee-field="cargo" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
@@ -56,10 +59,7 @@
         <p class="mt-1 text-xs font-semibold text-blue-700">Estas credenciales permitirán al empleado consultar su horario.</p>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
           <label class="text-sm font-semibold text-slate-700">Correo de acceso
-            <input data-employee-field="email" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="maria.intriago@optishift.edu"/>
-          </label>
-          <label class="text-sm font-semibold text-slate-700">Nombre de usuario
-            <input data-employee-field="username" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" value="mintriago"/>
+            <input data-employee-field="email" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="email" value="maria.intriago@optishift.edu.ec"/>
           </label>
           <label class="text-sm font-semibold text-slate-700">Contraseña temporal
             <input data-employee-field="password" class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Temporal123"/>

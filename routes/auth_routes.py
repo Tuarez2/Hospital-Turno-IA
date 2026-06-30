@@ -54,24 +54,24 @@ def register():
 def login():
     """Autentica un usuario y crea su sesión."""
 
-    data, error = _json_object_body(
-        {"username", "password", "remember_me"}
-    )
+    data, error = _json_object_body({"email", "password", "remember_me"})
     if error:
         return error
 
-    username = data.get("username", "").strip()
+    email = data.get("email", "").strip()
     password = data.get("password", "").strip()
     remember_me = data.get("remember_me", False)
-    if not username or not password:
+    if not email or not password:
         return error_response(
-            "Usuario y contraseña son requeridos", "MISSING_FIELDS", 400
+            "Correo electrónico y contraseña son requeridos",
+            "MISSING_FIELDS",
+            400,
         )
     if not isinstance(remember_me, bool):
         return error_response(
             "remember_me debe ser booleano", "INVALID_REMEMBER_ME", 400
         )
-    return AuthController.login(username, password, remember_me)
+    return AuthController.login(email, password, remember_me)
 
 
 @auth_bp.route("/logout", methods=["POST"])

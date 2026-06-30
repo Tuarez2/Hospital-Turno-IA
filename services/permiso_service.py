@@ -26,6 +26,13 @@ class PermisoService:
         ).all()
 
     @staticmethod
+    def listar_permisos_empleado(id_empleado):
+        return SolicitudPermiso.query.filter_by(id_empleado=id_empleado).order_by(
+            SolicitudPermiso.fecha_inicio.desc(),
+            SolicitudPermiso.id_permiso.desc(),
+        ).all()
+
+    @staticmethod
     def obtener_permiso(id_permiso):
         permiso = db.session.get(SolicitudPermiso, id_permiso)
         if permiso is None:
@@ -59,6 +66,14 @@ class PermisoService:
                 400,
             )
 
+        estado = (data.get("estado") or "PENDIENTE").strip().upper()
+        if estado not in PermisoService.ESTADOS:
+            raise PermisoServiceError(
+                "El estado inicial debe ser Pendiente, Aprobado o Rechazado",
+                "INVALID_STATUS",
+                400,
+            )
+
         now = datetime.utcnow()
         permiso = SolicitudPermiso(
             id_empleado=id_empleado,
@@ -66,7 +81,7 @@ class PermisoService:
             fecha_inicio=fecha_inicio,
             fecha_fin=fecha_fin,
             motivo=(data.get("motivo") or "").strip() or None,
-            estado="PENDIENTE",
+            estado=estado,
             fecha_solicitud=now,
             fecha_creacion=now,
             fecha_actualizacion=now,

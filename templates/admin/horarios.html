@@ -6,7 +6,7 @@
 <section class="mb-6 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
   <p class="text-sm font-semibold text-blue-800">Los conflictos deben resolverse antes de considerar el horario como final.</p>
   <div class="flex flex-wrap gap-3">
-    <button data-toast-trigger data-toast-message="Horario guardado correctamente" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">
+    <button data-modal-target="modal-guardar-horario" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">
       <span class="material-symbols-outlined text-[20px]">save</span>
       Guardar horario
     </button>
@@ -136,6 +136,16 @@
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
       <button data-modal-close data-toast-trigger data-toast-message="Borrador descartado correctamente" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white" type="button">Descartar</button>
+    </div>
+  </div>
+</div>
+<div id="modal-guardar-horario" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+    <h2 class="text-xl font-extrabold text-slate-950">¿Deseas guardar este horario como versión final?</h2>
+    <p class="mt-2 text-sm text-slate-500">El MVP marcará el borrador actual como guardado para revisión académica.</p>
+    <div class="mt-6 flex justify-end gap-3">
+      <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
+      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar horario</button>
     </div>
   </div>
 </div>

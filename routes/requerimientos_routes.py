@@ -70,3 +70,12 @@ def desactivar_requerimiento(id_requerimiento):
     return RequerimientosController.desactivar_requerimiento(
         id_requerimiento
     )
+
+
+@requerimientos_bp.route(
+    "/<int:id_requerimiento>/activar",
+    methods=["PATCH"],
+)
+@active_user_required
+def activar_requerimiento(id_requerimiento):
+    return RequerimientosController.activar_requerimiento(id_requerimiento)
