@@ -10,6 +10,8 @@ from config import Config
 from database.connection import db
 from models.cargo import Cargo
 from models.empleado import Empleado
+from models.horario import Horario
+from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.turno import Turno
@@ -181,6 +183,29 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertIn("horas_promedio", data["metricas"])
         self.assertEqual(len(data["asignaciones"]), 1)
         self.assertEqual(data["asignaciones"][0]["estado"], "propuesto")
+        self.assertFalse(data["guardado"])
+        self.assertNotIn("id_horario", data)
+
+    def test_endpoint_guarda_resultado_cuando_se_solicita(self):
+        self._requerimiento()
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertTrue(data["guardado"])
+        self.assertIsInstance(data["id_horario"], int)
+
+        horario = db.session.get(Horario, data["id_horario"])
+        self.assertIsNotNone(horario)
+        self.assertEqual(horario.estado, "GENERADO")
+        detalles = HorarioDetalle.query.filter_by(
+            id_horario=data["id_horario"]
+        ).all()
+        self.assertEqual(len(detalles), len(data["asignaciones"]))
 
     def test_algoritmo_no_asigna_doble_turno_al_mismo_empleado_mismo_dia(self):
         self.empleado_b.activo = False

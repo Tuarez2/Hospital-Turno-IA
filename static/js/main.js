@@ -377,16 +377,7 @@ document.addEventListener("DOMContentLoaded", () => {
 let activeConflictCard = null;
 
 function runAiGeneration(button) {
-      const result = qs("[data-ai-result]");
-      const placeholder = qs("[data-ai-placeholder]");
-      setLoading(button, true, "Generando...");
-      if (placeholder) placeholder.classList.add("hidden");
-      if (result) result.classList.add("hidden");
-      window.setTimeout(() => {
-        setLoading(button, false);
-        if (result) result.classList.remove("hidden");
-        showToast("Propuesta IA generada con exito");
-      }, 1300);
+  handleAiGeneration(qs("[data-ai-form]"), button);
 }
 
 function prepareEmployeeModal(trigger) {
@@ -609,6 +600,8 @@ const apiState = {
   requerimientoEditId: null,
   areaEditId: null,
   horarioId: null,
+  aiLastParams: null,
+  aiHorarioId: null,
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
 };
 
@@ -622,7 +615,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-save-schedule], [data-discard-schedule], [data-ai-run], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-save-schedule], [data-discard-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -657,7 +650,9 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
   if (button.matches("[data-save-schedule]")) saveScheduleDraft(button);
   if (button.matches("[data-discard-schedule]")) discardScheduleDraft(button);
-  if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"));
+  if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"), button);
+  if (button.matches("[data-ai-save]")) saveAiProposal(button);
+  if (button.matches("[data-ai-view]")) viewAiSchedule();
   if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
   if (button.matches("[data-cargo-view]")) showCargoDetail(button);
   if (button.matches("[data-area-view]")) showAreaDetail(button);
@@ -1289,44 +1284,147 @@ async function savePermission(button) {
 
 async function initAiPage() {
   await loadCatalogs();
-  const data = await apiGet("/api/generador-ia/datos-base");
+  const data = await apiGet("/api/ia/estado");
   const placeholder = qs("[data-ai-placeholder]");
   if (placeholder) {
-    placeholder.querySelector("p.mt-1").textContent = `${data.conteos.empleados} empleados, ${data.conteos.turnos} turnos y ${data.conteos.requerimientos} requerimientos reales cargados.`;
+    const detail = qs("p.mt-1", placeholder);
+    if (detail) detail.textContent = aiStatusMessage(data);
   }
 }
 
-async function handleAiGeneration(form) {
-  const button = qs("[data-ai-button]", form) || qs("[data-ai-run]");
+async function handleAiGeneration(form, triggerButton = null) {
+  if (!form) return;
+  const button = triggerButton || qs("[data-ai-button]", form) || qs("[data-ai-run]");
   const result = qs("[data-ai-result]");
   const placeholder = qs("[data-ai-placeholder]");
+  const params = buildAiParams(form, false);
+  if (!params) return;
   setLoading(button, true, "Generando...");
   try {
-    const data = await apiPost("/api/generador-ia/generar-borrador", {
-      semana: qs("input[type='week']", form)?.value,
-      id_area: numberValue("[data-ai-area]") || null,
-      restricciones: aiRestrictions(),
-    });
+    apiState.aiLastParams = params;
+    apiState.aiHorarioId = null;
+    const data = await apiPost("/api/ia/generar-horario", params);
     if (placeholder) placeholder.classList.add("hidden");
-    if (result) {
-      result.classList.remove("hidden");
-      const values = qsa(".text-3xl", result);
-      if (values[0]) values[0].textContent = `${data.cobertura}%`;
-      if (values[1]) values[1].textContent = data.conflictos;
-      if (values[2]) values[2].textContent = `${data.eficiencia}%`;
-      const message = qs("[data-ai-message]", result);
-      if (message) {
-        const warnings = (data.advertencias || []).join(" ");
-        message.textContent = `${data.mensaje} Se detectaron ${data.conflictos} conflictos que deben revisarse antes de guardar el horario. La cobertura puede variar si se desactivan restricciones duras. ${warnings}`.trim();
-        message.className = (data.advertencias || []).length
-          ? "mt-5 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-800"
-          : "mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800";
-      }
-    }
-    showToast(data.mensaje || "Propuesta IA generada correctamente.");
+    renderAiResult(data);
+    showToast("Propuesta IA generada correctamente.");
   } finally {
     setLoading(button, false);
   }
+}
+
+function buildAiParams(form, guardarResultado) {
+  const range = weekToDateRange(qs("[data-ai-week]", form)?.value);
+  if (!range) {
+    showToast("Selecciona una semana de planificación antes de generar la propuesta.");
+    return null;
+  }
+  return {
+    fecha_inicio: range.fecha_inicio,
+    fecha_fin: range.fecha_fin,
+    guardar_resultado: guardarResultado,
+    tamano_poblacion: 30,
+    generaciones: 50,
+    probabilidad_mutacion: 0.1,
+    elite_size: 2,
+    semilla_random: Math.floor(Math.random() * 1000000),
+  };
+}
+
+function weekToDateRange(value) {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value || "");
+  if (!match) return null;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1 || week > 53) return null;
+
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const monday = new Date(jan4);
+  monday.setUTCDate(jan4.getUTCDate() - jan4Day + 1 + ((week - 1) * 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+
+  return {
+    fecha_inicio: formatDateUTC(monday),
+    fecha_fin: formatDateUTC(sunday),
+  };
+}
+
+function formatDateUTC(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function renderAiResult(data) {
+  const result = qs("[data-ai-result]");
+  if (!result) return;
+  result.classList.remove("hidden");
+
+  const metricas = data.metricas || {};
+  const conflictos = data.conflictos || [];
+  const asignaciones = data.asignaciones || [];
+  const conflictosTotal = Number(metricas.conflictos_total || conflictos.length || 0);
+
+  setText("[data-ai-metric='coverage']", `${metricas.cobertura_porcentaje ?? 0}%`);
+  setText("[data-ai-metric='conflicts']", conflictosTotal);
+  setText("[data-ai-metric='fitness']", metricas.fitness ?? 0);
+  setText("[data-ai-assignments-count]", asignaciones.length);
+
+  const message = qs("[data-ai-message]", result);
+  if (message) {
+    message.textContent = conflictosTotal === 0
+      ? "La IA generó una propuesta sin conflictos críticos detectados."
+      : "La IA generó una propuesta con conflictos pendientes de revisión.";
+    message.className = conflictosTotal > 0
+      ? "mt-5 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-800"
+      : "mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800";
+  }
+
+  const summary = qs("[data-ai-conflicts-summary]", result);
+  const list = qs("[data-ai-conflicts-list]", result);
+  if (summary && list) {
+    summary.classList.toggle("hidden", conflictos.length === 0);
+    list.innerHTML = conflictos.slice(0, 5).map((conflicto) => (
+      `<li class="rounded-lg bg-white p-3"><strong>${escapeHtml(conflicto.tipo || "conflicto")}</strong>: ${escapeHtml(conflicto.descripcion || "Requiere revisión")}${conflicto.fecha ? ` (${escapeHtml(conflicto.fecha)})` : ""}</li>`
+    )).join("");
+  }
+}
+
+async function saveAiProposal(button) {
+  if (!apiState.aiLastParams) {
+    showToast("Primero genera una propuesta IA para poder guardarla.");
+    return;
+  }
+  setLoading(button, true, "Guardando...");
+  try {
+    const data = await apiPost("/api/ia/generar-horario", {
+      ...apiState.aiLastParams,
+      guardar_resultado: true,
+    });
+    if (data.id_horario) apiState.aiHorarioId = data.id_horario;
+    renderAiResult(data);
+    showToast("Horario generado y guardado correctamente.");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+function viewAiSchedule() {
+  if (!apiState.aiHorarioId) {
+    showToast("Primero guarda la propuesta para ver el horario generado.");
+    return;
+  }
+  window.location.href = "/admin/horarios";
+}
+
+function aiStatusMessage(data) {
+  const totals = data.totales || {};
+  const recomendaciones = data.recomendaciones || [];
+  const problemas = [];
+  if (!data.empleados_suficientes) problemas.push("No hay empleados activos.");
+  if (!data.turnos_cargados) problemas.push("No hay turnos activos.");
+  if (!data.requerimientos_cargados) problemas.push("No hay requerimientos activos.");
+  if (problemas.length) return `${problemas.join(" ")} ${recomendaciones.join(" ")}`.trim();
+  return `${totals.empleados_activos || 0} empleados activos, ${totals.turnos_activos || 0} turnos activos y ${totals.requerimientos_activos || 0} requerimientos activos disponibles.`;
 }
 
 async function initSchedules() {

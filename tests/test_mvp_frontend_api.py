@@ -12,6 +12,7 @@ from database.connection import db
 from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
+from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.turno import Turno
 from models.usuario import Usuario
@@ -112,6 +113,16 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         )
         db.session.add(self.empleado)
         db.session.commit()
+        self.requerimiento = RequerimientoTurno(
+            fecha=date(2026, 7, 1),
+            id_turno=self.turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        db.session.add(self.requerimiento)
+        db.session.commit()
 
     def test_dashboard_generador_horarios_y_portal_empleado(self):
         self.authenticate()
@@ -120,23 +131,45 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
         self.assertIn("empleados_activos", dashboard.get_json()["data"])
 
-        datos_base = self.client.get("/api/generador-ia/datos-base")
-        self.assertEqual(datos_base.status_code, 200, datos_base.get_json())
-        self.assertEqual(datos_base.get_json()["data"]["conteos"]["empleados"], 1)
-
-        borrador = self.client.post(
-            "/api/generador-ia/generar-borrador",
-            json={"nombre": "Borrador test"},
+        estado_ia = self.client.get("/api/ia/estado")
+        self.assertEqual(estado_ia.status_code, 200, estado_ia.get_json())
+        self.assertEqual(
+            estado_ia.get_json()["data"]["totales"]["empleados_activos"],
+            1,
         )
-        self.assertEqual(borrador.status_code, 201, borrador.get_json())
-        self.assertEqual(borrador.get_json()["data"]["estado"], "borrador")
 
-        actual = self.client.get("/api/horarios/borrador-actual")
-        self.assertEqual(actual.status_code, 200, actual.get_json())
-        id_horario = actual.get_json()["data"]["horario"]["id_horario"]
+        preview = self.client.post(
+            "/api/ia/generar-horario",
+            json={
+                "fecha_inicio": "2026-07-01",
+                "fecha_fin": "2026-07-07",
+                "guardar_resultado": False,
+                "tamano_poblacion": 6,
+                "generaciones": 3,
+                "probabilidad_mutacion": 0.1,
+                "elite_size": 1,
+                "semilla_random": 42,
+            },
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        self.assertFalse(preview.get_json()["data"]["guardado"])
 
-        guardar = self.client.patch(f"/api/horarios/{id_horario}/guardar-borrador")
+        guardar = self.client.post(
+            "/api/ia/generar-horario",
+            json={
+                "fecha_inicio": "2026-07-01",
+                "fecha_fin": "2026-07-07",
+                "guardar_resultado": True,
+                "tamano_poblacion": 6,
+                "generaciones": 3,
+                "probabilidad_mutacion": 0.1,
+                "elite_size": 1,
+                "semilla_random": 42,
+            },
+        )
         self.assertEqual(guardar.status_code, 200, guardar.get_json())
+        self.assertTrue(guardar.get_json()["data"]["guardado"])
+        self.assertIn("id_horario", guardar.get_json()["data"])
 
         id_usuario_empleado = self.usuario_empleado.id_usuario
         id_empleado = self.empleado.id_empleado
@@ -153,6 +186,22 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         horario = self.client.get("/api/empleado/mi-horario")
         self.assertEqual(horario.status_code, 200, horario.get_json())
         self.assertIn("turnos", horario.get_json()["data"])
+
+    def test_generador_ia_frontend_usa_endpoint_real(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "static", "js", "main.js"), encoding="utf-8") as js_file:
+            main_js = js_file.read()
+        with open(
+            os.path.join(root, "templates", "admin", "generador_ia.html"),
+            encoding="utf-8",
+        ) as template_file:
+            template = template_file.read()
+
+        frontend_code = main_js + template
+        self.assertIn("/api/ia/generar-horario", main_js)
+        self.assertIn("/api/ia/estado", main_js)
+        self.assertNotIn("/api/generador-ia/generar-borrador", frontend_code)
+        self.assertNotIn("/api/horarios/generar", frontend_code)
 
     def test_permisos_y_registro_completo(self):
         self.authenticate()
