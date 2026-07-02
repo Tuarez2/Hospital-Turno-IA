@@ -165,9 +165,10 @@ class IaSchedulerTestCase(unittest.TestCase):
         )
         resultado = service.ejecutar()
 
-        self.assertIn("mejor_fitness", resultado)
-        self.assertEqual(resultado["generaciones"], 3)
-        self.assertTrue(resultado["horario"])
+        self.assertIn("metricas", resultado)
+        self.assertIn("asignaciones", resultado)
+        self.assertTrue(resultado["asignaciones"])
+        self.assertFalse(resultado["guardado"])
 
     def test_endpoint_responde_correctamente(self):
         response = self.client.post(
@@ -186,8 +187,9 @@ class IaSchedulerTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertTrue(payload["success"])
-        self.assertIn("horario", payload["data"])
-        self.assertEqual(payload["data"]["generaciones"], 3)
+        self.assertIn("periodo", payload["data"])
+        self.assertIn("metricas", payload["data"])
+        self.assertIn("asignaciones", payload["data"])
 
     def test_no_asigna_empleados_inactivos(self):
         db.session.add(
@@ -210,7 +212,7 @@ class IaSchedulerTestCase(unittest.TestCase):
             semilla_random=13,
         )
         resultado = service.ejecutar()
-        ids_asignados = {item["id_empleado"] for item in resultado["horario"]}
+        ids_asignados = {item["id_empleado"] for item in resultado["asignaciones"]}
 
         self.assertNotIn(self.empleado_inactivo.id_empleado, ids_asignados)
         self.assertIn(self.empleado_b.id_empleado, ids_asignados)

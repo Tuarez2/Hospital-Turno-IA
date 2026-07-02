@@ -2,13 +2,14 @@
 
 ## Estado MVP
 
-El generador visible en `/admin/generador-ia` mantiene una lógica simulada
-controlada. Usa datos reales de empleados, áreas, cargos, turnos y
-requerimientos para ajustar métricas y mensajes, pero todavía no reemplaza la
-generación real de `/api/horarios/generar`.
+El backend ya cuenta con un endpoint real de propuesta automatica en
+`POST /api/ia/generar-horario`. Usa una aproximacion evolutiva simple en Python
+puro, evalua restricciones con una funcion fitness y devuelve asignaciones,
+metricas y conflictos explicables para revision administrativa.
 
-Si se selecciona un área específica, el mock filtra empleados y requerimientos
-por esa área. Si se elige “Todas las áreas”, considera todas las áreas activas.
+El generador visible en `/admin/generador-ia` puede seguir usando una capa
+controlada para la experiencia visual, pero el contrato de IA defendible del
+MVP esta en `/api/ia/generar-horario`.
 
 ## Restricciones duras
 
@@ -16,8 +17,9 @@ por esa área. Si se elige “Todas las áreas”, considera todas las áreas ac
 - Respetar descanso mínimo entre turnos.
 - No asignar empleados inactivos.
 - No asignar turnos inactivos.
+- No asignar dos turnos al mismo empleado en la misma fecha.
 - No superar horas máximas semanales.
-- Respetar permisos aprobados.
+- Respetar disponibilidad explicita marcada como no disponible.
 
 El incumplimiento de una restricción dura debe reportarse como conflicto antes
 de guardar un horario como versión final.
@@ -36,7 +38,7 @@ invalidan el horario.
 ## Pendiente para IA real
 
 - Integrar permisos aprobados como bloqueo duro dentro del scheduler.
-- Validar requerimientos mínimos por área/cargo/turno en el fitness final.
 - Persistir resolución formal de conflictos.
 - Convertir los checkboxes del generador en parámetros del algoritmo real.
-- Mostrar métricas calculadas desde penalizaciones reales, no desde mock.
+- Sincronizar completamente la pantalla `/admin/generador-ia` con las metricas
+  reales del endpoint IA.

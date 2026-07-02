@@ -1,0 +1,740 @@
+"""Servicio de IA para proponer horarios hospitalarios 24/7.
+
+La implementacion es deliberadamente simple: usa una aproximacion evolutiva
+sin dependencias externas y devuelve una propuesta explicable para el MVP.
+"""
+
+import json
+import random
+from copy import deepcopy
+from datetime import date, datetime
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from database.connection import db
+from models.area import Area
+from models.disponibilidad import Disponibilidad
+from models.empleado import Empleado
+from models.horario import Horario
+from models.horario_detalle import HorarioDetalle
+from models.preferencia_turno import PreferenciaTurno
+from models.requerimiento_turno import RequerimientoTurno
+from models.turno import Turno
+from services.ia.constraints import normalizar_fecha, obtener_valor
+from services.ia.fitness import evaluar_horario
+
+
+class HorarioIaServiceError(Exception):
+    def __init__(self, message, error_code, status_code=400):
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+class HorarioIaService:
+    CAMPOS = {
+        "fecha_inicio",
+        "fecha_fin",
+        "guardar_resultado",
+        "nombre",
+        "tamano_poblacion",
+        "generaciones",
+        "probabilidad_mutacion",
+        "elite_size",
+        "semilla_random",
+    }
+    DEFAULTS = {
+        "guardar_resultado": False,
+        "nombre": None,
+        "tamano_poblacion": 30,
+        "generaciones": 50,
+        "probabilidad_mutacion": 0.1,
+        "elite_size": 2,
+        "semilla_random": None,
+    }
+
+    def __init__(
+        self,
+        fecha_inicio,
+        fecha_fin,
+        guardar_resultado=False,
+        nombre=None,
+        tamano_poblacion=30,
+        generaciones=50,
+        probabilidad_mutacion=0.1,
+        elite_size=2,
+        semilla_random=None,
+        datos=None,
+        actor_id=None,
+    ):
+        self.fecha_inicio = self._parsear_fecha(fecha_inicio, "fecha_inicio")
+        self.fecha_fin = self._parsear_fecha(fecha_fin, "fecha_fin")
+        if self.fecha_fin < self.fecha_inicio:
+            raise HorarioIaServiceError(
+                "La fecha_fin no puede ser menor que la fecha_inicio",
+                "INVALID_DATE_RANGE",
+            )
+        self.guardar_resultado = self._booleano(
+            guardar_resultado, "guardar_resultado"
+        )
+        self.nombre = self._nombre(nombre)
+        self.tamano_poblacion = self._entero_positivo(
+            tamano_poblacion, "tamano_poblacion"
+        )
+        self.generaciones = self._entero_positivo(generaciones, "generaciones")
+        self.probabilidad_mutacion = self._probabilidad(
+            probabilidad_mutacion, "probabilidad_mutacion"
+        )
+        self.elite_size = max(1, self._entero_positivo(elite_size, "elite_size"))
+        self.elite_size = min(self.elite_size, self.tamano_poblacion)
+        self.random = random.Random(semilla_random)
+        self.datos = datos
+        self.actor_id = actor_id
+
+    @classmethod
+    def desde_request(cls, data, actor_id=None):
+        if not isinstance(data, dict):
+            raise HorarioIaServiceError(
+                "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
+            )
+        desconocidos = set(data) - cls.CAMPOS
+        if desconocidos:
+            raise HorarioIaServiceError(
+                "Campos no permitidos: " + ", ".join(sorted(desconocidos)),
+                "INVALID_FIELDS",
+            )
+        for campo in ("fecha_inicio", "fecha_fin"):
+            if campo not in data:
+                raise HorarioIaServiceError(
+                    f"El campo {campo} es obligatorio", "MISSING_FIELDS"
+                )
+        parametros = dict(cls.DEFAULTS)
+        parametros.update({k: data[k] for k in data if k in parametros})
+        return cls(
+            fecha_inicio=data["fecha_inicio"],
+            fecha_fin=data["fecha_fin"],
+            actor_id=actor_id,
+            **parametros,
+        )
+
+    @staticmethod
+    def estado_modulo():
+        empleados_activos = Empleado.query.filter(Empleado.activo.is_(True)).count()
+        turnos_activos = Turno.query.filter(Turno.activo.is_(True)).count()
+        requerimientos_activos = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True)
+        ).count()
+        recomendaciones = []
+        if empleados_activos == 0:
+            recomendaciones.append("Registrar empleados activos.")
+        if turnos_activos == 0:
+            recomendaciones.append("Registrar turnos activos.")
+        if requerimientos_activos == 0:
+            recomendaciones.append("Cargar requerimientos activos por fecha, turno y cargo.")
+        if not recomendaciones:
+            recomendaciones.append("El modulo esta listo para generar una propuesta.")
+
+        return {
+            "ia_activa": True,
+            "empleados_suficientes": empleados_activos > 0,
+            "turnos_cargados": turnos_activos > 0,
+            "requerimientos_cargados": requerimientos_activos > 0,
+            "totales": {
+                "empleados_activos": empleados_activos,
+                "turnos_activos": turnos_activos,
+                "requerimientos_activos": requerimientos_activos,
+            },
+            "recomendaciones": recomendaciones,
+        }
+
+    def cargar_datos(self):
+        """Carga datos activos y relacionados; no modifica registros."""
+
+        empleados = Empleado.query.filter(Empleado.activo.is_(True)).all()
+        if not empleados:
+            raise HorarioIaServiceError(
+                "No existen empleados activos para generar el horario",
+                "NO_ACTIVE_EMPLOYEES",
+            )
+
+        turnos = Turno.query.filter(Turno.activo.is_(True)).all()
+        if not turnos:
+            raise HorarioIaServiceError(
+                "No existen turnos activos para generar el horario",
+                "NO_ACTIVE_SHIFTS",
+            )
+
+        ids_turnos_activos = {turno.id_turno for turno in turnos}
+        ids_areas_activas = {
+            area.id_area for area in Area.query.filter(Area.activo.is_(True)).all()
+        }
+        requerimientos = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.fecha >= self.fecha_inicio,
+            RequerimientoTurno.fecha <= self.fecha_fin,
+        ).order_by(RequerimientoTurno.fecha, RequerimientoTurno.id_requerimiento).all()
+        requerimientos = [
+            req
+            for req in requerimientos
+            if req.id_turno in ids_turnos_activos
+            and (req.id_area is None or req.id_area in ids_areas_activas)
+        ]
+        if not requerimientos:
+            raise HorarioIaServiceError(
+                "No existen requerimientos activos en el rango solicitado",
+                "NO_ACTIVE_REQUIREMENTS",
+            )
+
+        ids_empleados = [empleado.id_empleado for empleado in empleados]
+        disponibilidades = Disponibilidad.query.filter(
+            Disponibilidad.id_empleado.in_(ids_empleados),
+            Disponibilidad.fecha >= self.fecha_inicio,
+            Disponibilidad.fecha <= self.fecha_fin,
+        ).all()
+        preferencias = PreferenciaTurno.query.filter(
+            PreferenciaTurno.activo.is_(True),
+            PreferenciaTurno.id_empleado.in_(ids_empleados),
+        ).all()
+
+        self.datos = {
+            "fecha_inicio": self.fecha_inicio,
+            "fecha_fin": self.fecha_fin,
+            "empleados": empleados,
+            "turnos": turnos,
+            "disponibilidades": disponibilidades,
+            "preferencias": preferencias,
+            "requerimientos": requerimientos,
+            "descanso_minimo_horas": 12,
+        }
+        return self.datos
+
+    def generar_poblacion_inicial(self):
+        self._asegurar_datos()
+        return [self._generar_candidato_aleatorio() for _ in range(self.tamano_poblacion)]
+
+    def evaluar_poblacion(self, poblacion):
+        evaluada = []
+        for candidato in poblacion:
+            evaluacion = evaluar_horario(candidato, self.datos)
+            evaluada.append((candidato, evaluacion))
+        return sorted(evaluada, key=lambda item: item[1]["fitness"])
+
+    def seleccionar_padres(self, poblacion_evaluada):
+        cantidad = min(3, len(poblacion_evaluada))
+        torneo = self.random.sample(poblacion_evaluada, cantidad)
+        return min(torneo, key=lambda item: item[1]["fitness"])[0]
+
+    def cruzar(self, padre_a, padre_b):
+        if not padre_a:
+            return deepcopy(padre_b)
+        if not padre_b:
+            return deepcopy(padre_a)
+        corte_a = self.random.randint(0, len(padre_a))
+        corte_b = self.random.randint(0, len(padre_b))
+        hijo = deepcopy(padre_a[:corte_a] + padre_b[corte_b:])
+        return self.reparar_candidato(hijo)
+
+    def mutar(self, candidato):
+        mutado = deepcopy(candidato)
+        if self.random.random() > self.probabilidad_mutacion:
+            return mutado
+
+        requerimiento = self.random.choice(self.datos["requerimientos"])
+        id_requerimiento = obtener_valor(requerimiento, "id_requerimiento")
+        indices = [
+            indice
+            for indice, asignacion in enumerate(mutado)
+            if obtener_valor(asignacion, "id_requerimiento") == id_requerimiento
+        ]
+        candidatos = self._candidatos_para(requerimiento)
+        if indices and self.random.random() < 0.5:
+            del mutado[self.random.choice(indices)]
+        elif candidatos:
+            mutado.append(
+                self._crear_asignacion(requerimiento, self.random.choice(candidatos))
+            )
+        return self.reparar_candidato(mutado)
+
+    def reparar_candidato(self, candidato):
+        """Elimina genes incompatibles y rellena cupos cuando hay elegibles."""
+
+        reparado = []
+        requerimientos_por_id = {
+            obtener_valor(r, "id_requerimiento"): r
+            for r in self.datos["requerimientos"]
+        }
+        empleados_por_id = {
+            obtener_valor(e, "id_empleado"): e for e in self.datos["empleados"]
+        }
+
+        for asignacion in candidato:
+            requerimiento = requerimientos_por_id.get(
+                obtener_valor(asignacion, "id_requerimiento")
+            )
+            empleado = empleados_por_id.get(obtener_valor(asignacion, "id_empleado"))
+            if requerimiento is None or empleado is None:
+                continue
+            if not self._empleado_elegible(empleado, requerimiento):
+                continue
+            if self._cantidad_para_requerimiento(reparado, requerimiento) >= int(
+                obtener_valor(requerimiento, "cantidad_requerida", 0)
+            ):
+                continue
+            copia = self._crear_asignacion(requerimiento, empleado)
+            if self._no_genera_conflicto(copia, reparado):
+                reparado.append(copia)
+
+        for requerimiento in self.datos["requerimientos"]:
+            candidatos = self._candidatos_para(requerimiento)
+            self.random.shuffle(candidatos)
+            for empleado in candidatos:
+                if self._cantidad_para_requerimiento(reparado, requerimiento) >= int(
+                    obtener_valor(requerimiento, "cantidad_requerida", 0)
+                ):
+                    break
+                asignacion = self._crear_asignacion(requerimiento, empleado)
+                if self._no_genera_conflicto(asignacion, reparado):
+                    reparado.append(asignacion)
+        return reparado
+
+    def ejecutar(self):
+        if self.datos is None:
+            self.cargar_datos()
+        poblacion = self.evaluar_poblacion(self.generar_poblacion_inicial())
+
+        for _ in range(self.generaciones):
+            nueva_poblacion = [
+                deepcopy(candidato)
+                for candidato, _ in poblacion[: self.elite_size]
+            ]
+            while len(nueva_poblacion) < self.tamano_poblacion:
+                padre_a = self.seleccionar_padres(poblacion)
+                padre_b = self.seleccionar_padres(poblacion)
+                hijo = self.mutar(self.cruzar(padre_a, padre_b))
+                nueva_poblacion.append(hijo)
+            poblacion = self.evaluar_poblacion(nueva_poblacion)
+
+        mejor_candidato, mejor_evaluacion = poblacion[0]
+        respuesta = self._formatear_respuesta(mejor_candidato, mejor_evaluacion)
+        if self.guardar_resultado:
+            respuesta["id_horario"] = self._guardar_resultado(
+                mejor_candidato,
+                mejor_evaluacion,
+                respuesta,
+            )
+            respuesta["guardado"] = True
+        else:
+            respuesta["guardado"] = False
+        return respuesta
+
+    def _generar_candidato_aleatorio(self):
+        asignaciones = []
+        requerimientos = list(self.datos["requerimientos"])
+        self.random.shuffle(requerimientos)
+        for requerimiento in requerimientos:
+            candidatos = self._candidatos_para(requerimiento)
+            self.random.shuffle(candidatos)
+            for empleado in candidatos:
+                if self._cantidad_para_requerimiento(asignaciones, requerimiento) >= int(
+                    obtener_valor(requerimiento, "cantidad_requerida", 0)
+                ):
+                    break
+                asignacion = self._crear_asignacion(requerimiento, empleado)
+                if self._no_genera_conflicto(asignacion, asignaciones):
+                    asignaciones.append(asignacion)
+        return asignaciones
+
+    def _candidatos_para(self, requerimiento):
+        return [
+            empleado
+            for empleado in self.datos["empleados"]
+            if self._empleado_elegible(empleado, requerimiento)
+        ]
+
+    def _empleado_elegible(self, empleado, requerimiento):
+        turnos_activos = {
+            obtener_valor(turno, "id_turno") for turno in self.datos["turnos"]
+        }
+        if obtener_valor(requerimiento, "id_turno") not in turnos_activos:
+            return False
+        if not obtener_valor(empleado, "activo", False):
+            return False
+        if obtener_valor(empleado, "id_cargo") != obtener_valor(
+            requerimiento, "id_cargo"
+        ):
+            return False
+        id_area_req = obtener_valor(requerimiento, "id_area")
+        empleado_area = obtener_valor(empleado, "id_area")
+        if id_area_req is not None and empleado_area is not None and empleado_area != id_area_req:
+            return False
+        return self._disponible(self._crear_asignacion(requerimiento, empleado))
+
+    def _no_genera_conflicto(self, asignacion, existentes):
+        prueba = existentes + [asignacion]
+        evaluacion = evaluar_horario(prueba, self.datos)
+        resumen = evaluacion["resumen"]
+        return (
+            resumen["conflictos"] == 0
+            and resumen["exceso_horas"] == 0
+            and resumen["descanso_incumplido"] == 0
+        )
+
+    def _disponible(self, asignacion):
+        for disponibilidad in self.datos.get("disponibilidades", []):
+            if (
+                obtener_valor(disponibilidad, "id_empleado")
+                == obtener_valor(asignacion, "id_empleado")
+                and normalizar_fecha(obtener_valor(disponibilidad, "fecha"))
+                == normalizar_fecha(obtener_valor(asignacion, "fecha"))
+                and obtener_valor(disponibilidad, "id_turno")
+                == obtener_valor(asignacion, "id_turno")
+            ):
+                return bool(obtener_valor(disponibilidad, "disponible", True))
+        return True
+
+    def _formatear_respuesta(self, candidato, evaluacion):
+        turnos = {
+            obtener_valor(turno, "id_turno"): turno
+            for turno in self.datos.get("turnos", [])
+        }
+        empleados = {
+            obtener_valor(empleado, "id_empleado"): empleado
+            for empleado in self.datos.get("empleados", [])
+        }
+        asignaciones = []
+        for asignacion in sorted(
+            candidato,
+            key=lambda item: (
+                obtener_valor(item, "fecha"),
+                obtener_valor(item, "id_turno"),
+                obtener_valor(item, "id_empleado"),
+            ),
+        ):
+            empleado = empleados.get(obtener_valor(asignacion, "id_empleado"))
+            turno = turnos.get(obtener_valor(asignacion, "id_turno"))
+            asignaciones.append(
+                {
+                    "id_empleado": obtener_valor(asignacion, "id_empleado"),
+                    "empleado": self._nombre_empleado(empleado),
+                    "id_turno": obtener_valor(asignacion, "id_turno"),
+                    "turno": obtener_valor(turno, "nombre"),
+                    "fecha": obtener_valor(asignacion, "fecha"),
+                    "hora_inicio": self._hora_iso(obtener_valor(turno, "hora_inicio")),
+                    "hora_fin": self._hora_iso(obtener_valor(turno, "hora_fin")),
+                    "estado": "propuesto",
+                }
+            )
+
+        conflictos = self._formatear_conflictos(evaluacion)
+        metricas = self._calcular_metricas(candidato, evaluacion, conflictos)
+        return {
+            "periodo": {
+                "fecha_inicio": self.fecha_inicio.isoformat(),
+                "fecha_fin": self.fecha_fin.isoformat(),
+            },
+            "metricas": metricas,
+            "asignaciones": asignaciones,
+            "conflictos": conflictos,
+        }
+
+    def _calcular_metricas(self, candidato, evaluacion, conflictos):
+        restricciones = evaluacion["restricciones"]
+        faltantes = restricciones["cubrir_requerimientos_por_cargo"].get(
+            "faltantes", []
+        )
+        cupos_requeridos = sum(
+            int(obtener_valor(r, "cantidad_requerida", 0) or 0)
+            for r in self.datos.get("requerimientos", [])
+        )
+        cupos_faltantes = sum(item["faltantes"] for item in faltantes)
+        cupos_cubiertos = max(0, cupos_requeridos - cupos_faltantes)
+        cobertura = (
+            round((cupos_cubiertos / cupos_requeridos) * 100, 2)
+            if cupos_requeridos
+            else 100.0
+        )
+        horas_por_empleado = self._horas_por_empleado(candidato)
+        empleados_activos = len(self.datos.get("empleados", []) or [])
+        horas_promedio = (
+            round(sum(horas_por_empleado.values()) / empleados_activos, 2)
+            if empleados_activos
+            else 0
+        )
+        return {
+            "fitness": evaluacion["fitness"],
+            "cobertura_porcentaje": cobertura,
+            "conflictos_total": len(conflictos),
+            "horas_promedio": horas_promedio,
+        }
+
+    def _formatear_conflictos(self, evaluacion):
+        restricciones = evaluacion["restricciones"]
+        conflictos = []
+
+        for item in restricciones["cubrir_requerimientos_por_cargo"].get("faltantes", []):
+            conflictos.append(
+                {
+                    "tipo": "turno_sin_cubrir",
+                    "descripcion": "No se cubren todos los cupos requeridos para el turno",
+                    "id_empleado": None,
+                    "fecha": item["fecha"],
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["empleado_activo"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "empleado_inactivo",
+                    "descripcion": "La asignacion usa un empleado inexistente o inactivo",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["empleado_compatible_con_requerimiento"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "cargo_incompatible",
+                    "descripcion": "El empleado no cumple cargo o area del requerimiento",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["no_solapamiento_turnos"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "turnos_solapados",
+                    "descripcion": "El empleado tiene turnos solapados",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["no_doble_turno_mismo_dia"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "doble_turno_mismo_dia",
+                    "descripcion": "El empleado tiene mas de un turno en la misma fecha",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["respetar_disponibilidad"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "sin_disponibilidad",
+                    "descripcion": "El empleado no tiene disponibilidad para ese turno",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["no_exceder_horas_maximas"].get("excesos", []):
+            conflictos.append(
+                {
+                    "tipo": "exceso_horas_semanales",
+                    "descripcion": "El empleado supera sus horas maximas semanales",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": None,
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["validar_descanso_minimo"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "descanso_insuficiente",
+                    "descripcion": "El empleado no cumple el descanso minimo entre turnos",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha_siguiente"),
+                    "gravedad": "media",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["preferencias"].get("incumplidas", []):
+            conflictos.append(
+                {
+                    "tipo": "preferencia_ignorada",
+                    "descripcion": "El empleado fue asignado a un turno que prefiere evitar",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": None,
+                    "gravedad": "baja",
+                    "detalle": item,
+                }
+            )
+        return conflictos
+
+    def _guardar_resultado(self, candidato, evaluacion, respuesta):
+        nombre = self.nombre or (
+            "Propuesta IA "
+            f"{self.fecha_inicio.isoformat()} a {self.fecha_fin.isoformat()}"
+        )
+        ahora = datetime.utcnow()
+        horario = Horario(
+            nombre=nombre,
+            fecha_inicio=self.fecha_inicio,
+            fecha_fin=self.fecha_fin,
+            estado="GENERADO",
+            fitness_score=evaluacion["fitness"],
+            penalizaciones=json.dumps(
+                {
+                    "metricas": respuesta["metricas"],
+                    "conflictos": respuesta["conflictos"],
+                    "componentes": evaluacion["componentes"],
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+            activo=True,
+            creado_por=self.actor_id,
+            actualizado_por=self.actor_id,
+            fecha_creacion=ahora,
+            fecha_actualizacion=ahora,
+        )
+        db.session.add(horario)
+        try:
+            db.session.flush()
+            for asignacion in candidato:
+                db.session.add(
+                    HorarioDetalle(
+                        id_horario=horario.id_horario,
+                        fecha=normalizar_fecha(obtener_valor(asignacion, "fecha")),
+                        id_turno=obtener_valor(asignacion, "id_turno"),
+                        id_empleado=obtener_valor(asignacion, "id_empleado"),
+                        id_cargo=obtener_valor(asignacion, "id_cargo"),
+                        id_area=obtener_valor(asignacion, "id_area"),
+                        creado_por=self.actor_id,
+                        actualizado_por=self.actor_id,
+                        fecha_creacion=ahora,
+                        fecha_actualizacion=ahora,
+                    )
+                )
+            db.session.commit()
+        except (SQLAlchemyError, ValueError) as exc:
+            db.session.rollback()
+            raise HorarioIaServiceError(
+                "No fue posible guardar el horario generado",
+                "DATABASE_ERROR",
+                500,
+            ) from exc
+        return horario.id_horario
+
+    def _horas_por_empleado(self, candidato):
+        turnos = {
+            obtener_valor(turno, "id_turno"): turno
+            for turno in self.datos.get("turnos", [])
+        }
+        horas = {}
+        for asignacion in candidato:
+            id_empleado = obtener_valor(asignacion, "id_empleado")
+            turno = turnos.get(obtener_valor(asignacion, "id_turno"))
+            horas[id_empleado] = horas.get(id_empleado, 0.0) + float(
+                obtener_valor(turno, "duracion_horas", 0) or 0
+            )
+        return horas
+
+    @staticmethod
+    def _crear_asignacion(requerimiento, empleado):
+        fecha = obtener_valor(requerimiento, "fecha")
+        return {
+            "id_turno": obtener_valor(requerimiento, "id_turno"),
+            "id_empleado": obtener_valor(empleado, "id_empleado"),
+            "fecha": fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha),
+            "id_cargo": obtener_valor(requerimiento, "id_cargo"),
+            "id_area": obtener_valor(requerimiento, "id_area"),
+            "id_requerimiento": obtener_valor(requerimiento, "id_requerimiento"),
+        }
+
+    @staticmethod
+    def _cantidad_para_requerimiento(candidato, requerimiento):
+        id_requerimiento = obtener_valor(requerimiento, "id_requerimiento")
+        return sum(
+            1
+            for asignacion in candidato
+            if obtener_valor(asignacion, "id_requerimiento") == id_requerimiento
+        )
+
+    def _asegurar_datos(self):
+        if self.datos is None:
+            self.cargar_datos()
+
+    @staticmethod
+    def _parsear_fecha(valor, campo):
+        if isinstance(valor, date) and not isinstance(valor, datetime):
+            return valor
+        if isinstance(valor, str):
+            try:
+                return datetime.strptime(valor, "%Y-%m-%d").date()
+            except ValueError:
+                pass
+        raise HorarioIaServiceError(
+            f"El campo {campo} debe usar el formato YYYY-MM-DD", "INVALID_DATE"
+        )
+
+    @staticmethod
+    def _entero_positivo(valor, campo):
+        if isinstance(valor, bool) or not isinstance(valor, int) or valor < 1:
+            raise HorarioIaServiceError(
+                f"{campo} debe ser un entero positivo", "INVALID_PARAMETERS"
+            )
+        return valor
+
+    @staticmethod
+    def _probabilidad(valor, campo):
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+            raise HorarioIaServiceError(
+                f"{campo} debe ser numerica", "INVALID_PARAMETERS"
+            )
+        valor = float(valor)
+        if valor < 0 or valor > 1:
+            raise HorarioIaServiceError(
+                f"{campo} debe estar entre 0 y 1", "INVALID_PARAMETERS"
+            )
+        return valor
+
+    @staticmethod
+    def _booleano(valor, campo):
+        if not isinstance(valor, bool):
+            raise HorarioIaServiceError(
+                f"{campo} debe ser booleano", "INVALID_PARAMETERS"
+            )
+        return valor
+
+    @staticmethod
+    def _nombre(valor):
+        if valor is None:
+            return None
+        if not isinstance(valor, str) or not valor.strip():
+            raise HorarioIaServiceError("El nombre es obligatorio", "INVALID_NAME")
+        valor = valor.strip()
+        if len(valor) > 150:
+            raise HorarioIaServiceError(
+                "El nombre no puede superar 150 caracteres", "INVALID_NAME"
+            )
+        return valor
+
+    @staticmethod
+    def _nombre_empleado(empleado):
+        if empleado is None:
+            return None
+        nombres = obtener_valor(empleado, "nombres", "") or ""
+        apellidos = obtener_valor(empleado, "apellidos", "") or ""
+        return f"{nombres} {apellidos}".strip()
+
+    @staticmethod
+    def _hora_iso(valor):
+        return valor.isoformat(timespec="minutes") if hasattr(valor, "isoformat") else None
+
+
+# Compatibilidad con imports existentes del modulo IA.
+GeneticSchedulerService = HorarioIaService
+GeneticSchedulerServiceError = HorarioIaServiceError

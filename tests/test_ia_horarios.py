@@ -1,0 +1,238 @@
+import os
+import sys
+import unittest
+from datetime import date, time
+from decimal import Decimal
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from config import Config
+from database.connection import db
+from models.cargo import Cargo
+from models.empleado import Empleado
+from models.requerimiento_turno import RequerimientoTurno
+from models.rol import Rol
+from models.turno import Turno
+from models.usuario import Usuario
+from services.ia.horario_ia_service import HorarioIaService
+
+
+class IaHorariosApiTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original_database_uri = Config.SQLALCHEMY_DATABASE_URI
+        cls.original_secret_key = Config.SECRET_KEY
+        Config.SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        Config.SECRET_KEY = "test-secret-key"
+        Config.TESTING = True
+
+        from app import create_app
+
+        cls.app = create_app()
+
+    @classmethod
+    def tearDownClass(cls):
+        with cls.app.app_context():
+            db.engine.dispose()
+        Config.SQLALCHEMY_DATABASE_URI = cls.original_database_uri
+        Config.SECRET_KEY = cls.original_secret_key
+
+    def setUp(self):
+        self.app_context = self.app.app_context()
+        self.app_context.push()
+        db.create_all()
+
+        self.rol = Rol(nombre="Administrador", descripcion="Rol para pruebas")
+        self.admin = self._usuario("admin_ia_horarios", "admin.ia.horarios@example.com")
+        self.cargo = Cargo(nombre="Enfermeria", activo=True)
+        self.turno_manana = Turno(
+            nombre="Manana",
+            hora_inicio=time(6),
+            hora_fin=time(14),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        self.turno_tarde = Turno(
+            nombre="Tarde",
+            hora_inicio=time(14),
+            hora_fin=time(22),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        self.empleado_a = self._empleado("empleado_ia_horarios_a", "51000001")
+        self.empleado_b = self._empleado("empleado_ia_horarios_b", "51000002")
+        db.session.add_all(
+            [
+                self.rol,
+                self.admin,
+                self.cargo,
+                self.turno_manana,
+                self.turno_tarde,
+                self.empleado_a,
+                self.empleado_b,
+            ]
+        )
+        db.session.commit()
+
+        self.client = self.app.test_client()
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.admin.get_id()
+            session["_fresh"] = True
+
+    def tearDown(self):
+        db.session.remove()
+        db.drop_all()
+        self.app_context.pop()
+
+    def _usuario(self, nombre, correo):
+        usuario = Usuario(
+            nombre_usuario=nombre,
+            correo=correo,
+            rol=self.rol,
+            activo=True,
+        )
+        usuario.set_password("SecurePass123")
+        return usuario
+
+    def _empleado(self, nombre, cedula):
+        return Empleado(
+            usuario=self._usuario(nombre, f"{nombre}@example.com"),
+            cargo=self.cargo,
+            cedula=cedula,
+            nombres=nombre,
+            apellidos="Prueba",
+            horas_maximas_semana=Decimal("48.00"),
+            activo=True,
+        )
+
+    def _requerimiento(self, turno=None, cantidad=1, fecha=date(2026, 7, 1)):
+        requerimiento = RequerimientoTurno(
+            fecha=fecha,
+            id_turno=(turno or self.turno_manana).id_turno,
+            id_cargo=self.cargo.id_cargo,
+            cantidad_requerida=cantidad,
+            activo=True,
+        )
+        db.session.add(requerimiento)
+        db.session.commit()
+        return requerimiento
+
+    def _body(self, **changes):
+        body = {
+            "fecha_inicio": "2026-07-01",
+            "fecha_fin": "2026-07-07",
+            "guardar_resultado": False,
+            "tamano_poblacion": 6,
+            "generaciones": 3,
+            "probabilidad_mutacion": 0.2,
+            "elite_size": 1,
+            "semilla_random": 17,
+        }
+        body.update(changes)
+        return body
+
+    def test_endpoint_rechaza_fechas_invalidas(self):
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(fecha_inicio="2026/07/01"),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_DATE")
+
+    def test_endpoint_responde_error_claro_si_no_hay_empleados(self):
+        self._requerimiento()
+        Empleado.query.update({"activo": False})
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "NO_ACTIVE_EMPLOYEES")
+
+    def test_endpoint_responde_error_claro_si_no_hay_turnos(self):
+        self._requerimiento()
+        Turno.query.update({"activo": False})
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "NO_ACTIVE_SHIFTS")
+
+    def test_endpoint_genera_estructura_valida_con_datos_minimos(self):
+        self._requerimiento()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["success"])
+        data = payload["data"]
+        self.assertEqual(
+            data["periodo"],
+            {"fecha_inicio": "2026-07-01", "fecha_fin": "2026-07-07"},
+        )
+        self.assertIn("fitness", data["metricas"])
+        self.assertIn("cobertura_porcentaje", data["metricas"])
+        self.assertIn("conflictos_total", data["metricas"])
+        self.assertIn("horas_promedio", data["metricas"])
+        self.assertEqual(len(data["asignaciones"]), 1)
+        self.assertEqual(data["asignaciones"][0]["estado"], "propuesto")
+
+    def test_algoritmo_no_asigna_doble_turno_al_mismo_empleado_mismo_dia(self):
+        self.empleado_b.activo = False
+        self._requerimiento(self.turno_manana)
+        self._requerimiento(self.turno_tarde)
+        db.session.commit()
+
+        service = HorarioIaService(
+            "2026-07-01",
+            "2026-07-07",
+            tamano_poblacion=6,
+            generaciones=3,
+            probabilidad_mutacion=0.2,
+            elite_size=1,
+            semilla_random=19,
+        )
+        resultado = service.ejecutar()
+        claves = [
+            (item["id_empleado"], item["fecha"])
+            for item in resultado["asignaciones"]
+        ]
+
+        self.assertEqual(len(claves), len(set(claves)))
+        self.assertEqual(len(resultado["asignaciones"]), 1)
+        self.assertTrue(
+            any(c["tipo"] == "turno_sin_cubrir" for c in resultado["conflictos"])
+        )
+
+    def test_reporta_conflictos_cuando_no_puede_cubrir_todo(self):
+        self._requerimiento(cantidad=3)
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertLess(data["metricas"]["cobertura_porcentaje"], 100)
+        self.assertGreater(data["metricas"]["conflictos_total"], 0)
+        self.assertTrue(
+            any(c["tipo"] == "turno_sin_cubrir" for c in data["conflictos"])
+        )
+
+    def test_estado_modulo_explica_requisitos(self):
+        response = self.client.get("/api/ia/estado")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertTrue(data["ia_activa"])
+        self.assertTrue(data["empleados_suficientes"])
+        self.assertTrue(data["turnos_cargados"])
+        self.assertFalse(data["requerimientos_cargados"])
+        self.assertTrue(data["recomendaciones"])
+
+
+if __name__ == "__main__":
+    unittest.main()

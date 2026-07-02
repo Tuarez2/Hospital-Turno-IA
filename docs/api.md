@@ -114,16 +114,19 @@ todas las áreas. `restricciones` controla las métricas simuladas.
 
 El módulo `services/ia` implementa un MVP académico de optimización
 combinatoria para proponer horarios hospitalarios 24/7. A diferencia de
-`POST /api/horarios/generar`, este flujo no persiste el resultado: devuelve
-una propuesta para revisión del administrador.
+`POST /api/horarios/generar`, este flujo esta orientado a propuesta y
+explicabilidad. Por defecto no persiste el resultado; si se envia
+`guardar_resultado: true`, guarda una cabecera `Horario` y sus detalles usando
+los modelos existentes.
 
 Problema optimizado:
 
 - Variables de decisión: asignaciones `{fecha, id_turno, id_empleado}`.
 - Función objetivo: minimizar penalizaciones; menor `mejor_fitness` significa
   mejor propuesta.
-- Restricciones duras: empleado activo, no solapamiento, disponibilidad
-  explícita, horas máximas semanales, descanso mínimo y cobertura por cargo.
+- Restricciones duras: empleado activo, turno activo, cargo/area compatible,
+  no doble turno en la misma fecha, disponibilidad explicita, horas maximas
+  semanales, descanso minimo y cobertura por cargo.
 - Restricciones blandas: preferencias de turno y equilibrio de carga.
 - Método: algoritmo genético con población inicial, evaluación por fitness,
   selección por torneo, cruce, mutación, elitismo y reparación de candidatos.
@@ -145,13 +148,15 @@ peso porque son deseables, pero no deben superar cobertura ni seguridad.
 
 ### `POST /api/ia/generar-horario`
 
-Genera una propuesta automática sin guardar registros en `horarios` ni
-`horario_detalles`.
+Genera una propuesta automatica. Si `guardar_resultado` es `false`, no guarda
+registros. Si es `true`, persiste el resultado generado como horario
+`GENERADO`.
 
 ```json
 {
   "fecha_inicio": "2026-07-01",
   "fecha_fin": "2026-07-07",
+  "guardar_resultado": false,
   "tamano_poblacion": 30,
   "generaciones": 50,
   "probabilidad_mutacion": 0.1,
@@ -160,8 +165,9 @@ Genera una propuesta automática sin guardar registros en `horarios` ni
 }
 ```
 
-Los parámetros opcionales son `tamano_poblacion`, `generaciones`,
-`probabilidad_mutacion`, `elite_size` y `semilla_random`.
+Los parametros opcionales son `guardar_resultado`, `nombre`,
+`tamano_poblacion`, `generaciones`, `probabilidad_mutacion`, `elite_size` y
+`semilla_random`.
 
 Respuesta exitosa:
 
@@ -170,26 +176,30 @@ Respuesta exitosa:
   "success": true,
   "message": "Horario generado correctamente",
   "data": {
-    "mejor_fitness": 120,
-    "generaciones": 50,
-    "horario": [
+    "periodo": {
+      "fecha_inicio": "2026-07-01",
+      "fecha_fin": "2026-07-07"
+    },
+    "metricas": {
+      "fitness": 0,
+      "cobertura_porcentaje": 100,
+      "conflictos_total": 0,
+      "horas_promedio": 40
+    },
+    "asignaciones": [
       {
-        "id_turno": 1,
         "id_empleado": 5,
+        "empleado": "Ana Torres",
+        "id_turno": 1,
+        "turno": "Mañana",
         "fecha": "2026-07-01",
-        "id_cargo": 2,
-        "id_area": 1,
-        "id_requerimiento": 3
+        "hora_inicio": "07:00",
+        "hora_fin": "15:00",
+        "estado": "propuesto"
       }
     ],
-    "resumen": {
-      "conflictos": 0,
-      "exceso_horas": 0,
-      "preferencias_incumplidas": 2,
-      "cobertura_incumplida": 0,
-      "descanso_incumplido": 0,
-      "desequilibrio_carga": 1
-    }
+    "conflictos": [],
+    "guardado": false
   }
 }
 ```
@@ -202,9 +212,36 @@ Errores propios del endpoint:
 | 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
 | 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
 | 400 | `INVALID_PARAMETERS` | Parámetros inválidos o fuera de rango |
-| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
 | 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
+| 400 | `NO_ACTIVE_SHIFTS` | No hay turnos activos |
+| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
+| 500 | `DATABASE_ERROR` | No fue posible guardar el resultado solicitado |
 | 500 | `INTERNAL_ERROR` | Error inesperado durante la generación |
+
+### `GET /api/ia/estado`
+
+Devuelve un diagnostico corto para saber si el modulo IA tiene datos minimos.
+
+```json
+{
+  "success": true,
+  "message": "Estado del modulo IA obtenido correctamente",
+  "data": {
+    "ia_activa": true,
+    "empleados_suficientes": true,
+    "turnos_cargados": true,
+    "requerimientos_cargados": false,
+    "totales": {
+      "empleados_activos": 12,
+      "turnos_activos": 3,
+      "requerimientos_activos": 0
+    },
+    "recomendaciones": [
+      "Cargar requerimientos activos por fecha, turno y cargo."
+    ]
+  }
+}
+```
 
 ### `GET /api/horarios/borrador-actual`
 

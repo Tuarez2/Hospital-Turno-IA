@@ -11,6 +11,7 @@ from services.ia.constraints import (
     empleado_activo,
     empleado_compatible_con_requerimiento,
     no_exceder_horas_maximas,
+    no_doble_turno_mismo_dia,
     no_solapamiento_turnos,
     obtener_valor,
     respetar_disponibilidad,
@@ -38,6 +39,7 @@ def evaluar_horario(candidato, datos):
     empleados_activos = empleado_activo(candidato, datos)
     compatibilidad = empleado_compatible_con_requerimiento(candidato, datos)
     solapamientos = no_solapamiento_turnos(candidato, datos)
+    doble_turno_dia = no_doble_turno_mismo_dia(candidato, datos)
     disponibilidad = respetar_disponibilidad(candidato, datos)
     cobertura = cubrir_requerimientos_por_cargo(candidato, datos)
     horas = no_exceder_horas_maximas(candidato, datos)
@@ -49,6 +51,7 @@ def evaluar_horario(candidato, datos):
         empleados_activos["penalizacion"]
         + compatibilidad["penalizacion"]
         + solapamientos["penalizacion"]
+        + doble_turno_dia["penalizacion"]
         + disponibilidad["penalizacion"]
     )
     componentes = {
@@ -79,6 +82,7 @@ def evaluar_horario(candidato, datos):
             "empleado_activo": empleados_activos,
             "empleado_compatible_con_requerimiento": compatibilidad,
             "no_solapamiento_turnos": solapamientos,
+            "no_doble_turno_mismo_dia": doble_turno_dia,
             "respetar_disponibilidad": disponibilidad,
             "cubrir_requerimientos_por_cargo": cobertura,
             "no_exceder_horas_maximas": horas,

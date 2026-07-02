@@ -437,3 +437,11 @@ class GeneticSchedulerService:
                 f"{campo} debe estar entre 0 y 1", "INVALID_PARAMETERS"
             )
         return valor
+
+
+# Punto de compatibilidad: el endpoint nuevo vive en horario_ia_service, pero
+# algunos tests e imports historicos siguen apuntando a este modulo.
+from services.ia.horario_ia_service import (  # noqa: E402,F401
+    HorarioIaService as GeneticSchedulerService,
+    HorarioIaServiceError as GeneticSchedulerServiceError,
+)

@@ -31,5 +31,11 @@ def generar_horario():
     return IaController.generar_horario(data)
 
 
-# Pendiente: /api/ia/guardar-horario-generado puede reutilizar HorarioService
-# cuando el flujo de revision/aprobacion del administrador quede definido.
+@ia_bp.route("/estado", methods=["GET"])
+@active_user_required
+def estado():
+    return IaController.estado()
+
+
+# El guardado opcional se controla desde POST /api/ia/generar-horario con
+# guardar_resultado=true.

@@ -185,6 +185,41 @@ def no_solapamiento_turnos(candidato, datos):
     )
 
 
+def no_doble_turno_mismo_dia(candidato, datos):
+    """Impide que un empleado tenga mas de una asignacion en la misma fecha."""
+
+    asignaciones_por_dia = defaultdict(list)
+    conflictos = []
+
+    for asignacion in _normalizar_candidato(candidato):
+        clave = (
+            obtener_valor(asignacion, "id_empleado"),
+            normalizar_fecha(obtener_valor(asignacion, "fecha")),
+        )
+        asignaciones_por_dia[clave].append(asignacion)
+
+    for (id_empleado, fecha), asignaciones in asignaciones_por_dia.items():
+        if len(asignaciones) <= 1:
+            continue
+        for asignacion in asignaciones[1:]:
+            conflictos.append(
+                {
+                    "id_empleado": id_empleado,
+                    "fecha": fecha.isoformat(),
+                    "id_turno": obtener_valor(asignacion, "id_turno"),
+                }
+            )
+
+    return _resultado(
+        not conflictos,
+        len(conflictos),
+        "No hay empleados con mas de un turno en la misma fecha"
+        if not conflictos
+        else "Existen empleados con mas de un turno en la misma fecha",
+        conflictos=conflictos,
+    )
+
+
 def no_exceder_horas_maximas(candidato, datos):
     """Controla horas maximas semanales por empleado."""
 
