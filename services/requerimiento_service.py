@@ -392,6 +392,7 @@ class RequerimientoService:
     @staticmethod
     def _ensure_unique_active(fecha, id_turno, id_cargo, id_area, exclude_id=None):
         query = RequerimientoTurno.query.filter_by(
+            fecha=fecha,
             id_turno=id_turno,
             id_cargo=id_cargo,
             activo=True,

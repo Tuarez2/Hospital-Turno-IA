@@ -1,6 +1,9 @@
 from flask_login import current_user
 
-from services.empleado_portal_service import EmpleadoPortalService
+from services.empleado_portal_service import (
+    EmpleadoPortalService,
+    EmpleadoPortalServiceError,
+)
 from services.permiso_service import PermisoServiceError
 from utils.response import error_response, success_response
 
@@ -14,6 +17,8 @@ class EmpleadoPortalController:
                 EmpleadoPortalService.mi_horario(current_user),
                 200,
             )
+        except EmpleadoPortalServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
                 "Error interno al obtener el horario del empleado",
@@ -29,6 +34,8 @@ class EmpleadoPortalController:
                 EmpleadoPortalService.perfil(current_user),
                 200,
             )
+        except EmpleadoPortalServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
                 "Error interno al obtener el perfil del empleado",
@@ -44,6 +51,8 @@ class EmpleadoPortalController:
                 EmpleadoPortalService.mis_permisos(current_user),
                 200,
             )
+        except EmpleadoPortalServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
                 "Error interno al obtener los permisos del empleado",
@@ -59,6 +68,8 @@ class EmpleadoPortalController:
                 EmpleadoPortalService.solicitar_permiso(current_user, data),
                 201,
             )
+        except EmpleadoPortalServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
         except PermisoServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:

@@ -1,12 +1,20 @@
 from flask import Blueprint, request
 
 from controllers.empleados_controller import EmpleadosController
-from middleware.auth import active_user_required
+from middleware.auth import active_user_required, role_required
 from utils.request_helpers import parse_json_body
 from utils.response import error_response
 
 
 empleados_bp = Blueprint("empleados", __name__, url_prefix="/api/empleados")
+admin_required = role_required({"Administrador", "Planificador"})
+
+
+@empleados_bp.before_request
+@active_user_required
+@admin_required
+def require_admin_role():
+    return None
 
 
 def _json_object_body():

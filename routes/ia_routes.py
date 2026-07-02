@@ -1,12 +1,20 @@
 from flask import Blueprint
 
 from controllers.ia_controller import IaController
-from middleware.auth import active_user_required
+from middleware.auth import active_user_required, role_required
 from utils.request_helpers import parse_json_body
 from utils.response import error_response
 
 
 ia_bp = Blueprint("ia_api", __name__, url_prefix="/api/ia")
+admin_required = role_required({"Administrador", "Planificador"})
+
+
+@ia_bp.before_request
+@active_user_required
+@admin_required
+def require_admin_role():
+    return None
 
 
 def _json_object_body():

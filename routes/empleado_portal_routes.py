@@ -1,7 +1,7 @@
 from flask import Blueprint
 
 from controllers.empleado_portal_controller import EmpleadoPortalController
-from middleware.auth import active_user_required
+from middleware.auth import active_user_required, role_required
 from utils.request_helpers import parse_json_body
 from utils.response import error_response
 
@@ -11,6 +11,14 @@ empleado_portal_bp = Blueprint(
     __name__,
     url_prefix="/api/empleado",
 )
+employee_required = role_required({"Empleado"})
+
+
+@empleado_portal_bp.before_request
+@active_user_required
+@employee_required
+def require_employee_role():
+    return None
 
 
 @empleado_portal_bp.route("/mi-horario", methods=["GET"])

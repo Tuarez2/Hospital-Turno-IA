@@ -243,6 +243,31 @@ class RequerimientoApiTestCase(unittest.TestCase):
             "REQUERIMIENTO_ALREADY_EXISTS",
         )
 
+    def test_permite_mismo_requerimiento_activo_en_fecha_distinta(self):
+        self.assertEqual(self.crear_requerimiento().status_code, 201)
+
+        response = self.crear_requerimiento(
+            fecha="2026-07-02",
+            cantidad_requerida=5,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["data"]["fecha"], "2026-07-02")
+
+    def test_bloquea_duplicado_activo_en_misma_fecha(self):
+        self.assertEqual(self.crear_requerimiento().status_code, 201)
+
+        response = self.crear_requerimiento(
+            fecha="2026-07-01",
+            cantidad_requerida=5,
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.get_json()["error_code"],
+            "REQUERIMIENTO_ALREADY_EXISTS",
+        )
+
     def test_lista_requerimientos(self):
         self.crear_requerimiento()
         self.crear_requerimiento(

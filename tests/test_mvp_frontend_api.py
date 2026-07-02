@@ -54,6 +54,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
     def authenticate(self, usuario=None):
         usuario = usuario or self.admin
         with self.client.session_transaction() as session:
+            session.clear()
             session["_user_id"] = usuario.get_id()
             session["_fresh"] = True
 
@@ -137,10 +138,17 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         guardar = self.client.patch(f"/api/horarios/{id_horario}/guardar-borrador")
         self.assertEqual(guardar.status_code, 200, guardar.get_json())
 
-        self.authenticate(self.usuario_empleado)
+        id_usuario_empleado = self.usuario_empleado.id_usuario
+        id_empleado = self.empleado.id_empleado
+        db.session.remove()
+        self.app_context.pop()
+        self.app_context = self.app.app_context()
+        self.app_context.push()
+        self.client = self.app.test_client()
+        self.authenticate(db.session.get(Usuario, id_usuario_empleado))
         perfil = self.client.get("/api/empleado/mi-perfil")
         self.assertEqual(perfil.status_code, 200, perfil.get_json())
-        self.assertEqual(perfil.get_json()["data"]["id_empleado"], self.empleado.id_empleado)
+        self.assertEqual(perfil.get_json()["data"]["id_empleado"], id_empleado)
 
         horario = self.client.get("/api/empleado/mi-horario")
         self.assertEqual(horario.status_code, 200, horario.get_json())

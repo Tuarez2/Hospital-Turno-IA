@@ -1,18 +1,23 @@
 from datetime import date, timedelta
 
-from models.empleado import Empleado
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.turno import Turno
 from services.permiso_service import PermisoService
 
 
+class EmpleadoPortalServiceError(Exception):
+    def __init__(self, message, error_code, status_code):
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.status_code = status_code
+
+
 class EmpleadoPortalService:
     @staticmethod
     def perfil(usuario):
         empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
-        if empleado is None:
-            return {"empleado": None, "mock_controlado": True}
         data = empleado.to_dict()
         data["nombre_completo"] = f"{empleado.nombres} {empleado.apellidos}"
         data["rol"] = empleado.usuario.rol.nombre if empleado.usuario and empleado.usuario.rol else None
@@ -22,14 +27,6 @@ class EmpleadoPortalService:
     @staticmethod
     def mi_horario(usuario):
         empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
-        if empleado is None:
-            return {
-                "empleado": None,
-                "turnos": [],
-                "proximo_turno": None,
-                "total_horas": 0,
-                "mock_controlado": True,
-            }
 
         detalles = (
             HorarioDetalle.query.join(Horario)
@@ -64,8 +61,6 @@ class EmpleadoPortalService:
     @staticmethod
     def mis_permisos(usuario):
         empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
-        if empleado is None:
-            return {"permisos": [], "total": 0, "mock_controlado": True}
         permisos = PermisoService.listar_permisos_empleado(empleado.id_empleado)
         return {
             "permisos": [permiso.to_dict() for permiso in permisos],
@@ -76,8 +71,6 @@ class EmpleadoPortalService:
     @staticmethod
     def solicitar_permiso(usuario, data):
         empleado, fallback = EmpleadoPortalService._empleado_actual(usuario)
-        if empleado is None:
-            return {"permiso": None, "mock_controlado": True}
         payload = dict(data or {})
         payload["id_empleado"] = empleado.id_empleado
         payload["estado"] = "PENDIENTE"
@@ -89,10 +82,11 @@ class EmpleadoPortalService:
         empleado = getattr(usuario, "empleado", None)
         if empleado is not None:
             return empleado, False
-        empleado = Empleado.query.filter_by(activo=True).order_by(
-            Empleado.id_empleado.asc()
-        ).first()
-        return empleado, True
+        raise EmpleadoPortalServiceError(
+            "El usuario autenticado no tiene un empleado asociado",
+            "EMPLEADO_PROFILE_NOT_FOUND",
+            404,
+        )
 
     @staticmethod
     def _detalle_to_turno(detalle):
