@@ -1,6 +1,5 @@
-from datetime import datetime
-
 from database.connection import db
+from utils.datetime_utils import utc_now
 
 
 class RequerimientoTurno(db.Model):
@@ -23,11 +22,11 @@ class RequerimientoTurno(db.Model):
         db.ForeignKey("usuarios.id_usuario"),
         nullable=True,
     )
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
     _activo_unico = db.Column(
         "activo_unico",

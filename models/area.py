@@ -1,6 +1,5 @@
-from datetime import datetime
-
 from database.connection import db
+from utils.datetime_utils import utc_now
 
 
 class Area(db.Model):
@@ -10,11 +9,11 @@ class Area(db.Model):
     nombre = db.Column(db.String(100), unique=True, nullable=False)
     descripcion = db.Column(db.Text, nullable=True)
     activo = db.Column(db.Boolean, nullable=False, default=True)
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     empleados = db.relationship("Empleado", back_populates="area", lazy=True)

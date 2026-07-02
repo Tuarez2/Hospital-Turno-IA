@@ -1,7 +1,6 @@
-from datetime import datetime
-
 from database.connection import db
 from flask_login import UserMixin
+from utils.datetime_utils import utc_now
 from utils.security import hash_password, verify_password
 
 
@@ -15,11 +14,11 @@ class Usuario(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     ultimo_login = db.Column(db.DateTime, nullable=True)
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     rol = db.relationship("Rol", back_populates="usuarios", lazy=True)

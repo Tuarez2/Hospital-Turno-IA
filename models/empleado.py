@@ -1,7 +1,7 @@
-from datetime import datetime
 from decimal import Decimal
 
 from database.connection import db
+from utils.datetime_utils import utc_now
 
 
 class Empleado(db.Model):
@@ -29,11 +29,11 @@ class Empleado(db.Model):
     activo = db.Column(db.Boolean, nullable=False, default=True)
     creado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
     actualizado_por = db.Column(db.Integer, db.ForeignKey("usuarios.id_usuario"), nullable=True)
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     usuario = db.relationship("Usuario", foreign_keys=[id_usuario], back_populates="empleado", lazy=True)

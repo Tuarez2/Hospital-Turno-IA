@@ -1,7 +1,7 @@
-from datetime import datetime
 from models.usuario import Usuario
 from models.rol import Rol
 from database.connection import db
+from utils.datetime_utils import utc_now
 from utils.validators import validate_username, validate_email, validate_password
 
 
@@ -57,8 +57,8 @@ class AuthService:
                 correo=email,
                 id_rol=id_rol,
                 activo=True,
-                fecha_creacion=datetime.utcnow(),
-                fecha_actualizacion=datetime.utcnow()
+                fecha_creacion=utc_now(),
+                fecha_actualizacion=utc_now()
             )
             usuario.set_password(password)
 
@@ -97,7 +97,7 @@ class AuthService:
 
         # Actualizar último login
         try:
-            usuario.ultimo_login = datetime.utcnow()
+            usuario.ultimo_login = utc_now()
             db.session.commit()
         except Exception as e:
             db.session.rollback()

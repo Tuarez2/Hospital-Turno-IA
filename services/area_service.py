@@ -3,9 +3,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
 from models.area import Area
-from models.cargo import utc_now
 from models.empleado import Empleado
 from models.requerimiento_turno import RequerimientoTurno
+from utils.datetime_utils import utc_now
 
 
 class AreaServiceError(Exception):

@@ -22,6 +22,7 @@ from models.requerimiento_turno import RequerimientoTurno
 from models.turno import Turno
 from services.ia.constraints import normalizar_fecha, obtener_valor
 from services.ia.fitness import evaluar_horario
+from utils.datetime_utils import utc_now
 
 
 class HorarioIaServiceError(Exception):
@@ -578,7 +579,7 @@ class HorarioIaService:
             "Propuesta IA "
             f"{self.fecha_inicio.isoformat()} a {self.fecha_fin.isoformat()}"
         )
-        ahora = datetime.utcnow()
+        ahora = utc_now()
         horario = Horario(
             nombre=nombre,
             fecha_inicio=self.fecha_inicio,

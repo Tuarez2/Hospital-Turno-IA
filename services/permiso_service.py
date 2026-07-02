@@ -1,10 +1,11 @@
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from database.connection import db
 from models.empleado import Empleado
 from models.solicitud_permiso import SolicitudPermiso
+from utils.datetime_utils import utc_now
 
 
 class PermisoServiceError(Exception):
@@ -74,7 +75,7 @@ class PermisoService:
                 400,
             )
 
-        now = datetime.utcnow()
+        now = utc_now()
         permiso = SolicitudPermiso(
             id_empleado=id_empleado,
             tipo=tipo,
@@ -114,8 +115,8 @@ class PermisoService:
         permiso.estado = estado
         permiso.aprobado_por = actor_id
         permiso.observaciones = (observaciones or "").strip() or permiso.observaciones
-        permiso.fecha_respuesta = datetime.utcnow()
-        permiso.fecha_actualizacion = datetime.utcnow()
+        permiso.fecha_respuesta = utc_now()
+        permiso.fecha_actualizacion = utc_now()
         PermisoService._commit()
         return permiso
 

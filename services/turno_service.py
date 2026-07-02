@@ -6,8 +6,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
-from models.cargo import utc_now
 from models.turno import Turno
+from utils.datetime_utils import utc_now
 
 
 class TurnoServiceError(Exception):

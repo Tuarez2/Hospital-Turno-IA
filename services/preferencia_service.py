@@ -1,10 +1,10 @@
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
-from models.cargo import utc_now
 from models.empleado import Empleado
 from models.preferencia_turno import PreferenciaTurno
 from models.turno import Turno
+from utils.datetime_utils import utc_now
 
 
 class PreferenciaServiceError(Exception):

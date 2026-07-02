@@ -1,5 +1,5 @@
 import sys
-from datetime import UTC, date, datetime, time
+from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,6 +22,7 @@ from models.rol import Rol
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
+from utils.datetime_utils import utc_now
 
 
 WEEK_START = date(2026, 6, 29)
@@ -41,11 +42,6 @@ PRIORITY_WEIGHTS = {
     "Media": 2,
     "Baja": 1,
 }
-
-
-def utc_now():
-    return datetime.now(UTC).replace(tzinfo=None)
-
 
 def log_created(label, instance):
     print(f"[CREADO] {label}: {instance}")

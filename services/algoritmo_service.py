@@ -15,6 +15,7 @@ from models.horario_detalle import HorarioDetalle
 from models.preferencia_turno import PreferenciaTurno
 from models.requerimiento_turno import RequerimientoTurno
 from models.turno import Turno
+from utils.datetime_utils import utc_now
 
 
 class AlgoritmoServiceError(Exception):
@@ -106,7 +107,7 @@ class AlgoritmoService:
 
     @staticmethod
     def _guardar_resultado(nombre, fecha_inicio, fecha_fin, cromosoma, actor_id):
-        ahora = datetime.utcnow()
+        ahora = utc_now()
         penalizaciones_json = json.dumps(
             cromosoma.penalizaciones, ensure_ascii=False, sort_keys=True
         )
