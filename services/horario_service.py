@@ -77,6 +77,22 @@ class HorarioService:
         return horario
 
     @staticmethod
+    def obtener_horario_completo(id_horario):
+        horario = HorarioService.obtener_horario_por_id(id_horario)
+        detalles = HorarioService.listar_detalles_horario(id_horario)
+        data = horario.to_dict()
+        data["detalles"] = [
+            HorarioService._detalle_completo_to_dict(detalle)
+            for detalle in detalles
+        ]
+        data["asignaciones"] = [
+            HorarioService._detalle_to_asignacion(detalle)
+            for detalle in detalles
+        ]
+        data["total_detalles"] = len(detalles)
+        return data
+
+    @staticmethod
     def crear_horario(data, actor_id=None):
         HorarioService._validate_fields(data, HorarioService.CREATE_FIELDS)
         missing = HorarioService.REQUIRED_FIELDS - set(data)
@@ -295,6 +311,54 @@ class HorarioService:
         db.session.delete(detalle)
         HorarioService._commit("No fue posible eliminar el detalle")
         return detalle
+
+    @staticmethod
+    def _detalle_completo_to_dict(detalle):
+        data = detalle.to_dict()
+        empleado = detalle.empleado
+        turno = detalle.turno
+        cargo = detalle.cargo
+        area = detalle.area
+        data.update(
+            {
+                "empleado": (
+                    {
+                        "id_empleado": empleado.id_empleado,
+                        "nombres": empleado.nombres,
+                        "apellidos": empleado.apellidos,
+                        "nombre_completo": f"{empleado.nombres} {empleado.apellidos}",
+                    }
+                    if empleado
+                    else None
+                ),
+                "turno": turno.to_dict() if turno else None,
+                "cargo": cargo.to_dict() if cargo else None,
+                "area": area.to_dict() if area else None,
+            }
+        )
+        return data
+
+    @staticmethod
+    def _detalle_to_asignacion(detalle):
+        empleado = detalle.empleado
+        turno = detalle.turno
+        return {
+            "id_detalle": detalle.id_detalle,
+            "id_empleado": detalle.id_empleado,
+            "empleado": (
+                f"{empleado.nombres} {empleado.apellidos}"
+                if empleado
+                else "Empleado no disponible"
+            ),
+            "id_turno": detalle.id_turno,
+            "turno": turno.nombre if turno else "",
+            "id_cargo": detalle.id_cargo,
+            "cargo": detalle.cargo.nombre if detalle.cargo else "",
+            "id_area": detalle.id_area,
+            "area": detalle.area.nombre if detalle.area else "",
+            "fecha": detalle.fecha.isoformat() if detalle.fecha else None,
+            "conflicto": False,
+        }
 
     @staticmethod
     def _validate_fields(data, allowed_fields):

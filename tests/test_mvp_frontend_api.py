@@ -170,6 +170,21 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(guardar.status_code, 200, guardar.get_json())
         self.assertTrue(guardar.get_json()["data"]["guardado"])
         self.assertIn("id_horario", guardar.get_json()["data"])
+        id_horario = guardar.get_json()["data"]["id_horario"]
+
+        horario_guardado = self.client.get(f"/api/horarios/{id_horario}")
+        self.assertEqual(horario_guardado.status_code, 200, horario_guardado.get_json())
+        horario_data = horario_guardado.get_json()["data"]
+        self.assertEqual(horario_data["id_horario"], id_horario)
+        self.assertEqual(horario_data["estado"], "GENERADO")
+        self.assertEqual(
+            len(horario_data["detalles"]),
+            len(guardar.get_json()["data"]["asignaciones"]),
+        )
+        self.assertEqual(
+            len(horario_data["asignaciones"]),
+            len(guardar.get_json()["data"]["asignaciones"]),
+        )
 
         id_usuario_empleado = self.usuario_empleado.id_usuario
         id_empleado = self.empleado.id_empleado
@@ -200,6 +215,11 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         frontend_code = main_js + template
         self.assertIn("/api/ia/generar-horario", main_js)
         self.assertIn("/api/ia/estado", main_js)
+        self.assertIn("/admin/horarios?id_horario=", main_js)
+        self.assertIn("scheduleIdFromQuery", main_js)
+        self.assertIn("new URLSearchParams(window.location.search)", main_js)
+        self.assertIn("apiGet(`/api/horarios/${idHorario}`)", main_js)
+        self.assertIn("Primero guarda la propuesta generada por IA.", main_js)
         self.assertNotIn("/api/generador-ia/generar-borrador", frontend_code)
         self.assertNotIn("/api/horarios/generar", frontend_code)
 

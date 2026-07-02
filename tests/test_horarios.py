@@ -192,6 +192,26 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["data"]["id_horario"], creado["id_horario"])
 
+    def test_obtener_horario_por_id_incluye_detalles_y_asignaciones(self):
+        creado = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self.crear_detalle(creado["id_horario"])
+
+        response = self.client.get(f"/api/horarios/{creado['id_horario']}")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(data["estado"], "GENERADO")
+        self.assertEqual(data["total_detalles"], 1)
+        self.assertEqual(len(data["detalles"]), 1)
+        self.assertEqual(len(data["asignaciones"]), 1)
+        self.assertEqual(data["asignaciones"][0]["empleado"], "Ana Pérez")
+        self.assertEqual(data["asignaciones"][0]["turno"], "Mañana")
+        self.assertEqual(data["asignaciones"][0]["cargo"], "Enfermería")
+        self.assertEqual(data["asignaciones"][0]["area"], "Emergencia")
+        self.assertEqual(
+            data["detalles"][0]["empleado"]["nombre_completo"], "Ana Pérez"
+        )
+
     def test_actualizar_horario(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.put(

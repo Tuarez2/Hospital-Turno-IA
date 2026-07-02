@@ -1410,10 +1410,10 @@ async function saveAiProposal(button) {
 
 function viewAiSchedule() {
   if (!apiState.aiHorarioId) {
-    showToast("Primero guarda la propuesta para ver el horario generado.");
+    showToast("Primero guarda la propuesta generada por IA.");
     return;
   }
-  window.location.href = "/admin/horarios";
+  window.location.href = `/admin/horarios?id_horario=${encodeURIComponent(apiState.aiHorarioId)}`;
 }
 
 function aiStatusMessage(data) {
@@ -1428,9 +1428,22 @@ function aiStatusMessage(data) {
 }
 
 async function initSchedules() {
+  const idHorario = scheduleIdFromQuery();
+  if (idHorario) {
+    const data = await apiGet(`/api/horarios/${idHorario}`);
+    apiState.horarioId = data.id_horario;
+    renderStoredSchedule(data);
+    return;
+  }
+
   const data = await apiGet("/api/horarios/borrador-actual");
   apiState.horarioId = data.horario?.id_horario;
-  setKpis([data.estado, `${data.cobertura}%`, data.conflictos, data.empleados_asignados]);
+  setScheduleKpis([data.estado, `${data.cobertura}%`, data.conflictos, data.empleados_asignados]);
+  setScheduleHeader(
+    data.horario?.nombre || "Borrador semanal",
+    "Vista de borrador actual para revisión."
+  );
+  enableScheduleDraftActions(true);
   renderScheduleGrid(data.asignaciones || []);
   qsa("[data-toast-message='Horario guardado correctamente']").forEach((button) => {
     button.removeAttribute("data-toast-trigger");
@@ -1442,7 +1455,29 @@ async function initSchedules() {
   });
 }
 
-function renderScheduleGrid(assignments) {
+function renderStoredSchedule(data) {
+  const asignaciones = data.asignaciones || [];
+  const penalizaciones = parseSchedulePenalties(data.penalizaciones);
+  const metricas = penalizaciones.metricas || {};
+  const conflictos = penalizaciones.conflictos || [];
+  const empleadosAsignados = new Set(
+    asignaciones.map((item) => item.id_empleado).filter(Boolean)
+  ).size;
+  setScheduleKpis([
+    data.estado || "GENERADO",
+    metricas.cobertura_porcentaje !== undefined ? `${metricas.cobertura_porcentaje}%` : "No calculada",
+    metricas.conflictos_total ?? conflictos.length ?? 0,
+    empleadosAsignados,
+  ]);
+  setScheduleHeader(
+    `Horario generado por IA #${data.id_horario}`,
+    `${formatDateLabel(data.fecha_inicio)} a ${formatDateLabel(data.fecha_fin)} · Estado real: ${data.estado || "Sin estado"}`
+  );
+  enableScheduleDraftActions(false);
+  renderScheduleGrid(asignaciones, "Este horario no tiene asignaciones registradas.");
+}
+
+function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles") {
   const tbody = qs("tbody");
   if (!tbody) return;
   const turns = [...new Set(assignments.map((item) => item.turno))];
@@ -1455,7 +1490,45 @@ function renderScheduleGrid(assignments) {
         return `<td class="px-3 py-4"><div class="w-52 space-y-2 rounded-xl border ${items.some((item) => item.conflicto) ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-slate-50"} p-3">${items.map((item) => `<button data-assignment-open data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${item.conflicto ? "Conflicto" : "Sin conflicto"}" class="w-full rounded-lg bg-white p-2 text-left" type="button"><span class="block font-extrabold text-slate-900">${escapeHtml(item.empleado)}</span><span class="block text-xs font-semibold text-slate-500">${escapeHtml(item.cargo)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.area)}</span></button>`).join("") || "<span class='text-xs font-bold text-slate-400'>Sin asignación</span>"}</div></td>`;
       }).join("")}
     </tr>
-  `).join("") || emptyRow(8);
+  `).join("") || `<tr><td colspan="8" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(emptyMessage)}</td></tr>`;
+}
+
+function scheduleIdFromQuery() {
+  const value = new URLSearchParams(window.location.search).get("id_horario");
+  if (!/^\d+$/.test(value || "")) return null;
+  return Number(value);
+}
+
+function setScheduleKpis(values) {
+  qsa("[data-schedule-kpi]").forEach((element, index) => {
+    if (values[index] !== undefined) element.textContent = values[index];
+  });
+}
+
+function setScheduleHeader(title, subtitle) {
+  setText("[data-schedule-title]", title);
+  setText("[data-schedule-subtitle]", subtitle);
+}
+
+function enableScheduleDraftActions(enabled) {
+  qsa("[data-schedule-action]").forEach((button) => {
+    button.disabled = !enabled;
+    button.title = enabled ? "" : "Pendiente de implementación";
+  });
+}
+
+function formatDateLabel(value) {
+  return value || "sin fecha";
+}
+
+function parseSchedulePenalties(value) {
+  if (!value) return {};
+  if (typeof value === "object") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return {};
+  }
 }
 
 async function saveScheduleDraft(button) {

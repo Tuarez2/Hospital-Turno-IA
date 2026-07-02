@@ -41,9 +41,10 @@ class HorariosController:
     @staticmethod
     def obtener_horario(id_horario):
         try:
-            horario = HorarioService.obtener_horario_por_id(id_horario)
             return success_response(
-                "Horario obtenido correctamente", horario.to_dict(), 200
+                "Horario obtenido correctamente",
+                HorarioService.obtener_horario_completo(id_horario),
+                200,
             )
         except HorarioServiceError as exc:
             return HorariosController._service_error(exc)
