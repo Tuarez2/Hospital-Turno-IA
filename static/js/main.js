@@ -106,7 +106,7 @@ document.addEventListener("DOMContentLoaded", () => {
       pill.textContent = isActive ? "Inactivo" : "Activo";
       pill.className = `status-pill ${isActive ? "status-danger" : "status-active"}`;
       button.innerHTML = `<span class="material-symbols-outlined text-[20px]">${isActive ? "toggle_off" : "toggle_on"}</span>`;
-      showToast(isActive ? "Registro desactivado visualmente" : "Registro activado visualmente");
+      showToast(isActive ? "Registro desactivado en la interfaz" : "Registro activado en la interfaz");
     });
   });
 
@@ -205,7 +205,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const passwordSave = qs("[data-password-save]");
   if (passwordSave) {
     passwordSave.addEventListener("click", () => {
-      showToast("Contraseña actualizada correctamente");
+      showToast("Cambio de contraseña pendiente de implementación.");
     });
   }
 
@@ -241,7 +241,7 @@ document.addEventListener("DOMContentLoaded", () => {
         status.className = "status-pill status-info";
       }
       suggestion?.classList.add("hidden");
-      showToast("Conflicto resuelto correctamente.");
+      showToast("Conflicto marcado para revisión.");
     });
   });
 
@@ -279,7 +279,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (cargoSave) {
     cargoSave.addEventListener("click", () => {
       const mode = cargoSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Cargo actualizado correctamente" : "Cargo guardado visualmente");
+      showToast(mode === "edit" ? "Cargo actualizado correctamente" : "Cargo guardado correctamente");
     });
   }
 
@@ -315,7 +315,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (availabilitySave) {
     availabilitySave.addEventListener("click", () => {
       const mode = availabilitySave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Disponibilidad actualizada correctamente" : "Disponibilidad registrada visualmente");
+      showToast(mode === "edit" ? "Disponibilidad actualizada correctamente" : "Disponibilidad registrada en la interfaz");
       if (mode === "edit") resetAvailabilityForm();
     });
   }
@@ -335,7 +335,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (preferenceSave) {
     preferenceSave.addEventListener("click", () => {
       const mode = preferenceSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Preferencia actualizada correctamente" : "Preferencia registrada visualmente");
+      showToast(mode === "edit" ? "Preferencia actualizada correctamente" : "Preferencia registrada en la interfaz");
       if (mode === "edit") resetPreferenceForm();
     });
   }
@@ -364,11 +364,11 @@ document.addEventListener("DOMContentLoaded", () => {
         activeConflictCard.classList.add("border-emerald-200", "bg-emerald-50");
         const pill = qs("[data-conflict-status]", activeConflictCard);
         if (pill) {
-          pill.textContent = "Resuelto";
-          pill.className = "status-pill status-active";
+          pill.textContent = "Revisado";
+          pill.className = "status-pill status-info";
         }
       }
-      showToast("Conflicto resuelto correctamente.");
+      showToast("Conflicto marcado para revisión.");
       activeConflictCard = null;
     });
   });
@@ -391,19 +391,19 @@ function prepareEmployeeModal(trigger) {
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar empleado";
   }
   const data = readDataset(trigger);
-  const parts = splitName(data.name || "María Intriago");
+  const parts = splitName(data.name || "");
   setValue("[data-employee-field='firstNames']", data.firstNames || parts.nombres);
   setValue("[data-employee-field='lastNames']", data.lastNames || parts.apellidos);
-  setValue("[data-employee-field='cedula']", data.cedula || "1310000001");
-  setValue("[data-employee-field='phone']", data.phone || "0990000001");
+  setValue("[data-employee-field='cedula']", data.cedula || "");
+  setValue("[data-employee-field='phone']", data.phone || "");
   setValue("[data-employee-field='cargo']", data.cargo || "Enfermera");
   setValue("[data-employee-field='area']", data.area || "Emergencia");
   setValue("[data-employee-field='hours']", data.hours || "40");
   setValue("[data-employee-field='maxHours']", data.maxHours || "48");
   setValue("[data-employee-field='status']", data.status || "Activo");
-  setValue("[data-employee-field='email']", data.email || "maria.intriago@optishift.edu.ec");
-  setValue("[data-employee-field='password']", "Temporal123");
-  setValue("[data-employee-field='confirmPassword']", "Temporal123");
+  setValue("[data-employee-field='email']", data.email || "");
+  setValue("[data-employee-field='password']", "");
+  setValue("[data-employee-field='confirmPassword']", "");
   setChecked("[data-employee-field='forcePasswordChange']", true);
 }
 
@@ -537,7 +537,7 @@ function fillAvailabilityForm(data, mode) {
 
 function resetAvailabilityForm() {
   fillAvailabilityForm({
-    employee: "María Intriago",
+    employee: "",
     day: "Lunes",
     shift: "Mañana",
     status: "Disponible",
@@ -563,7 +563,7 @@ function fillPreferenceForm(data, mode) {
 
 function resetPreferenceForm() {
   fillPreferenceForm({
-    employee: "María Intriago",
+    employee: "",
     type: "Preferencia de turno",
     shift: "Mañana",
     day: "Lunes",

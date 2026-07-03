@@ -20,7 +20,7 @@
     <table class="responsive-table w-full text-left text-sm">
       <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Motivo</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr></thead>
       <tbody class="divide-y divide-slate-100">
-        {% for empleado, fecha, motivo in [("María Intriago", "2026-07-02", "Cita médica"), ("Ana Zambrano", "2026-07-05", "Asunto personal"), ("Luis Vera", "2026-07-08", "Capacitación académica")] %}
+        {% for empleado, fecha, motivo in [("Empleado seleccionado", "2026-07-02", "Cita médica"), ("Empleado Pediatría", "2026-07-05", "Asunto personal"), ("Empleado Hospitalización", "2026-07-08", "Capacitación académica")] %}
         <tr><td class="px-4 py-4 font-bold text-slate-900">{{ empleado }}</td><td class="px-4 py-4 text-slate-600">{{ fecha }}</td><td class="px-4 py-4 text-slate-600">{{ motivo }}</td><td class="px-4 py-4"><span data-status-pill class="status-pill status-warning">Pendiente</span></td><td class="px-4 py-4"><button data-confirm-action="Aprobado" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700" type="button">Aprobar</button><button data-confirm-action="Rechazado" class="ml-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" type="button">Rechazar</button></td></tr>
         {% endfor %}
       </tbody>

@@ -6,24 +6,24 @@
 <section class="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
   <article class="soft-card rounded-xl p-5">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
-      <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-2xl font-extrabold text-white">MI</div>
+      <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-2xl font-extrabold text-white">EA</div>
       <div class="min-w-0 flex-1">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 class="text-xl font-extrabold text-slate-950">María Intriago</h2>
-            <p class="mt-1 text-sm font-semibold text-slate-500">Empleado · Enfermera</p>
+            <h2 class="text-xl font-extrabold text-slate-950">Empleado autenticado</h2>
+            <p class="mt-1 text-sm font-semibold text-slate-500">Información laboral</p>
           </div>
           <span class="status-pill status-active self-start">Activo</span>
         </div>
 
         <div class="mt-6 grid gap-3 md:grid-cols-2">
           {% for label, value in [
-            ("Cargo", "Enfermera"),
-            ("Área principal", "Emergencia"),
-            ("Cédula", "1310000001"),
-            ("Celular", "0990000001"),
-            ("Correo", "maria.intriago@optishift.edu.ec"),
-            ("Horas contratadas", "40 h")
+            ("Cargo", "Sin datos registrados"),
+            ("Área principal", "Sin datos registrados"),
+            ("Cédula", "Sin datos registrados"),
+            ("Celular", "Sin datos registrados"),
+            ("Correo", "Sin datos registrados"),
+            ("Horas contratadas", "Sin datos registrados")
           ] %}
           <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
             <p class="text-xs font-bold uppercase text-slate-500">{{ label }}</p>
@@ -43,7 +43,7 @@
     <div class="flex items-start justify-between gap-4">
       <div>
         <h2 class="text-lg font-extrabold text-slate-950">Acceso al sistema</h2>
-        <p class="mt-1 text-sm text-slate-500">Datos de acceso visuales del MVP.</p>
+        <p class="mt-1 text-sm text-slate-500">Datos de acceso asociados a la sesión.</p>
       </div>
       <span class="material-symbols-outlined rounded-xl bg-blue-50 p-2 text-blue-700">lock</span>
     </div>
@@ -51,15 +51,15 @@
     <div class="mt-5 space-y-3">
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <p class="text-xs font-bold uppercase text-slate-500">Usuario</p>
-        <p class="mt-1 text-sm font-extrabold text-slate-900">maria.intriago</p>
+        <p class="mt-1 text-sm font-extrabold text-slate-900">Sin datos registrados</p>
       </div>
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <p class="text-xs font-bold uppercase text-slate-500">Correo de acceso</p>
-        <a class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:maria.intriago@optishift.edu.ec">maria.intriago@optishift.edu.ec</a>
+        <a class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:">Sin datos registrados</a>
       </div>
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <p class="text-xs font-bold uppercase text-slate-500">Último acceso</p>
-        <p class="mt-1 text-sm font-extrabold text-slate-900">Simulado</p>
+        <p class="mt-1 text-sm font-extrabold text-slate-900">Pendiente de integración</p>
       </div>
     </div>
 
@@ -75,7 +75,7 @@
     <div class="flex items-start justify-between gap-4">
       <div>
         <h2 class="text-xl font-extrabold text-slate-950">Cambiar contraseña</h2>
-        <p class="mt-1 text-sm text-slate-500">Actualización visual para el portal del empleado.</p>
+        <p class="mt-1 text-sm text-slate-500">Esta acción estará disponible en la siguiente fase.</p>
       </div>
       <button data-modal-close class="table-action" type="button" aria-label="Cerrar">
         <span class="material-symbols-outlined">close</span>
@@ -84,19 +84,19 @@
 
     <div class="mt-6 space-y-4">
       <label class="block text-sm font-bold text-slate-700">Contraseña actual
-        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Actual123" autocomplete="current-password"/>
+        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="" autocomplete="current-password"/>
       </label>
       <label class="block text-sm font-bold text-slate-700">Nueva contraseña
-        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Nueva123" autocomplete="new-password"/>
+        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="" autocomplete="new-password"/>
       </label>
       <label class="block text-sm font-bold text-slate-700">Confirmar nueva contraseña
-        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="Nueva123" autocomplete="new-password"/>
+        <input class="mt-2 w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500" type="password" value="" autocomplete="new-password"/>
       </label>
     </div>
 
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600" type="button">Cancelar</button>
-      <button data-password-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar cambio</button>
+      <button data-password-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Entendido</button>
     </div>
   </div>
 </div>

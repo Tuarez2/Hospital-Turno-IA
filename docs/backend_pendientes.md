@@ -13,7 +13,7 @@
 
 ## Pendientes reales
 
-- Reemplazar `/api/generador-ia/generar-borrador` por una integración directa con el algoritmo real o con una etapa de previsualización del algoritmo genético.
+- Mantener `/api/generador-ia/generar-borrador` solo como compatibilidad legacy; el flujo principal actual usa `/api/ia/generar-horario`.
 - Persistir detalles reales al generar borradores desde el Generador IA inicial.
 - Implementar cálculo avanzado de conflictos: descanso mínimo, turnos consecutivos, exceso de horas y preferencias incumplidas.
 - Implementar cálculo formal de cobertura por fecha, área, cargo y turno.
@@ -24,8 +24,8 @@
 - Añadir tests automatizados para los endpoints nuevos de dashboard, permisos, generador IA, portal empleado y borrador actual.
 - Ampliar `PreferenciaTurno` si se necesita registrar preferencias por día o días libres preferidos; el modelo actual solo permite preferir o evitar un turno.
 
-## Mocks controlados
+## Pendientes de integración
 
-- Generación IA inicial: usa datos reales para conteos y crea/reutiliza un horario BORRADOR, pero las métricas son iniciales.
 - Borrador actual: si no existen `horario_detalles`, arma asignaciones temporales con empleados/turnos/áreas reales.
-- Portal empleado: si el usuario autenticado no tiene empleado asociado, usa el primer empleado activo con `mock_controlado: true`.
+- Resolución de conflictos: todavía requiere persistencia formal.
+- Portal empleado: si el usuario autenticado no tiene empleado asociado, responde `EMPLEADO_PROFILE_NOT_FOUND`.

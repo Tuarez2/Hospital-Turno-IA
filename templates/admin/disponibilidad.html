@@ -16,7 +16,7 @@
     <h2 data-availability-title class="text-lg font-extrabold text-slate-950">Nuevo registro</h2>
     <p class="mt-2 text-sm text-slate-500">Esta información será considerada por el Generador IA.</p>
     <div class="mt-5 grid gap-4">
-      <label class="text-sm font-bold text-slate-700">Empleado<select data-availability-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>María Intriago</option><option>Cristhian Tuárez</option><option>Ana Zambrano</option><option>Luis Vera</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Empleado<select data-availability-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Empleado seleccionado</option><option>Empleado UCI</option><option>Empleado Pediatría</option><option>Empleado Hospitalización</option></select></label>
       <label class="text-sm font-bold text-slate-700">Día<select data-availability-field="day" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option></select></label>
       <label class="text-sm font-bold text-slate-700">Turno<select data-availability-field="shift" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Mañana</option><option>Tarde</option><option>Noche</option><option>Refuerzo</option></select></label>
       <label class="text-sm font-bold text-slate-700">Estado<select data-availability-field="status" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Disponible</option><option>No disponible</option></select></label>
@@ -30,7 +30,7 @@
   <article class="soft-card rounded-xl p-5">
     <h2 class="text-lg font-extrabold text-slate-950">Disponibilidad semanal</h2>
     <div class="mt-5 grid gap-3">
-      {% for empleado, dia, turno, estado, observacion in [("María Intriago", "Lunes", "Mañana", "Disponible", "Disponible según registro semanal."), ("Cristhian Tuárez", "Martes", "Noche", "Disponible", "Acepta guardia nocturna."), ("Ana Zambrano", "Miércoles", "Tarde", "No disponible", "Cita médica registrada."), ("Luis Vera", "Viernes", "Noche", "Disponible", "Puede cubrir Hospitalización.")] %}
+      {% for empleado, dia, turno, estado, observacion in [("Empleado seleccionado", "Lunes", "Mañana", "Disponible", "Disponible según registro semanal."), ("Empleado UCI", "Martes", "Noche", "Disponible", "Acepta guardia nocturna."), ("Empleado Pediatría", "Miércoles", "Tarde", "No disponible", "Cita médica registrada."), ("Empleado Hospitalización", "Viernes", "Noche", "Disponible", "Puede cubrir Hospitalización.")] %}
       <div data-card class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
         <div><p class="font-bold text-slate-900">{{ empleado }}</p><p class="text-sm text-slate-500">{{ dia }} · {{ turno }}</p></div>
         <div class="flex items-center gap-2">

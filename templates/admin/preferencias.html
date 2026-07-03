@@ -16,7 +16,7 @@
     <h2 data-preference-title class="text-lg font-extrabold text-slate-950">Nueva preferencia</h2>
     <p class="mt-2 text-sm text-slate-500">Las preferencias ayudan a proponer horarios más justos.</p>
     <div class="mt-5 grid gap-4">
-      <label class="text-sm font-bold text-slate-700">Empleado<select data-preference-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>María Intriago</option><option>Cristhian Tuárez</option><option>Ana Zambrano</option><option>Luis Vera</option></select></label>
+      <label class="text-sm font-bold text-slate-700">Empleado<select data-preference-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Empleado seleccionado</option><option>Empleado UCI</option><option>Empleado Pediatría</option><option>Empleado Hospitalización</option></select></label>
       <label class="text-sm font-bold text-slate-700">Tipo de preferencia<select data-preference-field="type" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Preferencia de turno</option><option>Día libre</option><option>Evitar turno</option></select></label>
       <label class="text-sm font-bold text-slate-700">Turno preferido<select data-preference-field="shift" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Mañana</option><option>Tarde</option><option>Noche</option><option>Refuerzo</option><option>No aplica</option></select></label>
       <label class="text-sm font-bold text-slate-700">Día preferido<select data-preference-field="day" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option><option>No aplica</option></select></label>
@@ -31,7 +31,7 @@
   <article class="soft-card rounded-xl p-5">
     <h2 class="text-lg font-extrabold text-slate-950">Preferencias registradas</h2>
     <div class="mt-5 space-y-3">
-      {% for empleado, tipo, turno, dia, prioridad, detalle in [("María Intriago", "Preferencia de turno", "Mañana", "Lunes", "Alta", "Prefiere turno mañana"), ("Cristhian Tuárez", "Preferencia de turno", "Noche", "No aplica", "Media", "Disponible para noche en UCI"), ("Ana Zambrano", "Día libre", "No aplica", "Viernes", "Alta", "Día libre: viernes"), ("Luis Vera", "Evitar turno", "Noche", "Domingo", "Media", "Evitar doble turno consecutivo")] %}
+      {% for empleado, tipo, turno, dia, prioridad, detalle in [("Empleado seleccionado", "Preferencia de turno", "Mañana", "Lunes", "Alta", "Prefiere turno mañana"), ("Empleado UCI", "Preferencia de turno", "Noche", "No aplica", "Media", "Disponible para noche en UCI"), ("Empleado Pediatría", "Día libre", "No aplica", "Viernes", "Alta", "Día libre: viernes"), ("Empleado Hospitalización", "Evitar turno", "Noche", "Domingo", "Media", "Evitar doble turno consecutivo")] %}
       <div data-card class="rounded-xl border border-slate-100 bg-white p-4">
         <div class="flex items-start justify-between gap-3">
           <div><p class="font-bold text-slate-900">{{ empleado }}</p><p class="mt-1 text-sm text-slate-500">{{ detalle }}</p></div>

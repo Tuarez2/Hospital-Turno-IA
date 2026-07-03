@@ -7,9 +7,8 @@ El backend ya cuenta con un endpoint real de propuesta automatica en
 puro, evalua restricciones con una funcion fitness y devuelve asignaciones,
 metricas y conflictos explicables para revision administrativa.
 
-El generador visible en `/admin/generador-ia` puede seguir usando una capa
-controlada para la experiencia visual, pero el contrato de IA defendible del
-MVP esta en `/api/ia/generar-horario`.
+El generador visible en `/admin/generador-ia` usa el contrato defendible del
+MVP en `/api/ia/generar-horario`.
 
 ## Restricciones duras
 

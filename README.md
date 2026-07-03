@@ -35,11 +35,11 @@ El alcance del proyecto se limita a un producto mínimo viable enfocado en la ge
 
 El frontend vigente en templates Jinja ya consume APIs reales para login por
 correo, dashboard, cargos, áreas dentro de Cargos, turnos, empleados,
-disponibilidad, preferencias, requerimientos, permisos, generador IA inicial,
-horarios en borrador y portal empleado. La generación IA avanzada y la
-resolución formal de conflictos se mantienen como mocks controlados
-documentados en `docs/frontend_actual.md`, `docs/algoritmo_ia.md` y
-`docs/backend_pendientes.md`.
+disponibilidad, preferencias, requerimientos, permisos, generador IA mediante
+`/api/ia/generar-horario`, horarios en borrador y portal empleado. La
+publicación de horarios y la resolución formal de conflictos siguen pendientes
+de implementación y están documentadas en `docs/frontend_actual.md`,
+`docs/algoritmo_ia.md` y `docs/backend_pendientes.md`.
 
 ### Funcionalidades principales
 

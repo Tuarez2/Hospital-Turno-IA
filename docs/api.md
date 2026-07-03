@@ -91,11 +91,13 @@ Retorna conteos y catálogos reales para alimentar el Generador IA.
 
 ### `POST /api/generador-ia/generar-borrador`
 
-Genera un borrador simulado/controlado basado en datos reales disponibles.
-No reemplaza el algoritmo genético real de `/api/horarios/generar`.
+Endpoint legado de compatibilidad para generar un borrador inicial basado en
+datos disponibles. El flujo principal actual del Generador IA usa
+`POST /api/ia/generar-horario`.
 
-Puede recibir `id_area` para limitar el mock a un área activa o `null` para
-todas las áreas. `restricciones` controla las métricas simuladas.
+Puede recibir `id_area` para limitar el borrador a un área activa o `null`
+para todas las áreas. `restricciones` conserva compatibilidad con la pantalla
+anterior.
 
 ```json
 {
@@ -291,13 +293,12 @@ Rechaza una solicitud.
 ### `GET /api/empleado/mi-horario`
 
 Retorna turnos del empleado asociado al usuario autenticado. Si la sesión no
-tiene empleado asociado, usa temporalmente el primer empleado activo y marca
-`mock_controlado: true`.
+tiene empleado asociado, responde `404` con `EMPLEADO_PROFILE_NOT_FOUND`.
 
 ### `GET /api/empleado/mi-perfil`
 
 Retorna datos personales, usuario, cargo, área y horas contratadas del
-empleado autenticado. Usa el mismo fallback controlado que Mi horario.
+empleado autenticado. Requiere que el usuario tenga un empleado asociado.
 
 ### `GET /api/empleado/mis-permisos`
 

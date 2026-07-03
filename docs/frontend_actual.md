@@ -22,7 +22,7 @@ Rama de trabajo: `desarrollo`.
 
 ### Servicios y controladores existentes
 
-Existían servicios/controladores para auth, áreas, cargos, empleados, turnos, disponibilidades, preferencias, requerimientos, horarios y algoritmo. Faltaban servicios/controladores específicos para permisos, dashboard, portal empleado y generador IA mock controlado.
+Existían servicios/controladores para auth, áreas, cargos, empleados, turnos, disponibilidades, preferencias, requerimientos, horarios y algoritmo. Faltaban servicios/controladores específicos para permisos, dashboard, portal empleado y generador IA.
 
 ### Rutas frontend vigentes
 
@@ -40,8 +40,8 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 
 ## Pantallas conectadas
 
-- `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, error visual, botón de mostrar/ocultar contraseña y redirige por rol.
-- `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y resolver conflicto se mantiene visual.
+- `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, mensaje de error, botón de mostrar/ocultar contraseña y redirige por rol.
+- `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y la resolución formal de conflictos sigue pendiente.
 - `/admin/cargos`: lista, crea, edita y cambia estado de cargos con API real. La misma pantalla incluye pestaña/sección para CRUD de áreas hospitalarias.
 - `/admin/turnos`: lista, crea, edita y cambia estado con API real.
 - `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
@@ -49,7 +49,7 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 - `/admin/preferencias`: lista, crea, edita, activa y desactiva preferencias usando `/api/preferencias-turno`; la edición usa PUT sobre el registro existente.
 - `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida requerimientos como restricciones duras.
 - `/admin/permisos`: lista permisos, aprueba/rechaza y permite registrar solicitud manual desde modal.
-- `/admin/generador-ia`: carga datos base reales y genera borrador simulado controlado según área y restricciones seleccionadas.
+- `/admin/generador-ia`: carga datos base reales y genera propuesta con `/api/ia/generar-horario` según la semana seleccionada.
 - `/admin/horarios`: carga borrador actual, confirma guardado, descarta borrador y muestra detalle de asignación antes de resolver conflictos.
 - `/empleado/mi-horario`: consume `/api/empleado/mi-horario`.
 - `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil`.
@@ -59,14 +59,14 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 
 Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargos`, `/api/areas`, `/api/empleados` y `/api/turnos`.
 
-## Mocks controlados que permanecen
+## Pendientes de integración
 
-- Algoritmo IA de `/api/generador-ia/generar-borrador`: devuelve métricas simuladas y crea/reutiliza un horario BORRADOR. Aún no ejecuta optimización real, pero responde a `id_area` y checkboxes de restricciones.
-- `/api/horarios/borrador-actual`: si no hay detalles persistidos, arma una vista semanal simulada con empleados, turnos y áreas reales.
-- Resolver conflicto sigue siendo interacción visual en dashboard/horarios.
-- Cambio de contraseña en Mi perfil sigue visual.
+- `/api/generador-ia/generar-borrador` queda como compatibilidad legacy; el flujo principal actual usa `/api/ia/generar-horario`.
+- `/api/horarios/borrador-actual`: si no hay detalles persistidos, arma una vista semanal preliminar con empleados, turnos y áreas reales.
+- Resolver conflicto en dashboard/horarios marca la revisión en la interfaz; la persistencia formal sigue pendiente.
+- Cambio de contraseña en Mi perfil sigue pendiente de implementación.
 
-## Correcciones visuales globales
+## Correcciones de interfaz globales
 
 - Los textareas tienen `resize: none`, altura controlada y scroll interno.
 - Las tablas usan separación entre filas, hover suave y badges de estado.
