@@ -81,6 +81,32 @@ def empleado_activo(candidato, datos):
     )
 
 
+def turno_activo(candidato, datos):
+    """Valida que cada asignacion use un turno activo cargado para planificar."""
+
+    turnos = _indice_por_id(datos.get("turnos", []), "id_turno")
+    conflictos = []
+    for asignacion in _normalizar_candidato(candidato):
+        id_turno = obtener_valor(asignacion, "id_turno")
+        turno = turnos.get(id_turno)
+        if turno is None or not obtener_valor(turno, "activo", False):
+            conflictos.append(
+                {
+                    "id_turno": id_turno,
+                    "fecha": obtener_valor(asignacion, "fecha"),
+                    "id_empleado": obtener_valor(asignacion, "id_empleado"),
+                }
+            )
+    return _resultado(
+        not conflictos,
+        len(conflictos),
+        "Todos los turnos asignados estan activos"
+        if not conflictos
+        else "Existen asignaciones con turnos inexistentes o inactivos",
+        conflictos=conflictos,
+    )
+
+
 def empleado_compatible_con_requerimiento(candidato, datos):
     """Valida cargo, area y coherencia basica contra el requerimiento."""
 
@@ -264,7 +290,12 @@ def no_exceder_horas_maximas(candidato, datos):
 
 
 def respetar_disponibilidad(candidato, datos):
-    """Una disponibilidad explicita en false bloquea la asignacion."""
+    """Una excepcion administrativa explicita en false bloquea la asignacion.
+
+    La ausencia de registro no se interpreta como falta de disponibilidad: un
+    empleado activo y compatible es asignable por defecto. Un registro en true
+    solo confirma que no hay bloqueo administrativo para ese turno.
+    """
 
     disponibilidades = datos.get("disponibilidades", []) or []
     indice = {}
@@ -295,9 +326,9 @@ def respetar_disponibilidad(candidato, datos):
     return _resultado(
         not conflictos,
         len(conflictos),
-        "Todas las asignaciones respetan disponibilidad registrada"
+        "Todas las asignaciones respetan restricciones administrativas de disponibilidad"
         if not conflictos
-        else "Existen asignaciones en fechas/turnos no disponibles",
+        else "Existen asignaciones bloqueadas por restricciones administrativas de disponibilidad",
         conflictos=conflictos,
     )
 

@@ -386,6 +386,7 @@ class HorarioIaService:
         restricciones = evaluacion["restricciones"]
         return (
             not restricciones["empleado_activo"].get("conflictos")
+            and not restricciones["turno_activo"].get("conflictos")
             and not restricciones["empleado_compatible_con_requerimiento"].get("conflictos")
             and not restricciones["no_solapamiento_turnos"].get("conflictos")
             and not restricciones["no_doble_turno_mismo_dia"].get("conflictos")
@@ -490,11 +491,43 @@ class HorarioIaService:
             if empleados_activos
             else 0
         )
+        resumen = evaluacion.get("resumen", {})
+        preferencias = restricciones["preferencias"]
+        permisos = restricciones["respetar_permisos_aprobados"]
+        hard_checks = (
+            "empleado_activo",
+            "turno_activo",
+            "empleado_compatible_con_requerimiento",
+            "no_solapamiento_turnos",
+            "no_doble_turno_mismo_dia",
+            "respetar_disponibilidad",
+            "respetar_permisos_aprobados",
+            "cubrir_requerimientos_por_cargo",
+            "no_exceder_horas_maximas",
+            "validar_descanso_minimo",
+        )
         return {
             "fitness": evaluacion["fitness"],
             "cobertura_porcentaje": cobertura,
             "conflictos_total": len(conflictos),
             "horas_promedio": horas_promedio,
+            "requerimientos_totales": len(self.datos.get("requerimientos", []) or []),
+            "cupos_requeridos": cupos_requeridos,
+            "cupos_cubiertos": cupos_cubiertos,
+            "restricciones_duras_cumplidas": all(
+                restricciones[name].get("valido", False) for name in hard_checks
+            ),
+            "restricciones_blandas_score": max(
+                0,
+                100 - int(resumen.get("preferencias_incumplidas", 0)) * 10,
+            ),
+            "balance_carga": resumen.get("desequilibrio_carga", 0),
+            "desviacion_horas": resumen.get("desviacion_horas", 0),
+            "distribucion_noches": resumen.get("distribucion_noches", {}),
+            "empleados_sobrecargados": resumen.get("empleados_sobrecargados", []),
+            "permisos_respetados": not permisos.get("conflictos")
+            and not permisos.get("requerimientos_bloqueados"),
+            "preferencias_respetadas": len(preferencias.get("respetadas", [])),
         }
 
     def _formatear_conflictos(self, evaluacion):
@@ -505,9 +538,22 @@ class HorarioIaService:
             conflictos.append(
                 {
                     "tipo": "turno_sin_cubrir",
+                    "codigo": "REQUIREMENT_UNCOVERED",
                     "descripcion": "No se cubren todos los cupos requeridos para el turno",
                     "id_empleado": None,
                     "fecha": item["fecha"],
+                    "severidad": "CRITICA",
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in restricciones["turno_activo"].get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "turno_inactivo",
+                    "descripcion": "La asignacion usa un turno inexistente o inactivo",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
                     "gravedad": "alta",
                     "detalle": item,
                 }
@@ -559,10 +605,11 @@ class HorarioIaService:
         for item in restricciones["respetar_disponibilidad"].get("conflictos", []):
             conflictos.append(
                 {
-                    "tipo": "sin_disponibilidad",
-                    "descripcion": "El empleado no tiene disponibilidad para ese turno",
+                    "tipo": "restriccion_disponibilidad_administrativa",
+                    "descripcion": "El empleado tiene una restriccion administrativa que impide asignarlo a ese turno",
                     "id_empleado": item.get("id_empleado"),
                     "fecha": item.get("fecha"),
+                    "severidad": "CRITICA",
                     "gravedad": "alta",
                     "detalle": item,
                 }

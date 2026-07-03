@@ -9,9 +9,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 from database.connection import db
 from models.cargo import Cargo
+from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
+from models.preferencia_turno import PreferenciaTurno
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.solicitud_permiso import SolicitudPermiso
@@ -201,10 +203,90 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertIn("cobertura_porcentaje", data["metricas"])
         self.assertIn("conflictos_total", data["metricas"])
         self.assertIn("horas_promedio", data["metricas"])
+        self.assertIn("restricciones_duras_cumplidas", data["metricas"])
+        self.assertIn("restricciones_blandas_score", data["metricas"])
+        self.assertIn("balance_carga", data["metricas"])
+        self.assertIn("desviacion_horas", data["metricas"])
+        self.assertIn("distribucion_noches", data["metricas"])
+        self.assertIn("empleados_sobrecargados", data["metricas"])
         self.assertEqual(len(data["asignaciones"]), 1)
         self.assertEqual(data["asignaciones"][0]["estado"], "propuesto")
         self.assertFalse(data["guardado"])
         self.assertNotIn("id_horario", data)
+
+    def test_sin_disponibilidad_registrada_empleado_compatible_es_asignable(self):
+        self.empleado_b.activo = False
+        self._requerimiento()
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 1)
+        self.assertEqual(asignaciones[0]["id_empleado"], self.empleado_a.id_empleado)
+
+    def test_disponibilidad_false_bloquea_asignacion(self):
+        self._requerimiento()
+        db.session.add(
+            Disponibilidad(
+                id_empleado=self.empleado_a.id_empleado,
+                fecha=date(2026, 7, 1),
+                id_turno=self.turno_manana.id_turno,
+                disponible=False,
+                motivo="Bloqueo administrativo",
+            )
+        )
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 1)
+        self.assertEqual(asignaciones[0]["id_empleado"], self.empleado_b.id_empleado)
+
+    def test_preferencia_evitar_penaliza_pero_no_bloquea_cobertura(self):
+        self.empleado_b.activo = False
+        self._requerimiento()
+        db.session.add(
+            PreferenciaTurno(
+                id_empleado=self.empleado_a.id_empleado,
+                id_turno=self.turno_manana.id_turno,
+                tipo_preferencia="EVITAR",
+                peso=3,
+                activo=True,
+            )
+        )
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(len(data["asignaciones"]), 1)
+        self.assertEqual(data["asignaciones"][0]["id_empleado"], self.empleado_a.id_empleado)
+        self.assertEqual(data["metricas"]["cobertura_porcentaje"], 100)
+        self.assertTrue(
+            any(conflicto["tipo"] == "preferencia_ignorada" for conflicto in data["conflictos"])
+        )
+
+    def test_horas_maximas_no_se_superan_si_hay_alternativa(self):
+        self.empleado_a.horas_maximas_semana = Decimal("8.00")
+        self.empleado_b.horas_maximas_semana = Decimal("8.00")
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._requerimiento(fecha=date(2026, 7, 2))
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        conteo = {}
+        for asignacion in asignaciones:
+            conteo[asignacion["id_empleado"]] = conteo.get(asignacion["id_empleado"], 0) + 1
+        self.assertEqual(len(asignaciones), 2)
+        self.assertTrue(all(cantidad <= 1 for cantidad in conteo.values()))
 
     def test_endpoint_guarda_resultado_cuando_se_solicita(self):
         self._requerimiento()

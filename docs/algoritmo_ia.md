@@ -10,6 +10,13 @@ metricas y conflictos explicables para revision administrativa.
 El generador visible en `/admin/generador-ia` usa el contrato defendible del
 MVP en `/api/ia/generar-horario`.
 
+La interpretacion oficial para el MVP es hospitalaria: el empleado no decide
+libremente si trabaja cada turno. La IA parte de empleados activos,
+contratos/horas, cargo, area, turnos activos, requerimientos de cobertura,
+permisos aprobados y reglas laborales. Las disponibilidades se usan como
+restricciones o excepciones administrativas; las preferencias se tratan como
+señales blandas.
+
 ## Restricciones duras
 
 - Cumplir requerimientos mínimos por área, cargo y turno.
@@ -18,26 +25,40 @@ MVP en `/api/ia/generar-horario`.
 - No asignar turnos inactivos.
 - No asignar dos turnos al mismo empleado en la misma fecha.
 - No superar horas máximas semanales.
-- Respetar disponibilidad explicita marcada como no disponible.
+- Respetar disponibilidad explicita marcada como no disponible o no asignable.
 - Respetar permisos aprobados como fechas no disponibles.
+- Reportar requerimientos sin cobertura como conflicto critico
+  `REQUIREMENT_UNCOVERED`.
 
 El incumplimiento de una restricción dura debe reportarse como conflicto antes
 de guardar un horario como versión final.
 
 ## Restricciones blandas
 
-- Priorizar preferencias.
-- Balancear carga horaria.
+- Considerar preferencias de turno sin sacrificar cobertura.
+- Balancear carga horaria entre empleados del mismo cargo y area.
+- Penalizar exceso de noches y fines de semana.
+- Penalizar desviacion importante frente a horas contratadas.
 - Reducir conflictos.
-- Respetar disponibilidad cuando sea posible, según configuración.
 - Evitar turnos repetitivos.
 
 Las restricciones blandas reducen la calidad de la propuesta, pero no siempre
 invalidan el horario.
 
+## Metricas explicables
+
+La respuesta de `/api/ia/generar-horario` conserva `asignaciones`,
+`conflictos`, `metricas`, `fitness`, `cobertura_porcentaje` y
+`conflictos_total`. Ademas puede exponer `restricciones_duras_cumplidas`,
+`restricciones_blandas_score`, `balance_carga`, `desviacion_horas`,
+`distribucion_noches`, `empleados_sobrecargados`, `permisos_respetados` y
+`preferencias_respetadas` para explicar por que una propuesta es aceptable o
+requiere revision.
+
 ## Pendiente para IA real
 
 - Persistir resolución formal de conflictos.
-- Convertir los checkboxes del generador en parámetros del algoritmo real.
-- Sincronizar completamente la pantalla `/admin/generador-ia` con las metricas
-  reales del endpoint IA.
+- Convertir los checkboxes informativos del generador en parámetros reales solo
+  si se decide que administración puede cambiar esos pesos.
+- Modelar reemplazos entre cargos equivalentes y reglas sindicales/locales más
+  detalladas.

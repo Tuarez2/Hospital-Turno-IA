@@ -44,6 +44,13 @@ OptiShift_AI/
 a la demostración. `test_estructura_backend.py` comprueba imports, rutas
 obligatorias y duplicados de método/ruta.
 
+El flujo IA defendible para la demo es `POST /api/ia/generar-horario` y vive en
+`services/ia/`. Interpreta disponibilidades como restricciones administrativas,
+permisos aprobados como bloqueos duros y preferencias como penalizaciones
+blandas. El directorio `algorithms/` y `services/algoritmo_service.py` se
+mantienen para compatibilidad con pruebas y endpoints legacy, pero no son el
+camino principal de generación.
+
 ## Blueprints registrados
 
 `app.py` registra autenticación, áreas, cargos, empleados, turnos,

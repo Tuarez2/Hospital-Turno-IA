@@ -3,8 +3,9 @@
 ## Que hace
 
 El modulo IA propone horarios hospitalarios 24/7 para un rango de fechas usando
-una aproximacion evolutiva simple en Python puro. No usa TensorFlow, PyTorch,
-scikit-learn ni dependencias pesadas.
+una aproximacion evolutiva simple en Python puro. Planifica desde la necesidad
+operativa: requerimientos, cargos, areas, permisos aprobados, reglas laborales
+y equidad. No usa TensorFlow, PyTorch, scikit-learn ni dependencias pesadas.
 
 El flujo principal esta en:
 
@@ -35,6 +36,12 @@ al empleado dentro del rango aprobado del permiso. Los permisos `PENDIENTE` y
 `RECHAZADO` no bloquean la generacion. Si todos los empleados elegibles para un
 requerimiento tienen permiso aprobado, la propuesta reporta un conflicto
 `PERMISO_APROBADO_CONFLICT` de severidad `CRITICA`.
+
+Las disponibilidades no se interpretan como autogestion diaria del empleado.
+La ausencia de registros no bloquea al empleado; `disponible=false` representa
+una excepcion administrativa dura y `disponible=true` solo confirma que no hay
+bloqueo puntual. Las preferencias de turno son blandas: penalizan, pero no
+invalidan una asignacion necesaria para cubrir el hospital.
 
 Request:
 
@@ -70,7 +77,15 @@ Response:
       "fitness": 0,
       "cobertura_porcentaje": 100,
       "conflictos_total": 0,
-      "horas_promedio": 40
+      "horas_promedio": 40,
+      "restricciones_duras_cumplidas": true,
+      "restricciones_blandas_score": 100,
+      "balance_carga": 0,
+      "desviacion_horas": 0,
+      "distribucion_noches": {},
+      "empleados_sobrecargados": [],
+      "permisos_respetados": true,
+      "preferencias_respetadas": 0
     },
     "asignaciones": [
       {
@@ -128,6 +143,9 @@ fitness =
   + descanso_incumplido * 400
   + preferencias_incumplidas * 50
   + desequilibrio_carga * 20
+  + desviacion_horas_contratadas * 8
+  + noches_excesivas * 30
+  + fines_semana_excesivos * 25
 ```
 
 Los pesos altos protegen seguridad y cobertura. Las preferencias tienen menor
@@ -144,12 +162,15 @@ operativos.
 - Respetar permisos aprobados como fechas no disponibles.
 - No superar horas maximas semanales cuando sea posible.
 - Respetar descanso minimo entre turnos cuando sea posible.
-- Cubrir la mayor cantidad posible de cupos requeridos.
+- Reportar como criticos los requerimientos que no logren cobertura minima.
 
 ## Restricciones suaves
 
 - Evitar turnos marcados como `EVITAR` en preferencias.
-- Balancear carga horaria entre empleados activos.
+- Contabilizar turnos `PREFERIDO` respetados.
+- Balancear carga horaria entre empleados del mismo cargo y area.
+- Penalizar desviacion frente a horas contratadas cuando hay necesidad.
+- Penalizar exceso de noches y fines de semana.
 - Minimizar conflictos.
 
 Las restricciones suaves no bloquean la propuesta; aparecen como penalizacion

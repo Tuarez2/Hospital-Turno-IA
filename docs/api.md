@@ -127,9 +127,12 @@ Problema optimizado:
 - Función objetivo: minimizar penalizaciones; menor `mejor_fitness` significa
   mejor propuesta.
 - Restricciones duras: empleado activo, turno activo, cargo/area compatible,
-  no doble turno en la misma fecha, disponibilidad explicita, permisos
-  aprobados, horas maximas semanales, descanso minimo y cobertura por cargo.
-- Restricciones blandas: preferencias de turno y equilibrio de carga.
+  no doble turno en la misma fecha, disponibilidad administrativa explicita
+  marcada como no asignable, permisos aprobados, horas maximas semanales,
+  descanso minimo y cobertura por cargo/area.
+- Restricciones blandas: preferencias de turno, desviacion contra horas
+  contratadas, noches, fines de semana y equilibrio de carga entre empleados
+  del mismo cargo/area.
 - Método: algoritmo genético con población inicial, evaluación por fitness,
   selección por torneo, cruce, mutación, elitismo y reparación de candidatos.
 
@@ -143,10 +146,17 @@ fitness =
   + descanso_incumplido * 400
   + preferencias_incumplidas * 50
   + desequilibrio_carga * 20
+  + desviacion_horas_contratadas * 8
+  + noches_excesivas * 30
+  + fines_semana_excesivos * 25
 ```
 
 Los pesos grandes protegen restricciones duras; las preferencias tienen menor
 peso porque son deseables, pero no deben superar cobertura ni seguridad.
+La IA no requiere que cada empleado declare disponibilidad diaria: por defecto,
+un empleado activo y compatible puede ser asignado salvo que exista un permiso
+aprobado, una restriccion administrativa explicita o una restriccion laboral
+dura que lo impida.
 
 ### `POST /api/ia/generar-horario`
 
@@ -193,7 +203,15 @@ Respuesta exitosa:
       "fitness": 0,
       "cobertura_porcentaje": 100,
       "conflictos_total": 0,
-      "horas_promedio": 40
+      "horas_promedio": 40,
+      "restricciones_duras_cumplidas": true,
+      "restricciones_blandas_score": 100,
+      "balance_carga": 0,
+      "desviacion_horas": 0,
+      "distribucion_noches": {},
+      "empleados_sobrecargados": [],
+      "permisos_respetados": true,
+      "preferencias_respetadas": 0
     },
     "asignaciones": [
       {
@@ -624,9 +642,13 @@ se conservan en la base de datos.
 
 ## Disponibilidades
 
-Una disponibilidad indica si un empleado puede ser asignado a un turno en
-una fecha concreta. No puede existir más de un registro para la misma
-combinación de empleado, fecha y turno.
+Una disponibilidad representa una restriccion o excepcion administrativa para
+un empleado, fecha y turno. La ausencia de registros no significa que el
+empleado no pueda trabajar: la IA considera asignable a un empleado activo,
+compatible y sin bloqueos. Un registro explicito con `disponible=false`
+bloquea la asignacion; `disponible=true` confirma que no hay bloqueo puntual,
+pero no es requisito para ser asignado. No puede existir más de un registro
+para la misma combinación de empleado, fecha y turno.
 
 ### `GET /api/disponibilidades`
 

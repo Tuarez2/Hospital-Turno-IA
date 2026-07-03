@@ -1,6 +1,6 @@
 # OptiShift AI
 
-**OptiShift AI** es un sistema web inteligente para la asignación automática de turnos de personal en entornos 24/7, desarrollado como proyecto académico de Inteligencia Artificial. El sistema utiliza una metaheurística basada en **algoritmo genético** para generar horarios considerando restricciones como descanso mínimo, disponibilidad, horas máximas semanales y compatibilidad entre cargos/habilidades de los empleados.
+**OptiShift AI** es un sistema web inteligente para la asignación automática de turnos de personal en entornos 24/7, desarrollado como proyecto académico de Inteligencia Artificial. El sistema utiliza una metaheurística basada en **algoritmo genético** para generar horarios considerando cobertura hospitalaria, cargos, áreas, permisos aprobados, descanso mínimo, disponibilidad administrativa, horas máximas semanales, preferencias blandas y equidad de carga.
 
 El proyecto está orientado a escenarios donde la planificación manual de turnos puede generar sobrecarga laboral, errores de asignación o incumplimiento de restricciones operativas.
 
@@ -50,7 +50,7 @@ de conflictos sigue pendiente y está documentada en `docs/frontend_actual.md`,
 * Gestión de cargos o habilidades principales.
 * Gestión de empleados.
 * Gestión de turnos.
-* Registro de disponibilidad de empleados.
+* Registro de disponibilidades como restricciones o excepciones administrativas.
 * Registro y aprobación/rechazo de permisos.
 * Registro de requerimientos de personal por fecha, turno, cargo y área.
 * Generación automática de horarios mediante algoritmo genético, bloqueando
@@ -121,17 +121,19 @@ El algoritmo evalúa cada solución mediante una función fitness, penalizando i
 
 * No asignar empleados inactivos.
 * No asignar empleados a cargos incompatibles.
+* No asignar turnos inactivos.
 * No asignar un empleado a dos turnos solapados.
 * Respetar el descanso mínimo entre turnos.
 * No superar las horas máximas semanales.
 * Cubrir la cantidad mínima requerida por turno y cargo.
-* Considerar la disponibilidad del empleado.
+* Respetar permisos aprobados y restricciones administrativas de disponibilidad.
 
 #### Restricciones blandas
 
-* Respetar preferencias de turno.
-* Balancear la carga laboral.
+* Considerar preferencias de turno sin bloquear la cobertura.
+* Balancear la carga laboral entre empleados del mismo cargo y área.
 * Reducir exceso de turnos nocturnos.
+* Reducir exceso de fines de semana.
 * Evitar asignaciones poco convenientes cuando existan mejores alternativas.
 
 ---
@@ -203,13 +205,18 @@ También permite manejar turnos que cruzan la medianoche.
 
 ### Disponibilidades
 
-Indica si un empleado está disponible o no para trabajar en una fecha y turno específicos.
+Representa restricciones o excepciones administrativas para una fecha y turno
+específicos. La ausencia de una disponibilidad registrada no impide asignar a
+un empleado activo y compatible; un registro explícito con `disponible=false`
+sí bloquea esa asignación para la IA.
 
 ### Preferencias de turno
 
 Permite registrar preferencias del empleado respecto a determinados turnos.
 
 Estas preferencias se consideran restricciones blandas dentro del algoritmo.
+Si una preferencia entra en conflicto con la cobertura hospitalaria y las
+restricciones duras, prevalece la cobertura.
 
 ### Requerimientos de turno
 
@@ -468,7 +475,7 @@ El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`
 3. Registra áreas hospitalarias.
 4. Registra empleados con cargo y área principal.
 5. Registra turnos.
-6. Define disponibilidad de empleados.
+6. Registra disponibilidades solo cuando existan restricciones o excepciones administrativas.
 7. Define requerimientos de cobertura por fecha, turno, cargo y área.
 8. Ejecuta el algoritmo genético.
 9. El sistema genera una propuesta de horario.
@@ -665,7 +672,7 @@ python tests/test_auth.py
 
 El proyecto puede presentarse como:
 
-> Sistema inteligente de asignación automática de turnos 24/7 mediante algoritmo genético, considerando restricciones de descanso, disponibilidad, horas máximas y compatibilidad entre cargos del personal.
+> Sistema inteligente de asignación automática de turnos 24/7 mediante algoritmo genético, considerando cobertura hospitalaria, permisos aprobados, descanso, horas máximas, compatibilidad entre cargos/áreas, preferencias blandas y equidad de carga.
 
 El valor principal del proyecto no está en ser un sistema administrativo completo, sino en demostrar cómo una metaheurística puede apoyar la toma de decisiones en la planificación de turnos.
 
