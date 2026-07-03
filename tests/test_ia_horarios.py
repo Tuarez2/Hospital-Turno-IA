@@ -14,6 +14,7 @@ from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
+from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
 from services.ia.horario_ia_service import HorarioIaService
@@ -121,6 +122,25 @@ class IaHorariosApiTestCase(unittest.TestCase):
         db.session.commit()
         return requerimiento
 
+    def _permiso(
+        self,
+        empleado,
+        estado="APROBADO",
+        fecha_inicio=date(2026, 7, 1),
+        fecha_fin=date(2026, 7, 1),
+    ):
+        permiso = SolicitudPermiso(
+            id_empleado=empleado.id_empleado,
+            tipo="Permiso personal",
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            motivo="Prueba IA",
+            estado=estado,
+        )
+        db.session.add(permiso)
+        db.session.commit()
+        return permiso
+
     def _body(self, **changes):
         body = {
             "fecha_inicio": "2026-07-01",
@@ -206,6 +226,96 @@ class IaHorariosApiTestCase(unittest.TestCase):
             id_horario=data["id_horario"]
         ).all()
         self.assertEqual(len(detalles), len(data["asignaciones"]))
+
+    def test_permiso_aprobado_bloquea_asignacion_si_hay_alternativa(self):
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._permiso(self.empleado_a, fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 1))
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 1)
+        self.assertEqual(asignaciones[0]["id_empleado"], self.empleado_b.id_empleado)
+        self.assertEqual(asignaciones[0]["fecha"], "2026-07-01")
+
+    def test_permiso_aprobado_bloquea_todo_su_rango(self):
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._requerimiento(fecha=date(2026, 7, 2))
+        self._permiso(self.empleado_a, fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 2))
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 2)
+        self.assertTrue(
+            all(item["id_empleado"] == self.empleado_b.id_empleado for item in asignaciones)
+        )
+
+    def test_permiso_pendiente_o_rechazado_no_bloquea_ia(self):
+        self.empleado_b.activo = False
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._requerimiento(fecha=date(2026, 7, 2))
+        self._permiso(self.empleado_a, estado="PENDIENTE", fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 1))
+        self._permiso(self.empleado_a, estado="RECHAZADO", fecha_inicio=date(2026, 7, 2), fecha_fin=date(2026, 7, 2))
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 2)
+        self.assertTrue(
+            all(item["id_empleado"] == self.empleado_a.id_empleado for item in asignaciones)
+        )
+
+    def test_permiso_aprobado_fuera_del_rango_no_afecta_generacion(self):
+        self.empleado_b.activo = False
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._permiso(self.empleado_a, fecha_inicio=date(2026, 8, 1), fecha_fin=date(2026, 8, 2))
+        db.session.commit()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 1)
+        self.assertEqual(asignaciones[0]["id_empleado"], self.empleado_a.id_empleado)
+
+    def test_reporta_conflicto_si_todos_los_elegibles_tienen_permiso_aprobado(self):
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._permiso(self.empleado_a, fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 1))
+        self._permiso(self.empleado_b, fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 1))
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(data["asignaciones"], [])
+        self.assertTrue(
+            any(
+                conflicto["tipo"] == "PERMISO_APROBADO_CONFLICT"
+                and conflicto["severidad"] == "CRITICA"
+                for conflicto in data["conflictos"]
+            )
+        )
+
+    def test_guardar_resultado_no_persiste_asignacion_con_permiso_si_hay_alternativa(self):
+        self._requerimiento(fecha=date(2026, 7, 1))
+        self._permiso(self.empleado_a, fecha_inicio=date(2026, 7, 1), fecha_fin=date(2026, 7, 1))
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        detalles = HorarioDetalle.query.filter_by(id_horario=data["id_horario"]).all()
+        self.assertEqual(len(detalles), 1)
+        self.assertEqual(detalles[0].id_empleado, self.empleado_b.id_empleado)
+        self.assertNotEqual(detalles[0].id_empleado, self.empleado_a.id_empleado)
 
     def test_algoritmo_no_asigna_doble_turno_al_mismo_empleado_mismo_dia(self):
         self.empleado_b.activo = False

@@ -50,8 +50,10 @@ de implementación y están documentadas en `docs/frontend_actual.md`,
 * Gestión de empleados.
 * Gestión de turnos.
 * Registro de disponibilidad de empleados.
+* Registro y aprobación/rechazo de permisos.
 * Registro de requerimientos de personal por fecha, turno, cargo y área.
-* Generación automática de horarios mediante algoritmo genético.
+* Generación automática de horarios mediante algoritmo genético, bloqueando
+  asignaciones en fechas con permisos aprobados.
 * Visualización del horario generado.
 * Almacenamiento del resultado en base de datos.
 

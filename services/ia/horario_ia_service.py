@@ -19,6 +19,7 @@ from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.preferencia_turno import PreferenciaTurno
 from models.requerimiento_turno import RequerimientoTurno
+from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from services.ia.constraints import normalizar_fecha, obtener_valor
 from services.ia.fitness import evaluar_horario
@@ -197,6 +198,12 @@ class HorarioIaService:
             PreferenciaTurno.activo.is_(True),
             PreferenciaTurno.id_empleado.in_(ids_empleados),
         ).all()
+        permisos_aprobados = SolicitudPermiso.query.filter(
+            SolicitudPermiso.estado == "APROBADO",
+            SolicitudPermiso.id_empleado.in_(ids_empleados),
+            SolicitudPermiso.fecha_inicio <= self.fecha_fin,
+            SolicitudPermiso.fecha_fin >= self.fecha_inicio,
+        ).all()
 
         self.datos = {
             "fecha_inicio": self.fecha_inicio,
@@ -205,6 +212,7 @@ class HorarioIaService:
             "turnos": turnos,
             "disponibilidades": disponibilidades,
             "preferencias": preferencias,
+            "permisos_aprobados": permisos_aprobados,
             "requerimientos": requerimientos,
             "descanso_minimo_horas": 12,
         }
@@ -369,16 +377,22 @@ class HorarioIaService:
         empleado_area = obtener_valor(empleado, "id_area")
         if id_area_req is not None and empleado_area is not None and empleado_area != id_area_req:
             return False
-        return self._disponible(self._crear_asignacion(requerimiento, empleado))
+        asignacion = self._crear_asignacion(requerimiento, empleado)
+        return self._disponible(asignacion) and self._sin_permiso_aprobado(asignacion)
 
     def _no_genera_conflicto(self, asignacion, existentes):
         prueba = existentes + [asignacion]
         evaluacion = evaluar_horario(prueba, self.datos)
-        resumen = evaluacion["resumen"]
+        restricciones = evaluacion["restricciones"]
         return (
-            resumen["conflictos"] == 0
-            and resumen["exceso_horas"] == 0
-            and resumen["descanso_incumplido"] == 0
+            not restricciones["empleado_activo"].get("conflictos")
+            and not restricciones["empleado_compatible_con_requerimiento"].get("conflictos")
+            and not restricciones["no_solapamiento_turnos"].get("conflictos")
+            and not restricciones["no_doble_turno_mismo_dia"].get("conflictos")
+            and not restricciones["respetar_disponibilidad"].get("conflictos")
+            and not restricciones["respetar_permisos_aprobados"].get("conflictos")
+            and not restricciones["no_exceder_horas_maximas"].get("excesos")
+            and not restricciones["validar_descanso_minimo"].get("conflictos")
         )
 
     def _disponible(self, asignacion):
@@ -392,6 +406,20 @@ class HorarioIaService:
                 == obtener_valor(asignacion, "id_turno")
             ):
                 return bool(obtener_valor(disponibilidad, "disponible", True))
+        return True
+
+    def _sin_permiso_aprobado(self, asignacion):
+        fecha = normalizar_fecha(obtener_valor(asignacion, "fecha"))
+        id_empleado = obtener_valor(asignacion, "id_empleado")
+        for permiso in self.datos.get("permisos_aprobados", []):
+            if obtener_valor(permiso, "id_empleado") != id_empleado:
+                continue
+            if (
+                normalizar_fecha(obtener_valor(permiso, "fecha_inicio"))
+                <= fecha
+                <= normalizar_fecha(obtener_valor(permiso, "fecha_fin"))
+            ):
+                return False
         return True
 
     def _formatear_respuesta(self, candidato, evaluacion):
@@ -534,6 +562,33 @@ class HorarioIaService:
                     "tipo": "sin_disponibilidad",
                     "descripcion": "El empleado no tiene disponibilidad para ese turno",
                     "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        permisos = restricciones["respetar_permisos_aprobados"]
+        for item in permisos.get("conflictos", []):
+            conflictos.append(
+                {
+                    "tipo": "PERMISO_APROBADO_CONFLICT",
+                    "descripcion": "Empleado con permiso aprobado asignado en fecha no disponible.",
+                    "mensaje": "Empleado con permiso aprobado asignado en fecha no disponible.",
+                    "severidad": "CRITICA",
+                    "id_empleado": item.get("id_empleado"),
+                    "fecha": item.get("fecha"),
+                    "gravedad": "alta",
+                    "detalle": item,
+                }
+            )
+        for item in permisos.get("requerimientos_bloqueados", []):
+            conflictos.append(
+                {
+                    "tipo": "PERMISO_APROBADO_CONFLICT",
+                    "descripcion": "Empleado con permiso aprobado asignado en fecha no disponible.",
+                    "mensaje": "Empleado con permiso aprobado asignado en fecha no disponible.",
+                    "severidad": "CRITICA",
+                    "id_empleado": None,
                     "fecha": item.get("fecha"),
                     "gravedad": "alta",
                     "detalle": item,

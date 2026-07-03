@@ -19,7 +19,6 @@ El flujo principal esta en:
 - No aprende automaticamente de historiales reales.
 - No optimiza con modelos predictivos.
 - No modela reemplazos entre cargos equivalentes.
-- No incorpora permisos aprobados como bloqueo duro dentro de este endpoint.
 - No garantiza una solucion perfecta si los datos disponibles no alcanzan para
   cubrir todos los requerimientos.
 
@@ -30,6 +29,12 @@ El flujo principal esta en:
 Genera una propuesta. Si `guardar_resultado` es `false`, no persiste nada. Si
 `guardar_resultado` es `true`, guarda una cabecera `Horario` y sus
 `HorarioDetalle` propuestos usando los modelos existentes.
+
+Los permisos con estado `APROBADO` son restriccion dura: la IA no debe asignar
+al empleado dentro del rango aprobado del permiso. Los permisos `PENDIENTE` y
+`RECHAZADO` no bloquean la generacion. Si todos los empleados elegibles para un
+requerimiento tienen permiso aprobado, la propuesta reporta un conflicto
+`PERMISO_APROBADO_CONFLICT` de severidad `CRITICA`.
 
 Request:
 
@@ -136,6 +141,7 @@ operativos.
 - Respetar cargo y area del requerimiento.
 - No asignar dos turnos al mismo empleado en la misma fecha.
 - Respetar disponibilidades explicitas marcadas como no disponibles.
+- Respetar permisos aprobados como fechas no disponibles.
 - No superar horas maximas semanales cuando sea posible.
 - Respetar descanso minimo entre turnos cuando sea posible.
 - Cubrir la mayor cantidad posible de cupos requeridos.

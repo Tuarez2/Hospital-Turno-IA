@@ -127,8 +127,8 @@ Problema optimizado:
 - Función objetivo: minimizar penalizaciones; menor `mejor_fitness` significa
   mejor propuesta.
 - Restricciones duras: empleado activo, turno activo, cargo/area compatible,
-  no doble turno en la misma fecha, disponibilidad explicita, horas maximas
-  semanales, descanso minimo y cobertura por cargo.
+  no doble turno en la misma fecha, disponibilidad explicita, permisos
+  aprobados, horas maximas semanales, descanso minimo y cobertura por cargo.
 - Restricciones blandas: preferencias de turno y equilibrio de carga.
 - Método: algoritmo genético con población inicial, evaluación por fitness,
   selección por torneo, cruce, mutación, elitismo y reparación de candidatos.
@@ -171,6 +171,13 @@ Los parametros opcionales son `guardar_resultado`, `nombre`,
 `tamano_poblacion`, `generaciones`, `probabilidad_mutacion`, `elite_size` y
 `semilla_random`.
 
+Los permisos con estado `APROBADO` bloquean asignaciones de la IA durante todo
+su rango (`fecha_inicio <= fecha_turno <= fecha_fin`). Los permisos
+`PENDIENTE` o `RECHAZADO` no bloquean la generacion. Si no existe alternativa
+para cubrir un requerimiento porque todos los empleados elegibles tienen
+permiso aprobado, el endpoint conserva la compatibilidad de respuesta y agrega
+un conflicto en `conflictos`.
+
 Respuesta exitosa:
 
 ```json
@@ -203,6 +210,18 @@ Respuesta exitosa:
     "conflictos": [],
     "guardado": false
   }
+}
+```
+
+Ejemplo de conflicto por permiso aprobado:
+
+```json
+{
+  "tipo": "PERMISO_APROBADO_CONFLICT",
+  "severidad": "CRITICA",
+  "mensaje": "Empleado con permiso aprobado asignado en fecha no disponible.",
+  "id_empleado": 3,
+  "fecha": "2026-07-10"
 }
 ```
 

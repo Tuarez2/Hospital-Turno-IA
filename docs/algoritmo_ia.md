@@ -19,6 +19,7 @@ MVP en `/api/ia/generar-horario`.
 - No asignar dos turnos al mismo empleado en la misma fecha.
 - No superar horas máximas semanales.
 - Respetar disponibilidad explicita marcada como no disponible.
+- Respetar permisos aprobados como fechas no disponibles.
 
 El incumplimiento de una restricción dura debe reportarse como conflicto antes
 de guardar un horario como versión final.
@@ -36,7 +37,6 @@ invalidan el horario.
 
 ## Pendiente para IA real
 
-- Integrar permisos aprobados como bloqueo duro dentro del scheduler.
 - Persistir resolución formal de conflictos.
 - Convertir los checkboxes del generador en parámetros del algoritmo real.
 - Sincronizar completamente la pantalla `/admin/generador-ia` con las metricas

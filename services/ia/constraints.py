@@ -302,6 +302,93 @@ def respetar_disponibilidad(candidato, datos):
     )
 
 
+def respetar_permisos_aprobados(candidato, datos):
+    """Un permiso aprobado bloquea asignaciones durante todo su rango."""
+
+    permisos = datos.get("permisos_aprobados", []) or []
+    empleados = _indice_por_id(datos.get("empleados", []), "id_empleado")
+    turnos = _indice_por_id(datos.get("turnos", []), "id_turno")
+    bloqueos = defaultdict(list)
+    for permiso in permisos:
+        id_empleado = obtener_valor(permiso, "id_empleado")
+        fecha_inicio = normalizar_fecha(obtener_valor(permiso, "fecha_inicio"))
+        fecha_fin = normalizar_fecha(obtener_valor(permiso, "fecha_fin"))
+        bloqueos[id_empleado].append((fecha_inicio, fecha_fin, permiso))
+
+    conflictos = []
+    for asignacion in _normalizar_candidato(candidato):
+        id_empleado = obtener_valor(asignacion, "id_empleado")
+        fecha = normalizar_fecha(obtener_valor(asignacion, "fecha"))
+        for fecha_inicio, fecha_fin, permiso in bloqueos.get(id_empleado, []):
+            if fecha_inicio <= fecha <= fecha_fin:
+                conflictos.append(
+                    {
+                        "id_empleado": id_empleado,
+                        "fecha": fecha.isoformat(),
+                        "id_turno": obtener_valor(asignacion, "id_turno"),
+                        "id_permiso": obtener_valor(permiso, "id_permiso"),
+                        "fecha_inicio": fecha_inicio.isoformat(),
+                        "fecha_fin": fecha_fin.isoformat(),
+                    }
+                )
+                break
+
+    requerimientos_bloqueados = []
+    for requerimiento in datos.get("requerimientos", []) or []:
+        fecha = normalizar_fecha(obtener_valor(requerimiento, "fecha"))
+        id_turno = obtener_valor(requerimiento, "id_turno")
+        if id_turno not in turnos:
+            continue
+        id_cargo = obtener_valor(requerimiento, "id_cargo")
+        id_area = obtener_valor(requerimiento, "id_area")
+        compatibles = []
+        for empleado in datos.get("empleados", []) or []:
+            if not obtener_valor(empleado, "activo", False):
+                continue
+            empleado_area = obtener_valor(empleado, "id_area")
+            if obtener_valor(empleado, "id_cargo") != id_cargo:
+                continue
+            if id_area is not None and empleado_area is not None and empleado_area != id_area:
+                continue
+            compatibles.append(empleado)
+        if not compatibles:
+            continue
+
+        bloqueados = []
+        for empleado in compatibles:
+            id_empleado = obtener_valor(empleado, "id_empleado")
+            tiene_permiso = any(
+                fecha_inicio <= fecha <= fecha_fin
+                for fecha_inicio, fecha_fin, _ in bloqueos.get(id_empleado, [])
+            )
+            if tiene_permiso:
+                bloqueados.append(id_empleado)
+        if len(bloqueados) == len(compatibles):
+            requerimientos_bloqueados.append(
+                {
+                    "id_requerimiento": obtener_valor(
+                        requerimiento, "id_requerimiento"
+                    ),
+                    "fecha": fecha.isoformat(),
+                    "id_turno": id_turno,
+                    "id_cargo": id_cargo,
+                    "id_area": id_area,
+                    "empleados_bloqueados": bloqueados,
+                }
+            )
+
+    penalizacion = len(conflictos) + len(requerimientos_bloqueados)
+    return _resultado(
+        not conflictos and not requerimientos_bloqueados,
+        penalizacion,
+        "Las asignaciones respetan permisos aprobados"
+        if not conflictos and not requerimientos_bloqueados
+        else "Existen asignaciones o requerimientos bloqueados por permisos aprobados",
+        conflictos=conflictos,
+        requerimientos_bloqueados=requerimientos_bloqueados,
+    )
+
+
 def cubrir_requerimientos_por_cargo(candidato, datos):
     """Compara cobertura contra requerimientos activos por fecha, turno y cargo."""
 

@@ -15,6 +15,7 @@ from services.ia.constraints import (
     no_solapamiento_turnos,
     obtener_valor,
     respetar_disponibilidad,
+    respetar_permisos_aprobados,
     validar_descanso_minimo,
 )
 
@@ -41,6 +42,7 @@ def evaluar_horario(candidato, datos):
     solapamientos = no_solapamiento_turnos(candidato, datos)
     doble_turno_dia = no_doble_turno_mismo_dia(candidato, datos)
     disponibilidad = respetar_disponibilidad(candidato, datos)
+    permisos_aprobados = respetar_permisos_aprobados(candidato, datos)
     cobertura = cubrir_requerimientos_por_cargo(candidato, datos)
     horas = no_exceder_horas_maximas(candidato, datos)
     descanso = validar_descanso_minimo(candidato, datos)
@@ -53,6 +55,7 @@ def evaluar_horario(candidato, datos):
         + solapamientos["penalizacion"]
         + doble_turno_dia["penalizacion"]
         + disponibilidad["penalizacion"]
+        + permisos_aprobados["penalizacion"]
     )
     componentes = {
         "conflictos_duros": conflictos_duros * PESOS["conflictos_duros"],
@@ -84,6 +87,7 @@ def evaluar_horario(candidato, datos):
             "no_solapamiento_turnos": solapamientos,
             "no_doble_turno_mismo_dia": doble_turno_dia,
             "respetar_disponibilidad": disponibilidad,
+            "respetar_permisos_aprobados": permisos_aprobados,
             "cubrir_requerimientos_por_cargo": cobertura,
             "no_exceder_horas_maximas": horas,
             "validar_descanso_minimo": descanso,
