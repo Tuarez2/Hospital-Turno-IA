@@ -169,7 +169,7 @@ class GeneradorIaService:
             "turnos": [turno.to_dict() for turno in turnos],
             "areas": [area.to_dict() for area in areas],
             "cargos": [cargo.to_dict() for cargo in cargos],
-            "nota": "Datos reales; la generación todavía es simulada/inicial.",
+            "nota": "Datos reales para compatibilidad legacy; el flujo oficial usa /api/ia/generar-horario.",
         }
 
     @staticmethod
@@ -248,5 +248,5 @@ class GeneradorIaService:
                 if area
                 else "Propuesta generada considerando todas las áreas."
             ),
-            "nota": "Borrador simulado basado en datos reales y parámetros seleccionados.",
+            "nota": "Borrador legacy basado en datos reales; no es el flujo principal de IA.",
         }

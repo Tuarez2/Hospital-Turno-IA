@@ -7,19 +7,18 @@
 - Alta completa de empleado con usuario asociado en `/api/empleados/registrar-completo`.
 - Dashboard conectado a `/api/dashboard/resumen`.
 - Permisos conectados para listar, crear por API, aprobar y rechazar.
-- Generador IA conectado a datos reales mediante `/api/generador-ia/datos-base`.
-- Horarios conectados a borrador actual mediante `/api/horarios/borrador-actual`.
-- Portal empleado conectado a `/api/empleado/mi-horario` y `/api/empleado/mi-perfil`.
+- Generador IA oficial conectado mediante `/api/ia/generar-horario`.
+- Horarios reales consultables por `/api/horarios/<id>` y publicables al estado `APROBADO`.
+- Portal empleado conectado a `/api/empleado/mi-horario`, `/api/empleado/mi-perfil` y `/api/empleado/cambiar-password`.
+- El portal empleado solo muestra horarios `APROBADO`; no usa fallback a otro empleado ni datos de muestra.
 
 ## Pendientes reales
 
 - Mantener `/api/generador-ia/generar-borrador` solo como compatibilidad legacy; el flujo principal actual usa `/api/ia/generar-horario`.
-- Persistir detalles reales al generar borradores desde el Generador IA inicial.
+- Mantener `/api/horarios/generar` como compatibilidad legacy mientras existan tests y flujos internos que lo cubren.
 - Implementar cálculo avanzado de conflictos: descanso mínimo, turnos consecutivos, exceso de horas y preferencias incumplidas.
 - Implementar cálculo formal de cobertura por fecha, área, cargo y turno.
-- Añadir edición/aprobación completa de horarios desde la vista semanal.
 - Crear modal o pantalla de creación de permisos en frontend sin romper el diseño actual.
-- Implementar cambio real de contraseña del empleado.
 - Añadir control de acceso por rol en rutas frontend Jinja.
 - Añadir tests automatizados para los endpoints nuevos de dashboard, permisos, generador IA, portal empleado y borrador actual.
 - Ampliar `PreferenciaTurno` si se necesita registrar preferencias por día o días libres preferidos; el modelo actual solo permite preferir o evitar un turno.

@@ -1,8 +1,9 @@
 # Estructura del proyecto
 
 OptiShift AI usa una arquitectura Flask por capas. El flujo habitual es
-`routes -> controllers -> services -> models`; el algoritmo genético se invoca
-desde `AlgoritmoService` y persiste su resultado como `Horario` y
+`routes -> controllers -> services -> models`. El flujo oficial de IA entra por
+`POST /api/ia/generar-horario`, usa `services/ia/` y, cuando
+`guardar_resultado=true`, persiste una propuesta como `Horario` y
 `HorarioDetalle`.
 
 ```text
@@ -36,8 +37,8 @@ OptiShift_AI/
 | Requerimientos | `requerimiento_turno.py` | `requerimiento_service.py` | `requerimientos_controller.py` | `requerimientos_routes.py` | `test_requerimientos.py` |
 | Preferencias | `preferencia_turno.py` | `preferencia_service.py` | `preferencias_controller.py` | `preferencias_routes.py` | `test_preferencias_turno.py` |
 | Horarios y detalles | `horario.py`, `horario_detalle.py` | `horario_service.py` | `horarios_controller.py` | `horarios_routes.py` | `test_horarios.py` |
-| Algoritmo genético | modelos anteriores | `algoritmo_service.py` | `horarios_controller.py` | `POST /api/horarios/generar` | `test_algoritmo.py` |
-| IA no persistente | modelos anteriores | `services/ia/` | `ia_controller.py` | `ia_routes.py` | `test_ia_scheduler.py` |
+| IA oficial de horarios | modelos anteriores | `services/ia/` | `ia_controller.py` | `POST /api/ia/generar-horario` | `test_ia_horarios.py` |
+| Algoritmo genético legacy | modelos anteriores | `algoritmo_service.py` | `horarios_controller.py` | `POST /api/horarios/generar` | `test_algoritmo.py` |
 
 `test_flujo_completo.py` valida el recorrido integrado con datos equivalentes
 a la demostración. `test_estructura_backend.py` comprueba imports, rutas
@@ -47,8 +48,8 @@ obligatorias y duplicados de método/ruta.
 
 `app.py` registra autenticación, áreas, cargos, empleados, turnos,
 disponibilidades, requerimientos, preferencias, horarios, permisos, dashboard,
-generador IA, portal empleado, rutas frontend Jinja y el endpoint IA no
-persistente. No existe un blueprint separado para roles: el rol predeterminado
+generador IA legacy, portal empleado, rutas frontend Jinja y el endpoint IA
+oficial. No existe un blueprint separado para roles: el rol predeterminado
 se usa durante el registro y los catálogos base se cargan mediante
 `database/seed.sql`.
 

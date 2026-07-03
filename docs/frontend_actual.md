@@ -14,7 +14,7 @@ Rama de trabajo: `desarrollo`.
 - Disponibilidades: `/api/disponibilidades`, `/api/disponibilidades/<id>`.
 - Requerimientos: `/api/requerimientos`, `/api/requerimientos/<id>`, `/api/requerimientos/<id>/desactivar`.
 - Preferencias: `/api/preferencias-turno`, `/api/preferencias-turno/<id>`, `/api/preferencias-turno/<id>/desactivar`.
-- Horarios: `/api/horarios`, `/api/horarios/generar`, `/api/horarios/<id>`, `/api/horarios/<id>/detalles`.
+- Horarios: `/api/ia/generar-horario`, `/api/horarios`, `/api/horarios/<id>`, `/api/horarios/<id>/detalles`.
 
 ### Modelos existentes
 
@@ -41,7 +41,7 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 ## Pantallas conectadas
 
 - `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, mensaje de error, botón de mostrar/ocultar contraseña y redirige por rol.
-- `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y la resolución formal de conflictos sigue pendiente.
+- `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y la resolución formal de conflictos queda identificada como pendiente manual.
 - `/admin/cargos`: lista, crea, edita y cambia estado de cargos con API real. La misma pantalla incluye pestaña/sección para CRUD de áreas hospitalarias.
 - `/admin/turnos`: lista, crea, edita y cambia estado con API real.
 - `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
@@ -49,10 +49,10 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 - `/admin/preferencias`: lista, crea, edita, activa y desactiva preferencias usando `/api/preferencias-turno`; la edición usa PUT sobre el registro existente.
 - `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida requerimientos como restricciones duras.
 - `/admin/permisos`: lista permisos, aprueba/rechaza y permite registrar solicitud manual desde modal.
-- `/admin/generador-ia`: carga datos base reales y genera propuesta con `/api/ia/generar-horario` según la semana seleccionada.
-- `/admin/horarios`: carga borrador actual, confirma guardado, descarta borrador y muestra detalle de asignación antes de resolver conflictos.
-- `/empleado/mi-horario`: consume `/api/empleado/mi-horario`.
-- `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil`.
+- `/admin/generador-ia`: genera preview con `/api/ia/generar-horario` y `guardar_resultado=false`; guarda propuesta real con `guardar_resultado=true`.
+- `/admin/horarios`: abre horarios reales por `id_horario`, muestra el estado real, permite aprobar/publicar propuestas `GENERADO` y conserva el borrador actual como compatibilidad.
+- `/empleado/mi-horario`: consume `/api/empleado/mi-horario` y solo muestra horarios `APROBADO`; si no existen, muestra “Aún no tienes horarios publicados.”.
+- `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil` y permite cambio real de contraseña con validación de contraseña actual.
 - `/empleado/mis-permisos`: lista solicitudes propias y crea solicitudes pendientes.
 
 ## Selects dinámicos
@@ -62,9 +62,9 @@ Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargo
 ## Pendientes de integración
 
 - `/api/generador-ia/generar-borrador` queda como compatibilidad legacy; el flujo principal actual usa `/api/ia/generar-horario`.
-- `/api/horarios/borrador-actual`: si no hay detalles persistidos, arma una vista semanal preliminar con empleados, turnos y áreas reales.
-- Resolver conflicto en dashboard/horarios marca la revisión en la interfaz; la persistencia formal sigue pendiente.
-- Cambio de contraseña en Mi perfil sigue pendiente de implementación.
+- `/api/horarios/borrador-actual`: compatibilidad legacy; si no hay detalles persistidos, arma una vista preliminar con empleados, turnos y áreas reales.
+- Resolver conflicto en dashboard/horarios no persiste una resolución: queda como revisión manual pendiente.
+- `POST /api/horarios/generar` se conserva como endpoint legacy cubierto por tests; la defensa debe usar `/api/ia/generar-horario`.
 
 ## Correcciones de interfaz globales
 

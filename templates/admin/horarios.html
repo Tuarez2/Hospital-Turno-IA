@@ -6,11 +6,11 @@
 <section class="mb-6 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
   <p class="text-sm font-semibold text-blue-800">Los conflictos deben resolverse antes de considerar el horario como final.</p>
   <div class="flex flex-wrap gap-3">
-    <button data-schedule-action data-modal-target="modal-guardar-horario" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" type="button">
+    <button data-schedule-action="primary" data-modal-target="modal-guardar-horario" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" type="button">
       <span class="material-symbols-outlined text-[20px]">save</span>
-      Guardar horario
+      Guardar borrador
     </button>
-    <button data-schedule-action data-modal-target="modal-descartar-borrador" class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60" type="button">
+    <button data-schedule-action="discard" data-modal-target="modal-descartar-borrador" class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60" type="button">
       <span class="material-symbols-outlined text-[20px]">delete</span>
       Descartar borrador
     </button>
@@ -141,11 +141,11 @@
 </div>
 <div id="modal-guardar-horario" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
   <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-    <h2 class="text-xl font-extrabold text-slate-950">¿Deseas guardar este horario como versión final?</h2>
-    <p class="mt-2 text-sm text-slate-500">El MVP marcará el borrador actual como guardado para revisión académica.</p>
+    <h2 data-schedule-save-title class="text-xl font-extrabold text-slate-950">¿Deseas guardar este borrador?</h2>
+    <p data-schedule-save-text class="mt-2 text-sm text-slate-500">El borrador actual se conservará como propuesta de trabajo.</p>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
-      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar horario</button>
+      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar borrador</button>
     </div>
   </div>
 </div>

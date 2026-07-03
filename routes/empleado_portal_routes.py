@@ -59,3 +59,12 @@ def solicitar_permiso():
     if error:
         return error
     return EmpleadoPortalController.solicitar_permiso(data)
+
+
+@empleado_portal_bp.route("/cambiar-password", methods=["POST"])
+@active_user_required
+def cambiar_password():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadoPortalController.cambiar_password(data)

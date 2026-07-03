@@ -204,8 +204,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const passwordSave = qs("[data-password-save]");
   if (passwordSave) {
-    passwordSave.addEventListener("click", () => {
-      showToast("Cambio de contraseña pendiente de implementación.");
+    passwordSave.addEventListener("click", (event) => {
+      event.preventDefault();
+      savePassword(passwordSave);
     });
   }
 
@@ -602,6 +603,7 @@ const apiState = {
   horarioId: null,
   aiLastParams: null,
   aiHorarioId: null,
+  scheduleAction: "draft",
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
 };
 
@@ -615,7 +617,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-save-schedule], [data-discard-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -630,6 +632,7 @@ document.addEventListener("click", (event) => {
     "permisos",
     "horarios",
     "generador_ia",
+    "mi_perfil",
     "mis_permisos",
   ];
   if (!connectedPages.includes(page) && !button.matches("[data-logout]")) return;
@@ -648,6 +651,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
   if (button.matches("[data-permission-save]")) savePermission(button);
   if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
+  if (button.matches("[data-password-save]")) savePassword(button);
   if (button.matches("[data-save-schedule]")) saveScheduleDraft(button);
   if (button.matches("[data-discard-schedule]")) discardScheduleDraft(button);
   if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"), button);
@@ -704,7 +708,7 @@ document.addEventListener("click", (event) => {
   const trigger = event.target.closest("[data-modal-target]");
   if (!trigger) return;
   const page = document.body.dataset.page;
-  if (!["cargos", "turnos", "empleados", "requerimientos", "horarios", "permisos", "mis_permisos"].includes(page)) return;
+  if (!["cargos", "turnos", "empleados", "requerimientos", "horarios", "permisos", "mi_perfil", "mis_permisos"].includes(page)) return;
   event.preventDefault();
   if (trigger.dataset.modalTarget === "modal-empleado") prepareEmployeeModal(trigger);
   if (trigger.dataset.modalTarget === "modal-cargo") prepareCargoModal(trigger);
@@ -1438,12 +1442,13 @@ async function initSchedules() {
 
   const data = await apiGet("/api/horarios/borrador-actual");
   apiState.horarioId = data.horario?.id_horario;
+  apiState.scheduleAction = "draft";
   setScheduleKpis([data.estado, `${data.cobertura}%`, data.conflictos, data.empleados_asignados]);
   setScheduleHeader(
     data.horario?.nombre || "Borrador semanal",
     "Vista de borrador actual para revisión."
   );
-  enableScheduleDraftActions(true);
+  configureScheduleActions("draft");
   renderScheduleGrid(data.asignaciones || []);
   qsa("[data-toast-message='Horario guardado correctamente']").forEach((button) => {
     button.removeAttribute("data-toast-trigger");
@@ -1473,7 +1478,7 @@ function renderStoredSchedule(data) {
     `Horario generado por IA #${data.id_horario}`,
     `${formatDateLabel(data.fecha_inicio)} a ${formatDateLabel(data.fecha_fin)} · Estado real: ${data.estado || "Sin estado"}`
   );
-  enableScheduleDraftActions(false);
+  configureScheduleActions(data.estado === "GENERADO" ? "approve" : "published");
   renderScheduleGrid(asignaciones, "Este horario no tiene asignaciones registradas.");
 }
 
@@ -1510,11 +1515,35 @@ function setScheduleHeader(title, subtitle) {
   setText("[data-schedule-subtitle]", subtitle);
 }
 
-function enableScheduleDraftActions(enabled) {
-  qsa("[data-schedule-action]").forEach((button) => {
-    button.disabled = !enabled;
-    button.title = enabled ? "" : "Pendiente de implementación";
-  });
+function configureScheduleActions(mode) {
+  apiState.scheduleAction = mode;
+  const saveButton = qs("[data-schedule-action='primary']");
+  const discardButton = qs("[data-schedule-action='discard']");
+  const modalTitle = qs("[data-schedule-save-title]");
+  const modalText = qs("[data-schedule-save-text]");
+  const confirm = qs("[data-save-schedule]");
+
+  if (saveButton) {
+    saveButton.disabled = mode === "published";
+    saveButton.title = mode === "published" ? "El horario ya está publicado" : "";
+    const label = mode === "approve" ? "Aprobar/publicar" : "Guardar borrador";
+    saveButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">${mode === "approve" ? "publish" : "save"}</span>${label}`;
+  }
+  if (discardButton) {
+    discardButton.disabled = mode !== "draft";
+    discardButton.title = mode === "draft" ? "" : "Solo aplica al borrador actual";
+  }
+  if (modalTitle) {
+    modalTitle.textContent = mode === "approve"
+      ? "¿Deseas aprobar y publicar este horario?"
+      : "¿Deseas guardar este borrador?";
+  }
+  if (modalText) {
+    modalText.textContent = mode === "approve"
+      ? "Al aprobarlo, el horario quedará visible para los empleados asignados."
+      : "El borrador actual se conservará como propuesta de trabajo.";
+  }
+  if (confirm) confirm.textContent = mode === "approve" ? "Aprobar/publicar" : "Guardar borrador";
 }
 
 function formatDateLabel(value) {
@@ -1533,11 +1562,14 @@ function parseSchedulePenalties(value) {
 
 async function saveScheduleDraft(button) {
   if (!apiState.horarioId) return;
-  setLoading(button, true, "Guardando...");
+  const approving = apiState.scheduleAction === "approve";
+  setLoading(button, true, approving ? "Publicando..." : "Guardando...");
   try {
-    await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
+    if (approving) await apiPut(`/api/horarios/${apiState.horarioId}`, { estado: "APROBADO" });
+    else await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
     closeModal(qs("#modal-guardar-horario"));
-    showToast("Horario guardado correctamente.");
+    showToast(approving ? "Horario aprobado y publicado correctamente." : "Borrador guardado correctamente.");
+    await initSchedules();
   } finally {
     setLoading(button, false);
   }
@@ -1560,22 +1592,23 @@ async function initMySchedule() {
   const data = await apiGet("/api/empleado/mi-horario");
   const title = qs("article.soft-card h2");
   if (title && data.empleado) title.textContent = `${data.empleado.nombre_completo} · Semana actual`;
+  const items = data.turnos || [];
   const grid = qs("article.soft-card .mt-5.grid");
   if (grid) {
-    grid.innerHTML = (data.turnos || []).map((item) => `
+    grid.innerHTML = items.map((item) => `
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <div class="flex items-center justify-between"><p class="font-extrabold text-slate-900">${dayName(item.fecha)}</p><span class="status-pill status-active">${escapeHtml(item.turno)}</span></div>
         <p class="mt-3 text-sm font-semibold text-slate-600">${escapeHtml(item.area || "")}</p>
         <p class="mt-1 text-sm text-slate-500">${escapeHtml(item.hora || "")}</p>
       </div>
-    `).join("") || emptyState("No hay registros disponibles");
+    `).join("") || emptyState(data.mensaje || "Aún no tienes horarios publicados.");
   }
   const summary = qs("aside .space-y-3");
   if (summary) {
     summary.innerHTML = `
       <p><strong>Horas asignadas:</strong> ${data.total_horas || 0} h</p>
       <p><strong>Área principal:</strong> ${escapeHtml(data.empleado?.area || "")}</p>
-      <p><strong>Próximo turno:</strong> ${escapeHtml(data.proximo_turno?.turno || "Sin turno")}</p>
+      <p><strong>Próximo turno:</strong> ${escapeHtml(data.proximo_turno?.turno || "Aún no publicado")}</p>
     `;
   }
 }
@@ -1601,6 +1634,29 @@ async function initMyProfile() {
   const accessCards = qsa("aside .rounded-xl.border");
   if (accessCards[0]) qs("p.mt-1", accessCards[0]).textContent = data.usuario?.nombre_usuario || "";
   if (accessCards[1]) qs("a.mt-1", accessCards[1]).textContent = data.usuario?.correo || "";
+}
+
+async function savePassword(button) {
+  const actual = getValue("[data-password-field='current']");
+  const nueva = getValue("[data-password-field='new']");
+  const confirm = getValue("[data-password-field='confirm']");
+  if (!actual || !nueva || !confirm) {
+    showToast("Completa todos los campos de contraseña.");
+    return;
+  }
+  setLoading(button, true, "Guardando...");
+  try {
+    await apiPost("/api/empleado/cambiar-password", {
+      password_actual: actual,
+      password_nueva: nueva,
+      confirm_password: confirm,
+    });
+    qsa("[data-password-field]").forEach((input) => { input.value = ""; });
+    closeModal(qs("#modal-cambiar-password"));
+    showToast("Contraseña actualizada correctamente.");
+  } finally {
+    setLoading(button, false);
+  }
 }
 
 async function initMyPermissions() {
@@ -1768,7 +1824,7 @@ function showAssignmentDetail(button) {
   setValue("[data-assignment-field='area']", button.dataset.area);
   setValue("[data-assignment-field='shift']", button.dataset.shift);
   setValue("[data-assignment-field='status']", button.dataset.status || "Sin conflicto");
-  setVisibility(qs("[data-assignment-resolve]"), normalizeText(button.dataset.status || "").includes("conflicto"));
+  setVisibility(qs("[data-assignment-resolve]"), false);
   openPanel("panel-asignacion");
 }
 

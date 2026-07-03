@@ -78,3 +78,20 @@ class EmpleadoPortalController:
                 "INTERNAL_ERROR",
                 500,
             )
+
+    @staticmethod
+    def cambiar_password(data):
+        try:
+            return success_response(
+                "Contraseña actualizada correctamente",
+                EmpleadoPortalService.cambiar_password(current_user, data),
+                200,
+            )
+        except EmpleadoPortalServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
+        except Exception:
+            return error_response(
+                "Error interno al cambiar la contraseña",
+                "INTERNAL_ERROR",
+                500,
+            )

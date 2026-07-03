@@ -114,12 +114,12 @@ anterior.
 
 ## IA y optimización de horarios
 
-El módulo `services/ia` implementa un MVP académico de optimización
-combinatoria para proponer horarios hospitalarios 24/7. A diferencia de
-`POST /api/horarios/generar`, este flujo esta orientado a propuesta y
-explicabilidad. Por defecto no persiste el resultado; si se envia
-`guardar_resultado: true`, guarda una cabecera `Horario` y sus detalles usando
-los modelos existentes.
+El módulo `services/ia` implementa el flujo oficial del MVP académico para
+proponer horarios hospitalarios 24/7. Por defecto no persiste el resultado; si
+se envia `guardar_resultado: true`, guarda una cabecera `Horario` en estado
+`GENERADO` y sus detalles usando los modelos existentes. Un horario `GENERADO`
+es una propuesta para revisión; cuando administración lo cambia a `APROBADO`,
+queda publicado y visible para empleados.
 
 Problema optimizado:
 
@@ -267,7 +267,8 @@ Devuelve un diagnostico corto para saber si el modulo IA tiene datos minimos.
 ### `GET /api/horarios/borrador-actual`
 
 Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
-una vista temporal usando empleados, turnos y áreas reales.
+una vista temporal usando empleados, turnos y áreas reales. Es compatibilidad
+legacy y no reemplaza el flujo oficial `/api/ia/generar-horario`.
 
 ### `PATCH /api/horarios/<id>/guardar-borrador`
 
@@ -311,8 +312,11 @@ Rechaza una solicitud.
 
 ### `GET /api/empleado/mi-horario`
 
-Retorna turnos del empleado asociado al usuario autenticado. Si la sesión no
-tiene empleado asociado, responde `404` con `EMPLEADO_PROFILE_NOT_FOUND`.
+Retorna turnos del empleado asociado al usuario autenticado solo desde horarios
+activos en estado `APROBADO`. No retorna `BORRADOR`, `GENERADO` ni
+`CANCELADO`; si no hay publicaciones, responde con lista vacía y el mensaje
+“Aún no tienes horarios publicados.”. Si la sesión no tiene empleado asociado,
+responde `404` con `EMPLEADO_PROFILE_NOT_FOUND`.
 
 ### `GET /api/empleado/mi-perfil`
 
@@ -322,6 +326,20 @@ empleado autenticado. Requiere que el usuario tenga un empleado asociado.
 ### `GET /api/empleado/mis-permisos`
 
 Lista las solicitudes del empleado autenticado.
+
+### `POST /api/empleado/cambiar-password`
+
+Actualiza la contraseña del usuario empleado autenticado. Valida contraseña
+actual, complejidad de la nueva contraseña y confirmación; guarda únicamente
+el hash.
+
+```json
+{
+  "password_actual": "EmpleadoPass123",
+  "password_nueva": "NuevaPass123",
+  "confirm_password": "NuevaPass123"
+}
+```
 
 ### `POST /api/empleado/mis-permisos`
 
@@ -887,9 +905,9 @@ Todos los endpoints requieren un usuario autenticado y activo.
 
 ### `POST /api/horarios/generar`
 
-Genera y persiste automáticamente un horario mediante el algoritmo genético.
-Solo considera requerimientos, empleados, turnos y preferencias activos. Una
-disponibilidad explícita con `disponible = false` impide esa asignación.
+Endpoint legacy que genera y persiste automáticamente un horario mediante el
+algoritmo genético anterior. Se conserva por compatibilidad y pruebas; el flujo
+principal de la demo usa `POST /api/ia/generar-horario`.
 
 ```json
 {

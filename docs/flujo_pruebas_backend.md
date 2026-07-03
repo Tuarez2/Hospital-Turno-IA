@@ -55,9 +55,10 @@ cookie de sesión en `cookies.txt`. Como comprobación adicional puede ejecutar:
 curl -b cookies.txt http://127.0.0.1:5000/api/auth/me
 ```
 
-## 3. Generar el horario
+## 3. Generar y guardar la propuesta de horario
 
-Con la misma cookie, ejecute `POST /api/horarios/generar`:
+Con la misma cookie, ejecute el flujo oficial `POST /api/ia/generar-horario`
+con `guardar_resultado: true`:
 
 ```bash
 curl -i -b cookies.txt \
@@ -66,26 +67,36 @@ curl -i -b cookies.txt \
     "nombre": "Demostración backend 1 al 3 de julio de 2026",
     "fecha_inicio": "2026-07-01",
     "fecha_fin": "2026-07-03",
-    "parametros": {
-      "tamano_poblacion": 30,
-      "generaciones": 50,
-      "probabilidad_cruce": 0.8,
-      "probabilidad_mutacion": 0.1
-    }
+    "guardar_resultado": true,
+    "tamano_poblacion": 30,
+    "generaciones": 50,
+    "probabilidad_mutacion": 0.1,
+    "elite_size": 2
   }' \
-  http://127.0.0.1:5000/api/horarios/generar
+  http://127.0.0.1:5000/api/ia/generar-horario
 ```
 
-El resultado esperado usa HTTP `201`, `success: true` y entrega
+El resultado esperado usa HTTP `200`, `success: true` y entrega
 `data.id_horario`. La cabecera queda con estado `GENERADO`, un `fitness_score`
-no nulo y `penalizaciones`. `data.detalles` contiene las asignaciones que el
-algoritmo pudo cubrir sin violar restricciones duras.
+no nulo y `penalizaciones`. `data.asignaciones` contiene las asignaciones que
+el algoritmo pudo cubrir sin violar restricciones duras.
 
 También pueden consultarse los datos persistidos:
 
 ```bash
 curl -b cookies.txt http://127.0.0.1:5000/api/horarios/<id_horario>
 curl -b cookies.txt http://127.0.0.1:5000/api/horarios/<id_horario>/detalles
+```
+
+Para publicar la propuesta y hacerla visible al portal empleado, cambie el
+estado a `APROBADO`:
+
+```bash
+curl -i -b cookies.txt \
+  -X PUT \
+  -H "Content-Type: application/json" \
+  -d '{"estado":"APROBADO"}' \
+  http://127.0.0.1:5000/api/horarios/<id_horario>
 ```
 
 ## 4. Interpretar fitness y penalizaciones

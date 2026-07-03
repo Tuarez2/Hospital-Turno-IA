@@ -36,9 +36,10 @@ El alcance del proyecto se limita a un producto mínimo viable enfocado en la ge
 El frontend vigente en templates Jinja ya consume APIs reales para login por
 correo, dashboard, cargos, áreas dentro de Cargos, turnos, empleados,
 disponibilidad, preferencias, requerimientos, permisos, generador IA mediante
-`/api/ia/generar-horario`, horarios en borrador y portal empleado. La
-publicación de horarios y la resolución formal de conflictos siguen pendientes
-de implementación y están documentadas en `docs/frontend_actual.md`,
+`/api/ia/generar-horario`, horarios por ID y portal empleado. El estado
+`GENERADO` representa una propuesta guardada para revisión; `APROBADO`
+representa un horario publicado y visible para empleados. La resolución formal
+de conflictos sigue pendiente y está documentada en `docs/frontend_actual.md`,
 `docs/algoritmo_ia.md` y `docs/backend_pendientes.md`.
 
 ### Funcionalidades principales
@@ -54,8 +55,9 @@ de implementación y están documentadas en `docs/frontend_actual.md`,
 * Registro de requerimientos de personal por fecha, turno, cargo y área.
 * Generación automática de horarios mediante algoritmo genético, bloqueando
   asignaciones en fechas con permisos aprobados.
-* Visualización del horario generado.
+* Visualización del horario generado por ID.
 * Almacenamiento del resultado en base de datos.
+* Aprobación/publicación de propuestas para consulta del empleado.
 
 ### Funcionalidades fuera del alcance inicial
 
@@ -470,8 +472,9 @@ El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`
 7. Define requerimientos de cobertura por fecha, turno, cargo y área.
 8. Ejecuta el algoritmo genético.
 9. El sistema genera una propuesta de horario.
-10. El horario se guarda en la base de datos.
-11. Los empleados pueden iniciar sesión con correo, consultar sus turnos y solicitar permisos.
+10. El horario se guarda como `GENERADO` para revisión.
+11. Administración aprueba/publica el horario como `APROBADO`.
+12. Los empleados pueden iniciar sesión con correo, consultar solo horarios publicados y solicitar permisos.
 ```
 
 ---
@@ -549,27 +552,31 @@ DELETE /api/requerimientos/<id>
 ### Horarios
 
 ```text
-POST /api/horarios/generar
+POST /api/ia/generar-horario
 GET  /api/horarios
 GET  /api/horarios/<id>
 GET  /api/horarios/<id>/detalles
 ```
 
+`POST /api/horarios/generar` y `/api/generador-ia/generar-borrador` se
+mantienen como compatibilidad legacy y no son el flujo principal de la demo.
+
 ---
 
 ## Estado actual del desarrollo
 
-El proyecto se encuentra en desarrollo.
+El proyecto se encuentra en fase de estabilización del MVP académico.
 
 Avances principales:
 
-* Estructura base del proyecto definida.
-* Modelos principales planificados.
-* Base de datos diseñada para el MVP.
-* Autenticación backend implementada o en proceso de integración.
-* Flujo de ramas definido con Git.
-* Diseño de interfaces planificado con Stitch y Tailwind CSS.
-* Algoritmo genético definido como núcleo de inteligencia artificial del sistema.
+* Autenticación, roles y protección de APIs administrativas.
+* CRUDs principales conectados a backend.
+* IA oficial conectada por `/api/ia/generar-horario`.
+* Guardado de propuestas como `GENERADO`.
+* Publicación de horarios como `APROBADO` para consulta del empleado.
+* Portal empleado sin fallback inseguro ni datos de otro empleado.
+* Cambio de contraseña de empleado con validación y hash.
+* Pruebas automatizadas para flujos principales.
 
 ---
 

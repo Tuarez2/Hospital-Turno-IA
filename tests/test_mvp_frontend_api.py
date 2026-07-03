@@ -12,6 +12,7 @@ from database.connection import db
 from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
+from models.horario import Horario
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.turno import Turno
@@ -66,16 +67,16 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             rol=self.rol_admin,
             nombre_usuario="admin_mvp",
             correo="admin.mvp@example.com",
-            password_hash="hash",
             activo=True,
         )
+        self.admin.set_password("AdminPass123")
         self.usuario_empleado = Usuario(
             rol=self.rol_empleado,
             nombre_usuario="empleado_mvp",
             correo="empleado.mvp@example.com",
-            password_hash="hash",
             activo=True,
         )
+        self.usuario_empleado.set_password("EmpleadoPass123")
         self.area = Area(nombre="Emergencia", activo=True)
         self.cargo = Cargo(nombre="Enfermero", activo=True)
         self.turno = Turno(
@@ -201,6 +202,49 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         horario = self.client.get("/api/empleado/mi-horario")
         self.assertEqual(horario.status_code, 200, horario.get_json())
         self.assertIn("turnos", horario.get_json()["data"])
+        self.assertEqual(horario.get_json()["data"]["turnos"], [])
+        self.assertEqual(
+            horario.get_json()["data"]["mensaje"],
+            "Aún no tienes horarios publicados.",
+        )
+
+        horario_model = db.session.get(Horario, id_horario)
+        horario_model.estado = "APROBADO"
+        db.session.commit()
+
+        self.authenticate(db.session.get(Usuario, id_usuario_empleado))
+        horario_publicado = self.client.get("/api/empleado/mi-horario")
+        self.assertEqual(horario_publicado.status_code, 200, horario_publicado.get_json())
+        self.assertGreater(len(horario_publicado.get_json()["data"]["turnos"]), 0)
+
+    def test_empleado_puede_cambiar_password_con_hash(self):
+        self.authenticate(self.usuario_empleado)
+
+        incorrecta = self.client.post(
+            "/api/empleado/cambiar-password",
+            json={
+                "password_actual": "NoEsLaActual123",
+                "password_nueva": "NuevaPass123",
+                "confirm_password": "NuevaPass123",
+            },
+        )
+        self.assertEqual(incorrecta.status_code, 400)
+        self.assertEqual(incorrecta.get_json()["error_code"], "INVALID_CURRENT_PASSWORD")
+
+        response = self.client.post(
+            "/api/empleado/cambiar-password",
+            json={
+                "password_actual": "EmpleadoPass123",
+                "password_nueva": "NuevaPass123",
+                "confirm_password": "NuevaPass123",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+        usuario = db.session.get(Usuario, self.usuario_empleado.id_usuario)
+        self.assertTrue(usuario.check_password("NuevaPass123"))
+        self.assertFalse(usuario.check_password("EmpleadoPass123"))
+        self.assertNotEqual(usuario.password_hash, "NuevaPass123")
 
     def test_generador_ia_frontend_usa_endpoint_real(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
