@@ -65,7 +65,10 @@ class HorarioService:
         if activo is not None:
             query = query.filter(Horario.activo.is_(activo))
 
-        return query.order_by(Horario.id_horario.asc()).all()
+        return query.order_by(
+            Horario.fecha_creacion.desc(),
+            Horario.id_horario.desc(),
+        ).all()
 
     @staticmethod
     def obtener_horario_por_id(id_horario):
@@ -90,6 +93,16 @@ class HorarioService:
             for detalle in detalles
         ]
         data["total_detalles"] = len(detalles)
+        return data
+
+    @staticmethod
+    def horario_list_item_to_dict(horario):
+        data = horario.to_dict()
+        total_detalles = HorarioDetalle.query.filter_by(
+            id_horario=horario.id_horario
+        ).count()
+        data["total_detalles"] = total_detalles
+        data["cantidad_asignaciones"] = total_detalles
         return data
 
     @staticmethod

@@ -50,7 +50,8 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 - `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida requerimientos como restricciones duras.
 - `/admin/permisos`: lista permisos, aprueba/rechaza y permite registrar solicitud manual desde modal.
 - `/admin/generador-ia`: genera preview con `/api/ia/generar-horario` y `guardar_resultado=false`; guarda propuesta real con `guardar_resultado=true`.
-- `/admin/horarios`: abre horarios reales por `id_horario`, muestra el estado real, permite aprobar/publicar propuestas `GENERADO` y conserva el borrador actual como compatibilidad.
+- `/admin/horarios`: sin `id_horario` carga un listado real desde `GET /api/horarios?activo=all`, con estado, rango, asignaciones y acción “Ver detalle”.
+- `/admin/horarios?id_horario=<ID>`: abre el detalle real por ID, muestra el estado real y permite aprobar/publicar propuestas `GENERADO`.
 - `/empleado/mi-horario`: consume `/api/empleado/mi-horario` y solo muestra horarios `APROBADO`; si no existen, muestra “Aún no tienes horarios publicados.”.
 - `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil` y permite cambio real de contraseña con validación de contraseña actual.
 - `/empleado/mis-permisos`: lista solicitudes propias y crea solicitudes pendientes.
@@ -62,7 +63,7 @@ Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargo
 ## Pendientes de integración
 
 - `/api/generador-ia/generar-borrador` queda como compatibilidad legacy; el flujo principal actual usa `/api/ia/generar-horario`.
-- `/api/horarios/borrador-actual`: compatibilidad legacy; si no hay detalles persistidos, arma una vista preliminar con empleados, turnos y áreas reales.
+- `/api/horarios/borrador-actual`: compatibilidad legacy; ya no es la carga principal de `/admin/horarios`.
 - Resolver conflicto en dashboard/horarios no persiste una resolución: queda como revisión manual pendiente.
 - `POST /api/horarios/generar` se conserva como endpoint legacy cubierto por tests; la defensa debe usar `/api/ia/generar-horario`.
 

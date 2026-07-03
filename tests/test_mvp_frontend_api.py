@@ -254,18 +254,30 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             os.path.join(root, "templates", "admin", "generador_ia.html"),
             encoding="utf-8",
         ) as template_file:
-            template = template_file.read()
+            generador_template = template_file.read()
+        with open(
+            os.path.join(root, "templates", "admin", "horarios.html"),
+            encoding="utf-8",
+        ) as template_file:
+            horarios_template = template_file.read()
 
-        frontend_code = main_js + template
+        frontend_code = main_js + generador_template + horarios_template
         self.assertIn("/api/ia/generar-horario", main_js)
         self.assertIn("/api/ia/estado", main_js)
+        self.assertIn('apiGet("/api/horarios?activo=all")', main_js)
         self.assertIn("/admin/horarios?id_horario=", main_js)
+        self.assertIn("renderSchedulesList", main_js)
         self.assertIn("scheduleIdFromQuery", main_js)
         self.assertIn("new URLSearchParams(window.location.search)", main_js)
         self.assertIn("apiGet(`/api/horarios/${idHorario}`)", main_js)
         self.assertIn("Primero guarda la propuesta generada por IA.", main_js)
         self.assertNotIn("/api/generador-ia/generar-borrador", frontend_code)
+        self.assertNotIn("/api/horarios/borrador-actual", main_js)
         self.assertNotIn("/api/horarios/generar", frontend_code)
+        self.assertIn(
+            "Aún no hay horarios generados. Genera una propuesta desde el módulo Generador IA.",
+            main_js,
+        )
 
     def test_permisos_y_registro_completo(self):
         self.authenticate()

@@ -55,7 +55,7 @@ de conflictos sigue pendiente y está documentada en `docs/frontend_actual.md`,
 * Registro de requerimientos de personal por fecha, turno, cargo y área.
 * Generación automática de horarios mediante algoritmo genético, bloqueando
   asignaciones en fechas con permisos aprobados.
-* Visualización del horario generado por ID.
+* Listado real de horarios guardados y visualización del horario generado por ID.
 * Almacenamiento del resultado en base de datos.
 * Aprobación/publicación de propuestas para consulta del empleado.
 
@@ -560,6 +560,8 @@ GET  /api/horarios/<id>/detalles
 
 `POST /api/horarios/generar` y `/api/generador-ia/generar-borrador` se
 mantienen como compatibilidad legacy y no son el flujo principal de la demo.
+`/api/horarios/borrador-actual` se conserva como vista preliminar legacy, pero
+`/admin/horarios` usa el listado real de `GET /api/horarios`.
 
 ---
 

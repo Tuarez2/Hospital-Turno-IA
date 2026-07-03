@@ -981,18 +981,21 @@ Errores propios del endpoint:
 
 ### `GET /api/horarios`
 
-Lista los horarios activos ordenados por identificador. Admite los filtros
-opcionales `estado`, `fecha_inicio`, `fecha_fin` y `activo`. Las fechas usan
-el formato `YYYY-MM-DD`; `activo` acepta `true` (predeterminado), `false` o
-`all`.
+Lista horarios reales guardados, ordenados por fecha de creación descendente e
+ID descendente para mostrar primero los más recientes. Cada item incluye
+cabecera, estado, fechas de auditoría, `total_detalles` y
+`cantidad_asignaciones`. Admite los filtros opcionales `estado`,
+`fecha_inicio`, `fecha_fin` y `activo`. Las fechas usan el formato
+`YYYY-MM-DD`; `activo` acepta `true` (predeterminado), `false` o `all`.
 
 ```text
-GET /api/horarios?estado=BORRADOR&fecha_inicio=2026-07-01
+GET /api/horarios?estado=GENERADO&activo=all
 ```
 
 ### `GET /api/horarios/<id>`
 
-Obtiene una cabecera por identificador, incluso si está inactiva. Retorna
+Obtiene una cabecera por identificador, incluso si está inactiva. Incluye
+detalles completos, asignaciones listas para la UI y `total_detalles`. Retorna
 `404` con `HORARIO_NOT_FOUND` cuando no existe.
 
 ### `POST /api/horarios`

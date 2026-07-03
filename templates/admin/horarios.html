@@ -1,16 +1,16 @@
 {% set page_title = "Horarios" %}
-{% set page_subtitle = "Vista semanal de asignaciones y resolución de conflictos." %}
+{% set page_subtitle = "Listado real de horarios y detalle de asignaciones." %}
 {% set active_page = "horarios" %}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
-<section class="mb-6 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-  <p class="text-sm font-semibold text-blue-800">Los conflictos deben resolverse antes de considerar el horario como final.</p>
+<section data-schedule-banner class="mb-6 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+  <p data-schedule-banner-text class="text-sm font-semibold text-blue-800">Selecciona un horario guardado para revisar sus asignaciones.</p>
   <div class="flex flex-wrap gap-3">
-    <button data-schedule-action="primary" data-modal-target="modal-guardar-horario" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" type="button">
-      <span class="material-symbols-outlined text-[20px]">save</span>
-      Guardar borrador
+    <button data-schedule-action="primary" data-modal-target="modal-guardar-horario" class="primary-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" type="button" disabled>
+      <span class="material-symbols-outlined text-[20px]">publish</span>
+      Aprobar/publicar
     </button>
-    <button data-schedule-action="discard" data-modal-target="modal-descartar-borrador" class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60" type="button">
+    <button data-schedule-action="discard" data-modal-target="modal-descartar-borrador" class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60" type="button" disabled>
       <span class="material-symbols-outlined text-[20px]">delete</span>
       Descartar borrador
     </button>
@@ -19,10 +19,10 @@
 
 <section class="mb-6 grid gap-4 md:grid-cols-4">
   {% for label, value, icon, tone in [
-    ("Estado", "Borrador", "draft", "text-blue-600 bg-blue-50"),
-    ("Cobertura", "92%", "health_and_safety", "text-emerald-600 bg-emerald-50"),
-    ("Conflictos", "4", "warning", "text-amber-600 bg-amber-50"),
-    ("Empleados asignados", "48", "groups", "text-teal-600 bg-teal-50")
+    ("Horarios", "0", "calendar_month", "text-blue-600 bg-blue-50"),
+    ("Propuestas", "0", "draft", "text-amber-600 bg-amber-50"),
+    ("Publicados", "0", "publish", "text-emerald-600 bg-emerald-50"),
+    ("Asignaciones", "0", "groups", "text-teal-600 bg-teal-50")
   ] %}
   <article class="soft-card rounded-xl p-4">
     <div class="flex items-center justify-between">
@@ -36,96 +36,34 @@
 
 <article class="soft-card rounded-xl p-5">
   <div>
-    <h2 data-schedule-title class="text-lg font-extrabold text-slate-950">Semana 27 · 2026</h2>
-    <p data-schedule-subtitle class="text-sm text-slate-500">Emergencia, UCI, Pediatría y Hospitalización.</p>
+    <h2 data-schedule-title class="text-lg font-extrabold text-slate-950">Horarios guardados</h2>
+    <p data-schedule-subtitle class="text-sm text-slate-500">Propuestas y horarios publicados registrados en base de datos.</p>
   </div>
   <div class="mt-5 overflow-x-auto">
     <table class="responsive-table w-full text-left text-sm">
-      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+      <thead data-schedule-table-head class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
         <tr>
-          <th class="px-4 py-3">Turno</th>
-          <th class="px-4 py-3">Lunes</th>
-          <th class="px-4 py-3">Martes</th>
-          <th class="px-4 py-3">Miércoles</th>
-          <th class="px-4 py-3">Jueves</th>
-          <th class="px-4 py-3">Viernes</th>
-          <th class="px-4 py-3">Sábado</th>
-          <th class="px-4 py-3">Domingo</th>
+          <th class="px-4 py-3">ID</th>
+          <th class="px-4 py-3">Rango</th>
+          <th class="px-4 py-3">Estado</th>
+          <th class="px-4 py-3">Asignaciones</th>
+          <th class="px-4 py-3">Actualización</th>
+          <th class="px-4 py-3">Acción</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody data-schedule-body class="divide-y divide-slate-100">
         <tr>
-          <td class="px-4 py-4 font-extrabold text-slate-900">Mañana</td>
-          <td class="px-3 py-4">
-            <div class="w-52 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <button data-assignment-open data-name="Empleado seleccionado" data-role="Enfermera" data-area="Emergencia" data-shift="Mañana" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado seleccionado</span><span class="block text-xs font-semibold text-slate-500">Enfermera</span><span class="block text-xs text-slate-500">Emergencia</span></button>
-              <button data-assignment-open data-name="Empleado Pediatría" data-role="Auxiliar" data-area="Pediatría" data-shift="Mañana" class="w-full rounded-lg bg-white p-2 text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Pediatría</span><span class="block text-xs font-semibold text-slate-500">Auxiliar</span><span class="block text-xs text-slate-500">Pediatría</span></button>
-              <span class="block rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-500">+2 más</span>
-            </div>
-          </td>
-          <td class="px-3 py-4">
-            <div data-conflict-card class="w-52 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <span data-conflict-status class="status-pill status-warning">Conflicto</span>
-              <button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Mañana" class="mt-3 w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-600">Enfermero</span><span class="block text-xs text-slate-600">Hospitalización</span></button>
-              <button data-conflict-open data-conflict="Empleado Hospitalización supera horas máximas semanales." data-employee="Empleado Hospitalización" data-reason="La asignación acumula más horas de las permitidas para la semana." data-suggestion="Mover el turno mañana del martes a Empleado Pediatría." class="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-bold text-amber-700" type="button">Revisar conflicto</button>
-            </div>
-          </td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado seleccionado" data-role="Enfermera" data-area="Emergencia" data-shift="Mañana" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado seleccionado</span><span class="block text-xs font-semibold text-slate-500">Enfermera</span><span class="block text-xs text-slate-500">Emergencia</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Mañana" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4">
-            <div data-conflict-card class="w-52 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <span data-conflict-status class="status-pill status-warning">Conflicto</span>
-              <button data-assignment-open data-name="Empleado Pediatría" data-role="Auxiliar" data-area="Pediatría" data-shift="Mañana" class="mt-3 w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Pediatría</span><span class="block text-xs font-semibold text-slate-600">Auxiliar</span><span class="block text-xs text-slate-600">Pediatría</span></button>
-              <button data-conflict-open data-conflict="Baja cobertura en Pediatría turno mañana." data-employee="Empleado Pediatría" data-reason="El turno requiere otro apoyo para alcanzar la cobertura mínima." data-suggestion="Agregar refuerzo de un empleado disponible por cuatro horas." class="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-bold text-amber-700" type="button">Revisar conflicto</button>
-            </div>
-          </td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Mañana" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado seleccionado" data-role="Enfermera" data-area="Emergencia" data-shift="Mañana" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado seleccionado</span><span class="block text-xs font-semibold text-slate-500">Enfermera</span><span class="block text-xs text-slate-500">Emergencia</span></button></div></td>
-        </tr>
-        <tr>
-          <td class="px-4 py-4 font-extrabold text-slate-900">Tarde</td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Pediatría" data-role="Auxiliar" data-area="Pediatría" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Pediatría</span><span class="block text-xs font-semibold text-slate-500">Auxiliar</span><span class="block text-xs text-slate-500">Pediatría</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado seleccionado" data-role="Enfermera" data-area="Emergencia" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado seleccionado</span><span class="block text-xs font-semibold text-slate-500">Enfermera</span><span class="block text-xs text-slate-500">Emergencia</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-500">Enfermero</span><span class="block text-xs text-slate-500">Hospitalización</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Pediatría" data-role="Auxiliar" data-area="Pediatría" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Pediatría</span><span class="block text-xs font-semibold text-slate-500">Auxiliar</span><span class="block text-xs text-slate-500">Pediatría</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-500">Enfermero</span><span class="block text-xs text-slate-500">Hospitalización</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Pediatría" data-role="Auxiliar" data-area="Pediatría" data-shift="Tarde" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Pediatría</span><span class="block text-xs font-semibold text-slate-500">Auxiliar</span><span class="block text-xs text-slate-500">Pediatría</span></button></div></td>
-        </tr>
-        <tr>
-          <td class="px-4 py-4 font-extrabold text-slate-900">Noche</td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-500">Enfermero</span><span class="block text-xs text-slate-500">Hospitalización</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4">
-            <div data-conflict-card class="w-52 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <span data-conflict-status class="status-pill status-warning">Conflicto</span>
-              <button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Noche" class="mt-3 w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-600">Médico residente</span><span class="block text-xs text-slate-600">UCI</span></button>
-              <button data-conflict-open data-conflict="Preferencia no cumplida para Empleado UCI." data-employee="Empleado UCI" data-reason="El empleado registró preferencia por evitar este turno." data-suggestion="Revisar un intercambio con otro empleado disponible en el turno tarde del jueves." class="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-bold text-amber-700" type="button">Revisar conflicto</button>
-            </div>
-          </td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-500">Enfermero</span><span class="block text-xs text-slate-500">Hospitalización</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado UCI" data-role="Médico residente" data-area="UCI" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado UCI</span><span class="block text-xs font-semibold text-slate-500">Médico residente</span><span class="block text-xs text-slate-500">UCI</span></button></div></td>
-          <td class="px-3 py-4"><div class="w-52 rounded-xl border border-slate-100 bg-slate-50 p-3"><button data-assignment-open data-name="Empleado Hospitalización" data-role="Enfermero" data-area="Hospitalización" data-shift="Noche" class="w-full text-left" type="button"><span class="block font-extrabold text-slate-900">Empleado Hospitalización</span><span class="block text-xs font-semibold text-slate-500">Enfermero</span><span class="block text-xs text-slate-500">Hospitalización</span></button></div></td>
+          <td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Cargando horarios guardados...</td>
         </tr>
       </tbody>
     </table>
   </div>
 </article>
 
-<section class="mt-6 soft-card rounded-xl p-5">
+<section data-conflicts-section class="mt-6 hidden soft-card rounded-xl p-5">
   <h2 class="text-lg font-extrabold text-slate-950">Conflictos detectados</h2>
-  <div class="mt-5 grid gap-3">
-    {% for conflicto, empleado, motivo, sugerencia in [
-      ("Empleado Hospitalización supera horas máximas semanales.", "Empleado Hospitalización", "La asignación acumula más horas de las permitidas para la semana.", "Mover el turno mañana del martes a Empleado Pediatría."),
-      ("Baja cobertura en Pediatría turno mañana.", "Empleado Pediatría", "El turno requiere otro apoyo para alcanzar la cobertura mínima.", "Agregar refuerzo de un empleado disponible por cuatro horas."),
-      ("Preferencia no cumplida para Empleado UCI.", "Empleado UCI", "El empleado registró preferencia por evitar este turno.", "Revisar un intercambio con otro empleado disponible en el turno tarde del jueves.")
-    ] %}
-    <div class="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-sm font-semibold text-slate-700">{{ conflicto }}</p>
-      <button data-conflict-open data-conflict="{{ conflicto }}" data-employee="{{ empleado }}" data-reason="{{ motivo }}" data-suggestion="{{ sugerencia }}" class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
-    </div>
-    {% endfor %}
+  <div data-conflicts-list class="mt-5 grid gap-3">
+    <p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500">Sin conflictos registrados para este horario.</p>
   </div>
 </section>
 
@@ -135,17 +73,17 @@
     <p class="mt-2 text-sm text-slate-500">Esta acción descartará la vista preliminar del horario actual.</p>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
-      <button data-modal-close data-toast-trigger data-toast-message="Borrador descartado correctamente" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white" type="button">Descartar</button>
+      <button data-discard-schedule data-modal-close class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white" type="button">Descartar</button>
     </div>
   </div>
 </div>
 <div id="modal-guardar-horario" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
   <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-    <h2 data-schedule-save-title class="text-xl font-extrabold text-slate-950">¿Deseas guardar este borrador?</h2>
-    <p data-schedule-save-text class="mt-2 text-sm text-slate-500">El borrador actual se conservará como propuesta de trabajo.</p>
+    <h2 data-schedule-save-title class="text-xl font-extrabold text-slate-950">¿Deseas aprobar y publicar este horario?</h2>
+    <p data-schedule-save-text class="mt-2 text-sm text-slate-500">Al aprobarlo, el horario quedará visible para los empleados asignados.</p>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
-      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar borrador</button>
+      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Aprobar/publicar</button>
     </div>
   </div>
 </div>

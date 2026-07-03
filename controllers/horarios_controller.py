@@ -28,7 +28,10 @@ class HorariosController:
             return success_response(
                 "Horarios obtenidos correctamente",
                 {
-                    "horarios": [horario.to_dict() for horario in horarios],
+                    "horarios": [
+                        HorarioService.horario_list_item_to_dict(horario)
+                        for horario in horarios
+                    ],
                     "total": len(horarios),
                 },
                 200,

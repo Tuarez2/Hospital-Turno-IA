@@ -1440,24 +1440,9 @@ async function initSchedules() {
     return;
   }
 
-  const data = await apiGet("/api/horarios/borrador-actual");
-  apiState.horarioId = data.horario?.id_horario;
-  apiState.scheduleAction = "draft";
-  setScheduleKpis([data.estado, `${data.cobertura}%`, data.conflictos, data.empleados_asignados]);
-  setScheduleHeader(
-    data.horario?.nombre || "Borrador semanal",
-    "Vista de borrador actual para revisión."
-  );
-  configureScheduleActions("draft");
-  renderScheduleGrid(data.asignaciones || []);
-  qsa("[data-toast-message='Horario guardado correctamente']").forEach((button) => {
-    button.removeAttribute("data-toast-trigger");
-    button.setAttribute("data-save-schedule", "");
-  });
-  qsa("[data-toast-message='Borrador descartado correctamente']").forEach((button) => {
-    button.removeAttribute("data-toast-trigger");
-    button.setAttribute("data-discard-schedule", "");
-  });
+  const data = await apiGet("/api/horarios?activo=all");
+  apiState.horarioId = null;
+  renderSchedulesList(data.horarios || []);
 }
 
 function renderStoredSchedule(data) {
@@ -1478,12 +1463,51 @@ function renderStoredSchedule(data) {
     `Horario generado por IA #${data.id_horario}`,
     `${formatDateLabel(data.fecha_inicio)} a ${formatDateLabel(data.fecha_fin)} · Estado real: ${data.estado || "Sin estado"}`
   );
-  configureScheduleActions(data.estado === "GENERADO" ? "approve" : "published");
+  configureScheduleActions(data.estado === "GENERADO" ? "approve" : "readonly");
   renderScheduleGrid(asignaciones, "Este horario no tiene asignaciones registradas.");
+  renderScheduleConflicts(conflictos);
+}
+
+function renderSchedulesList(items) {
+  configureScheduleActions("list");
+  setScheduleTableHead("list");
+  setVisibility(qs("[data-conflicts-section]"), false);
+  setScheduleHeader(
+    "Horarios guardados",
+    "Propuestas y horarios publicados registrados en base de datos."
+  );
+  setScheduleKpis([
+    items.length,
+    items.filter((item) => item.estado === "GENERADO").length,
+    items.filter((item) => item.estado === "APROBADO").length,
+    items.reduce((total, item) => total + Number(item.cantidad_asignaciones ?? item.total_detalles ?? 0), 0),
+  ]);
+
+  const tbody = qs("[data-schedule-body]") || qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = items.map((item) => {
+    const count = item.cantidad_asignaciones ?? item.total_detalles ?? 0;
+    return `
+      <tr>
+        <td class="px-4 py-4 font-extrabold text-slate-900">#${item.id_horario}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(formatDateLabel(item.fecha_inicio))} a ${escapeHtml(formatDateLabel(item.fecha_fin))}</td>
+        <td class="px-4 py-4"><span class="status-pill ${scheduleStatusClass(item.estado)}">${escapeHtml(scheduleStatusLabel(item.estado))}</span></td>
+        <td class="px-4 py-4 text-slate-600">${count}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(formatDateLabel(item.fecha_actualizacion || item.fecha_creacion))}</td>
+        <td class="px-4 py-4">
+          <a class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" href="/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}">
+            <span class="material-symbols-outlined text-[18px]">visibility</span>
+            Ver detalle
+          </a>
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Aún no hay horarios generados. Genera una propuesta desde el módulo Generador IA.</td></tr>`;
 }
 
 function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles") {
-  const tbody = qs("tbody");
+  setScheduleTableHead("grid");
+  const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
   const turns = [...new Set(assignments.map((item) => item.turno))];
   const days = [...new Set(assignments.map((item) => item.fecha))].slice(0, 7);
@@ -1496,6 +1520,27 @@ function renderScheduleGrid(assignments, emptyMessage = "No hay registros dispon
       }).join("")}
     </tr>
   `).join("") || `<tr><td colspan="8" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(emptyMessage)}</td></tr>`;
+}
+
+function renderScheduleConflicts(conflictos) {
+  const section = qs("[data-conflicts-section]");
+  const list = qs("[data-conflicts-list]");
+  if (!section || !list) return;
+  setVisibility(section, true);
+  list.innerHTML = conflictos.map((conflicto) => `
+    <div class="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-sm font-semibold text-slate-700">${escapeHtml(conflicto.descripcion || conflicto.tipo || "Conflicto pendiente de revisión")}</p>
+      <button data-conflict-open data-conflict="${escapeAttr(conflicto.tipo || "Conflicto detectado")}" data-employee="${escapeAttr(conflicto.id_empleado || "Sin empleado específico")}" data-reason="${escapeAttr(conflicto.descripcion || "Requiere revisión manual.")}" data-suggestion="Revisar manualmente antes de aprobar el horario." class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
+    </div>
+  `).join("") || `<p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500">Sin conflictos registrados para este horario.</p>`;
+}
+
+function setScheduleTableHead(mode) {
+  const head = qs("[data-schedule-table-head]");
+  if (!head) return;
+  head.innerHTML = mode === "grid"
+    ? `<tr><th class="px-4 py-3">Turno</th><th class="px-4 py-3">Lunes</th><th class="px-4 py-3">Martes</th><th class="px-4 py-3">Miércoles</th><th class="px-4 py-3">Jueves</th><th class="px-4 py-3">Viernes</th><th class="px-4 py-3">Sábado</th><th class="px-4 py-3">Domingo</th></tr>`
+    : `<tr><th class="px-4 py-3">ID</th><th class="px-4 py-3">Rango</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Asignaciones</th><th class="px-4 py-3">Actualización</th><th class="px-4 py-3">Acción</th></tr>`;
 }
 
 function scheduleIdFromQuery() {
@@ -1522,16 +1567,23 @@ function configureScheduleActions(mode) {
   const modalTitle = qs("[data-schedule-save-title]");
   const modalText = qs("[data-schedule-save-text]");
   const confirm = qs("[data-save-schedule]");
+  const bannerText = qs("[data-schedule-banner-text]");
 
   if (saveButton) {
-    saveButton.disabled = mode === "published";
-    saveButton.title = mode === "published" ? "El horario ya está publicado" : "";
-    const label = mode === "approve" ? "Aprobar/publicar" : "Guardar borrador";
-    saveButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">${mode === "approve" ? "publish" : "save"}</span>${label}`;
+    saveButton.disabled = mode === "readonly" || mode === "list";
+    saveButton.title = mode === "readonly" ? "No hay acciones de publicación disponibles para este estado" : mode === "list" ? "Selecciona un horario para revisar sus acciones" : "";
+    const label = mode === "approve" ? "Aprobar/publicar" : mode === "draft" ? "Guardar borrador" : "Sin acción disponible";
+    const icon = mode === "approve" ? "publish" : mode === "draft" ? "save" : "block";
+    saveButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">${icon}</span>${label}`;
   }
   if (discardButton) {
     discardButton.disabled = mode !== "draft";
     discardButton.title = mode === "draft" ? "" : "Solo aplica al borrador actual";
+  }
+  if (bannerText) {
+    bannerText.textContent = mode === "list"
+      ? "Selecciona un horario guardado para revisar sus asignaciones."
+      : "Los conflictos deben revisarse antes de considerar el horario como final.";
   }
   if (modalTitle) {
     modalTitle.textContent = mode === "approve"
@@ -1544,6 +1596,23 @@ function configureScheduleActions(mode) {
       : "El borrador actual se conservará como propuesta de trabajo.";
   }
   if (confirm) confirm.textContent = mode === "approve" ? "Aprobar/publicar" : "Guardar borrador";
+}
+
+function scheduleStatusLabel(status) {
+  const labels = {
+    GENERADO: "Propuesta generada",
+    APROBADO: "Aprobado / visible para empleados",
+    BORRADOR: "Borrador",
+    CANCELADO: "Cancelado",
+  };
+  return labels[status] || status || "Sin estado";
+}
+
+function scheduleStatusClass(status) {
+  if (status === "APROBADO") return "status-active";
+  if (status === "GENERADO") return "status-warning";
+  if (status === "CANCELADO") return "status-danger";
+  return "status-info";
 }
 
 function formatDateLabel(value) {

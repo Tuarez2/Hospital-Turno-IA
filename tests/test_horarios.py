@@ -173,11 +173,26 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.get_json()["error_code"], "INVALID_STATUS")
 
     def test_listar_horarios(self):
-        self.crear_horario()
-        self.crear_horario(nombre="Horario semana 2", fecha_inicio="2026-07-08", fecha_fin="2026-07-14")
+        primero = self.crear_horario().get_json()["data"]
+        self.crear_detalle(primero["id_horario"])
+        segundo = self.crear_horario(
+            nombre="Horario semana 2",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
         response = self.client.get("/api/horarios")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["data"]["total"], 2)
+        data = response.get_json()["data"]
+        self.assertEqual(data["total"], 2)
+        self.assertEqual(data["horarios"][0]["id_horario"], segundo["id_horario"])
+        primero_listado = next(
+            item for item in data["horarios"]
+            if item["id_horario"] == primero["id_horario"]
+        )
+        self.assertEqual(primero_listado["total_detalles"], 1)
+        self.assertEqual(primero_listado["cantidad_asignaciones"], 1)
+        self.assertIn("fecha_creacion", primero_listado)
+        self.assertIn("fecha_actualizacion", primero_listado)
 
     def test_filtrar_horarios(self):
         self.crear_horario()
