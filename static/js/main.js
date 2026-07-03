@@ -1288,11 +1288,30 @@ async function savePermission(button) {
 
 async function initAiPage() {
   await loadCatalogs();
-  const data = await apiGet("/api/ia/estado");
-  const placeholder = qs("[data-ai-placeholder]");
-  if (placeholder) {
-    const detail = qs("p.mt-1", placeholder);
-    if (detail) detail.textContent = aiStatusMessage(data);
+  await refreshAiStatus();
+  const weekInput = qs("[data-ai-week]");
+  if (weekInput) {
+    weekInput.addEventListener("change", () => {
+      refreshAiStatus();
+    });
+  }
+}
+
+async function refreshAiStatus() {
+  const weekInput = qs("[data-ai-week]");
+  const range = weekToDateRange(weekInput?.value);
+  const query = range
+    ? `?fecha_inicio=${encodeURIComponent(range.fecha_inicio)}&fecha_fin=${encodeURIComponent(range.fecha_fin)}`
+    : "";
+  try {
+    const data = await apiGet(`/api/ia/estado${query}`);
+    const placeholder = qs("[data-ai-placeholder]");
+    if (placeholder) {
+      const detail = qs("p.mt-1", placeholder);
+      if (detail) detail.textContent = aiStatusMessage(data);
+    }
+  } catch (error) {
+    showAiError(aiErrorMessage(error));
   }
 }
 
@@ -1303,14 +1322,21 @@ async function handleAiGeneration(form, triggerButton = null) {
   const placeholder = qs("[data-ai-placeholder]");
   const params = buildAiParams(form, false);
   if (!params) return;
+  showAiError("");
   setLoading(button, true, "Generando...");
   try {
     apiState.aiLastParams = params;
     apiState.aiHorarioId = null;
-    const data = await apiPost("/api/ia/generar-horario", params);
+    const data = await apiPost("/api/ia/generar-horario", params, { timeoutMs: 120000 });
     if (placeholder) placeholder.classList.add("hidden");
     renderAiResult(data);
     showToast("Propuesta IA generada correctamente.");
+  } catch (error) {
+    apiState.aiLastParams = null;
+    apiState.aiHorarioId = null;
+    if (result) result.classList.add("hidden");
+    if (placeholder) placeholder.classList.remove("hidden");
+    showAiError(aiErrorMessage(error));
   } finally {
     setLoading(button, false);
   }
@@ -1319,15 +1345,17 @@ async function handleAiGeneration(form, triggerButton = null) {
 function buildAiParams(form, guardarResultado) {
   const range = weekToDateRange(qs("[data-ai-week]", form)?.value);
   if (!range) {
-    showToast("Selecciona una semana de planificación antes de generar la propuesta.");
+    const message = "Selecciona una semana de planificación antes de generar la propuesta.";
+    showAiError(message);
+    showToast(message);
     return null;
   }
   return {
     fecha_inicio: range.fecha_inicio,
     fecha_fin: range.fecha_fin,
     guardar_resultado: guardarResultado,
-    tamano_poblacion: 30,
-    generaciones: 50,
+    tamano_poblacion: 12,
+    generaciones: 15,
     probabilidad_mutacion: 0.1,
     elite_size: 2,
     semilla_random: Math.floor(Math.random() * 1000000),
@@ -1361,6 +1389,7 @@ function formatDateUTC(date) {
 function renderAiResult(data) {
   const result = qs("[data-ai-result]");
   if (!result) return;
+  showAiError("");
   result.classList.remove("hidden");
 
   const metricas = data.metricas || {};
@@ -1395,18 +1424,23 @@ function renderAiResult(data) {
 
 async function saveAiProposal(button) {
   if (!apiState.aiLastParams) {
-    showToast("Primero genera una propuesta IA para poder guardarla.");
+    const message = "Primero genera una propuesta IA para poder guardarla.";
+    showAiError(message);
+    showToast(message);
     return;
   }
+  showAiError("");
   setLoading(button, true, "Guardando...");
   try {
     const data = await apiPost("/api/ia/generar-horario", {
       ...apiState.aiLastParams,
       guardar_resultado: true,
-    });
+    }, { timeoutMs: 120000 });
     if (data.id_horario) apiState.aiHorarioId = data.id_horario;
     renderAiResult(data);
     showToast("Horario generado y guardado correctamente.");
+  } catch (error) {
+    showAiError(aiErrorMessage(error));
   } finally {
     setLoading(button, false);
   }
@@ -1426,9 +1460,39 @@ function aiStatusMessage(data) {
   const problemas = [];
   if (!data.empleados_suficientes) problemas.push("No hay empleados activos.");
   if (!data.turnos_cargados) problemas.push("No hay turnos activos.");
-  if (!data.requerimientos_cargados) problemas.push("No hay requerimientos activos.");
+  if (!data.requerimientos_cargados) {
+    problemas.push(
+      data.periodo
+        ? "No hay requerimientos activos para la semana seleccionada."
+        : "No hay requerimientos activos."
+    );
+  }
   if (problemas.length) return `${problemas.join(" ")} ${recomendaciones.join(" ")}`.trim();
-  return `${totals.empleados_activos || 0} empleados activos, ${totals.turnos_activos || 0} turnos activos y ${totals.requerimientos_activos || 0} requerimientos activos disponibles.`;
+  const scope = data.periodo ? "en la semana seleccionada" : "disponibles";
+  return `${totals.empleados_activos || 0} empleados activos, ${totals.turnos_activos || 0} turnos activos y ${totals.requerimientos_activos || 0} requerimientos activos ${scope}.`;
+}
+
+function showAiError(message) {
+  const element = qs("[data-ai-error]");
+  if (!element) return;
+  element.textContent = message || "";
+  element.classList.toggle("hidden", !message);
+}
+
+function aiErrorMessage(error) {
+  const payload = error?.payload || {};
+  const parts = [
+    error?.userMessage,
+    payload.message,
+    payload.error,
+    error?.message,
+  ].filter(Boolean);
+  const message = parts[0] || "No se pudo generar la propuesta IA.";
+  if (error?.status === 408) return message;
+  if (error?.status >= 500) {
+    return `${message} Revisa el servidor o intenta con una semana demo ligera.`;
+  }
+  return message;
 }
 
 async function initSchedules() {

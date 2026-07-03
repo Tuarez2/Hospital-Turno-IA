@@ -1,4 +1,4 @@
-from flask import Blueprint
+from flask import Blueprint, request
 
 from controllers.ia_controller import IaController
 from middleware.auth import active_user_required, role_required
@@ -42,7 +42,10 @@ def generar_horario():
 @ia_bp.route("/estado", methods=["GET"])
 @active_user_required
 def estado():
-    return IaController.estado()
+    return IaController.estado(
+        fecha_inicio=request.args.get("fecha_inicio"),
+        fecha_fin=request.args.get("fecha_fin"),
+    )
 
 
 # El guardado opcional se controla desde POST /api/ia/generar-horario con

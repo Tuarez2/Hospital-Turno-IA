@@ -26,13 +26,15 @@ class IaController:
             )
 
     @staticmethod
-    def estado():
+    def estado(fecha_inicio=None, fecha_fin=None):
         try:
             return success_response(
                 "Estado del modulo IA obtenido correctamente",
-                HorarioIaService.estado_modulo(),
+                HorarioIaService.estado_modulo(fecha_inicio, fecha_fin),
                 200,
             )
+        except HorarioIaServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
                 "Error interno al consultar el estado de IA",

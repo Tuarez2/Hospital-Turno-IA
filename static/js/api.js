@@ -1,4 +1,8 @@
 async function apiRequest(url, options = {}) {
+  const timeoutMs = options.timeoutMs;
+  const externalSignal = options.signal;
+  const controller = timeoutMs ? new AbortController() : null;
+  let timeoutId = null;
   const config = {
     credentials: "same-origin",
     headers: {
@@ -7,6 +11,15 @@ async function apiRequest(url, options = {}) {
     },
     ...options,
   };
+  delete config.timeoutMs;
+
+  if (controller) {
+    config.signal = controller.signal;
+    if (externalSignal) {
+      externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
+    timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+  }
 
   if (config.body && !(config.body instanceof FormData)) {
     config.headers["Content-Type"] = "application/json";
@@ -29,10 +42,18 @@ async function apiRequest(url, options = {}) {
     }
     return payload.data ?? payload;
   } catch (error) {
+    let displayMessage = error.message || "No se pudieron cargar los datos";
+    if (error.name === "AbortError") {
+      displayMessage = "La generación tardó demasiado. Intenta con una semana con menos requerimientos o revisa la pestaña Network.";
+      error.status = 408;
+    }
+    error.userMessage = displayMessage;
     if (typeof showToast === "function") {
-      showToast(error.message || "No se pudieron cargar los datos");
+      showToast(displayMessage);
     }
     throw error;
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
   }
 }
 
@@ -40,8 +61,8 @@ function apiGet(url) {
   return apiRequest(url);
 }
 
-function apiPost(url, data) {
-  return apiRequest(url, { method: "POST", body: data || {} });
+function apiPost(url, data, options = {}) {
+  return apiRequest(url, { ...options, method: "POST", body: data || {} });
 }
 
 function apiPut(url, data) {

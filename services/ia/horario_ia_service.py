@@ -9,6 +9,7 @@ import random
 from copy import deepcopy
 from datetime import date, datetime
 
+from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 
 from database.connection import db
@@ -121,19 +122,60 @@ class HorarioIaService:
         )
 
     @staticmethod
-    def estado_modulo():
+    def estado_modulo(fecha_inicio=None, fecha_fin=None):
         empleados_activos = Empleado.query.filter(Empleado.activo.is_(True)).count()
         turnos_activos = Turno.query.filter(Turno.activo.is_(True)).count()
-        requerimientos_activos = RequerimientoTurno.query.filter(
+        periodo = None
+        requerimientos_query = RequerimientoTurno.query.filter(
             RequerimientoTurno.activo.is_(True)
-        ).count()
+        )
+
+        if fecha_inicio or fecha_fin:
+            if not fecha_inicio or not fecha_fin:
+                raise HorarioIaServiceError(
+                    "fecha_inicio y fecha_fin deben enviarse juntas",
+                    "INVALID_DATE_RANGE",
+                )
+            inicio = HorarioIaService._parsear_fecha(fecha_inicio, "fecha_inicio")
+            fin = HorarioIaService._parsear_fecha(fecha_fin, "fecha_fin")
+            if fin < inicio:
+                raise HorarioIaServiceError(
+                    "La fecha_fin no puede ser menor que la fecha_inicio",
+                    "INVALID_DATE_RANGE",
+                )
+            periodo = {
+                "fecha_inicio": inicio.isoformat(),
+                "fecha_fin": fin.isoformat(),
+            }
+            ids_turnos_activos = [
+                turno.id_turno for turno in Turno.query.filter(Turno.activo.is_(True)).all()
+            ]
+            ids_areas_activas = [
+                area.id_area for area in Area.query.filter(Area.activo.is_(True)).all()
+            ]
+            requerimientos_query = requerimientos_query.filter(
+                RequerimientoTurno.fecha >= inicio,
+                RequerimientoTurno.fecha <= fin,
+                RequerimientoTurno.id_turno.in_(ids_turnos_activos),
+                or_(
+                    RequerimientoTurno.id_area.is_(None),
+                    RequerimientoTurno.id_area.in_(ids_areas_activas),
+                ),
+            )
+
+        requerimientos_activos = requerimientos_query.count()
         recomendaciones = []
         if empleados_activos == 0:
             recomendaciones.append("Registrar empleados activos.")
         if turnos_activos == 0:
             recomendaciones.append("Registrar turnos activos.")
         if requerimientos_activos == 0:
-            recomendaciones.append("Cargar requerimientos activos por fecha, turno y cargo.")
+            if periodo:
+                recomendaciones.append(
+                    "Cargar requerimientos activos para la semana seleccionada."
+                )
+            else:
+                recomendaciones.append("Cargar requerimientos activos por fecha, turno y cargo.")
         if not recomendaciones:
             recomendaciones.append("El modulo esta listo para generar una propuesta.")
 
@@ -147,6 +189,7 @@ class HorarioIaService:
                 "turnos_activos": turnos_activos,
                 "requerimientos_activos": requerimientos_activos,
             },
+            "periodo": periodo,
             "recomendaciones": recomendaciones,
         }
 
