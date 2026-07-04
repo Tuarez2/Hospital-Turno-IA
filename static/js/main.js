@@ -607,6 +607,8 @@ const apiState = {
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
 };
 
+const AI_DEMO_WEEK = "2026-W30";
+
 document.addEventListener("submit", (event) => {
   if (!event.target.matches("[data-login-form], [data-ai-form]")) return;
   event.preventDefault();
@@ -740,7 +742,6 @@ function fillCatalogSelects() {
   fillSelect("[data-employee-field='area'], [data-requirement-field='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-availability-field='shift'], [data-preference-field='shift'], [data-requirement-field='shift']", apiState.turnos, "id_turno", "nombre");
   fillSelect("[data-availability-field='employee'], [data-preference-field='employee']", apiState.empleados, "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
-  fillSelect("[data-ai-area]", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-permission-field='employee']", apiState.empleados.filter((item) => item.activo), "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-employee-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
   fillSelect("[data-employee-filter='area']", apiState.areas, "id_area", "nombre", true);
@@ -1287,14 +1288,15 @@ async function savePermission(button) {
 }
 
 async function initAiPage() {
-  await loadCatalogs();
-  await refreshAiStatus();
   const weekInput = qs("[data-ai-week]");
   if (weekInput) {
+    if (!weekInput.value) weekInput.value = AI_DEMO_WEEK;
     weekInput.addEventListener("change", () => {
       refreshAiStatus();
     });
   }
+  updateAiActionButtons(false);
+  await refreshAiStatus();
 }
 
 async function refreshAiStatus() {
@@ -1396,30 +1398,45 @@ function renderAiResult(data) {
   const conflictos = data.conflictos || [];
   const asignaciones = data.asignaciones || [];
   const conflictosTotal = Number(metricas.conflictos_total || conflictos.length || 0);
+  const cuposCubiertos = metricas.cupos_cubiertos ?? asignaciones.length;
+  const cuposRequeridos = metricas.cupos_requeridos ?? cuposCubiertos;
+  const isSaved = Boolean(data.guardado && data.id_horario);
+  if (isSaved) apiState.aiHorarioId = data.id_horario;
 
-  setText("[data-ai-metric='coverage']", `${metricas.cobertura_porcentaje ?? 0}%`);
+  setText("[data-ai-metric='coverage']", formatMetricPercent(metricas.cobertura_porcentaje));
   setText("[data-ai-metric='conflicts']", conflictosTotal);
   setText("[data-ai-metric='fitness']", metricas.fitness ?? 0);
+  setText("[data-ai-metric='slots']", `${cuposCubiertos} / ${cuposRequeridos}`);
+  setText("[data-ai-metric='hard-rules']", formatBooleanMetric(metricas.restricciones_duras_cumplidas, "Cumplidas", "Con alertas"));
+  setText("[data-ai-metric='permissions']", formatBooleanMetric(metricas.permisos_respetados, "Respetados", "Revisar"));
+  setText("[data-ai-metric='preferences']", metricas.preferencias_respetadas ?? 0);
+  setText("[data-ai-metric='conflicts-detail']", conflictosTotal);
   setText("[data-ai-assignments-count]", asignaciones.length);
 
   const message = qs("[data-ai-message]", result);
   if (message) {
-    message.textContent = conflictosTotal === 0
-      ? "La IA generó una propuesta sin conflictos críticos detectados."
-      : "La IA generó una propuesta con conflictos pendientes de revisión.";
+    message.textContent = isSaved
+      ? `Horario guardado correctamente. ID ${data.id_horario}.`
+      : conflictosTotal === 0
+        ? "La IA generó una propuesta sin conflictos críticos detectados. Revisa las métricas y guarda el horario cuando estés conforme."
+        : "La IA generó una propuesta con conflictos pendientes de revisión. Puedes ajustar datos o guardar la propuesta si el resultado es aceptable.";
     message.className = conflictosTotal > 0
       ? "mt-5 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-800"
       : "mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800";
   }
 
+  renderAiRulesSummary(metricas, conflictos);
+
   const summary = qs("[data-ai-conflicts-summary]", result);
   const list = qs("[data-ai-conflicts-list]", result);
   if (summary && list) {
     summary.classList.toggle("hidden", conflictos.length === 0);
-    list.innerHTML = conflictos.slice(0, 5).map((conflicto) => (
-      `<li class="rounded-lg bg-white p-3"><strong>${escapeHtml(conflicto.tipo || "conflicto")}</strong>: ${escapeHtml(conflicto.descripcion || "Requiere revisión")}${conflicto.fecha ? ` (${escapeHtml(conflicto.fecha)})` : ""}</li>`
+    list.innerHTML = conflictos.slice(0, 8).map((conflicto) => (
+      `<li class="rounded-lg bg-white p-3">${escapeHtml(aiConflictMessage(conflicto))}</li>`
     )).join("");
   }
+
+  updateAiActionButtons(isSaved);
 }
 
 async function saveAiProposal(button) {
@@ -1436,7 +1453,6 @@ async function saveAiProposal(button) {
       ...apiState.aiLastParams,
       guardar_resultado: true,
     }, { timeoutMs: 120000 });
-    if (data.id_horario) apiState.aiHorarioId = data.id_horario;
     renderAiResult(data);
     showToast("Horario generado y guardado correctamente.");
   } catch (error) {
@@ -1452,6 +1468,71 @@ function viewAiSchedule() {
     return;
   }
   window.location.href = `/admin/horarios?id_horario=${encodeURIComponent(apiState.aiHorarioId)}`;
+}
+
+function updateAiActionButtons(saved) {
+  const viewButton = qs("[data-ai-view]");
+  const saveButton = qs("[data-ai-save]");
+  if (viewButton) {
+    const canView = Boolean(saved && apiState.aiHorarioId);
+    viewButton.classList.toggle("hidden", !canView);
+    viewButton.disabled = !canView;
+  }
+  if (saveButton) {
+    saveButton.classList.toggle("hidden", Boolean(saved && apiState.aiHorarioId));
+  }
+}
+
+function formatMetricPercent(value) {
+  if (value === null || value === undefined || value === "") return "0%";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return `${value}%`;
+  return `${number.toFixed(number % 1 === 0 ? 0 : 2)}%`;
+}
+
+function formatBooleanMetric(value, trueLabel, falseLabel) {
+  if (value === true) return trueLabel;
+  if (value === false) return falseLabel;
+  return "Sin datos";
+}
+
+function renderAiRulesSummary(metricas, conflictos) {
+  const list = qs("[data-ai-rules-summary]");
+  if (!list) return;
+  const uncovered = conflictos.filter(isRequirementUncovered);
+  const availabilityOk = !conflictos.some((conflicto) => (
+    String(conflicto.tipo || "").toLowerCase().includes("disponibilidad")
+  ));
+  const items = [
+    `Permisos aprobados respetados: ${formatBooleanMetric(metricas.permisos_respetados, "sí", "revisar")}.`,
+    `Disponibilidad administrativa respetada: ${availabilityOk ? "sí" : "revisar"}.`,
+    `Preferencias respetadas: ${metricas.preferencias_respetadas ?? 0}.`,
+    uncovered.length
+      ? `Requerimientos no cubiertos: ${uncovered.length}.`
+      : "Requerimientos no cubiertos: 0.",
+  ];
+  list.innerHTML = items.map((item) => (
+    `<li class="flex gap-2"><span class="material-symbols-outlined text-[18px] text-blue-600">info</span><span>${escapeHtml(item)}</span></li>`
+  )).join("");
+}
+
+function isRequirementUncovered(conflicto) {
+  return conflicto?.codigo === "REQUIREMENT_UNCOVERED"
+    || conflicto?.tipo === "turno_sin_cubrir"
+    || String(conflicto?.tipo || "").toUpperCase() === "REQUIREMENT_UNCOVERED";
+}
+
+function aiConflictMessage(conflicto) {
+  if (isRequirementUncovered(conflicto)) {
+    const detail = conflicto.detalle || {};
+    const fecha = detail.fecha || conflicto.fecha || "fecha no especificada";
+    const turno = detail.turno || detail.turno_nombre || detail.nombre_turno || `turno ${detail.id_turno || "sin dato"}`;
+    const cargo = detail.cargo || detail.cargo_nombre || detail.nombre_cargo || `cargo ${detail.id_cargo || "sin dato"}`;
+    const area = detail.area || detail.area_nombre || detail.nombre_area || `area ${detail.id_area || "sin dato"}`;
+    return `Requerimiento sin cubrir: ${fecha}, ${turno}, ${cargo} y ${area}.`;
+  }
+  const description = conflicto.descripcion || conflicto.mensaje || "Requiere revisión";
+  return conflicto.fecha ? `${description} Fecha: ${conflicto.fecha}.` : description;
 }
 
 function aiStatusMessage(data) {
@@ -2095,14 +2176,6 @@ function requirementProblem(item) {
     && (!item.id_area || Number(empleado.id_area) === Number(item.id_area))
   )).length;
   return available < Number(item.cantidad_requerida || 0);
-}
-
-function aiRestrictions() {
-  const rules = {};
-  qsa("[data-ai-rule]").forEach((checkbox) => {
-    rules[checkbox.dataset.aiRule] = checkbox.checked;
-  });
-  return rules;
 }
 
 function statusMessage(entity, active, id) {

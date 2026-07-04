@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from database.connection import db
 from models.area import Area
+from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
 from models.horario import Horario
@@ -576,8 +577,24 @@ class HorarioIaService:
     def _formatear_conflictos(self, evaluacion):
         restricciones = evaluacion["restricciones"]
         conflictos = []
+        turnos = {
+            obtener_valor(turno, "id_turno"): obtener_valor(turno, "nombre")
+            for turno in self.datos.get("turnos", []) or []
+        }
+        cargos = {
+            cargo.id_cargo: cargo.nombre
+            for cargo in Cargo.query.filter(Cargo.activo.is_(True)).all()
+        }
+        areas = {
+            area.id_area: area.nombre
+            for area in Area.query.filter(Area.activo.is_(True)).all()
+        }
 
         for item in restricciones["cubrir_requerimientos_por_cargo"].get("faltantes", []):
+            detalle = dict(item)
+            detalle["turno"] = turnos.get(item.get("id_turno"))
+            detalle["cargo"] = cargos.get(item.get("id_cargo"))
+            detalle["area"] = areas.get(item.get("id_area"))
             conflictos.append(
                 {
                     "tipo": "turno_sin_cubrir",
@@ -587,7 +604,7 @@ class HorarioIaService:
                     "fecha": item["fecha"],
                     "severidad": "CRITICA",
                     "gravedad": "alta",
-                    "detalle": item,
+                    "detalle": detalle,
                 }
             )
         for item in restricciones["turno_activo"].get("conflictos", []):

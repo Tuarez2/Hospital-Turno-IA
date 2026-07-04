@@ -465,6 +465,37 @@ python database/seed_dev.py
 
 El detalle de credenciales y registros cargados está en [`docs/datos_prueba.md`](docs/datos_prueba.md).
 
+Para limpiar completamente la base local y dejar solo el dataset oficial del
+Generador IA:
+
+```bash
+venv\Scripts\python.exe scripts\demo_ia.py reset-local-total --confirm LIMPIAR_BD_LOCAL
+venv\Scripts\python.exe scripts\demo_ia.py seed
+venv\Scripts\python.exe scripts\demo_ia.py status
+```
+
+Para preparar solo la demo sin borrar toda la base:
+
+```bash
+venv\Scripts\python.exe scripts\demo_ia.py reset-demo
+venv\Scripts\python.exe scripts\demo_ia.py seed
+```
+
+Para revisar conteos y validar que no haya acumulacion demo activa:
+
+```bash
+python scripts/demo_ia.py status
+```
+
+Credenciales demo IA:
+
+```text
+admin.demo@optishift.local / DemoIA12345!
+ia.demo.planificador@optishift.local / DemoIA12345!
+```
+
+El detalle del dataset IA esta en [`docs/datos_demo_ia.md`](docs/datos_demo_ia.md).
+
 ---
 
 ## Flujo general del sistema

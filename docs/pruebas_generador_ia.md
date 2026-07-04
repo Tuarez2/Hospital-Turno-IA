@@ -1,75 +1,74 @@
-# Pruebas rapidas del Generador IA
+# Pruebas del Generador IA
 
-Esta guia sirve para preparar una demo academica rapida del modulo
-`/admin/generador-ia` sin cambiar el flujo oficial:
+Esta guia prepara y valida la demo academica de `/admin/generador-ia` usando el
+flujo oficial:
 
 ```text
 POST /api/ia/generar-horario
 ```
 
-## Semilla ligera
+## Preparar datos demo
 
 Ejecutar desde la raiz del proyecto:
 
-```bash
-python scripts/reset_demo_ia.py
-python scripts/seed_demo_ia_ligero.py
-```
-
-Si `python` no esta disponible en PATH, usar:
+Para limpiar completamente la base local y dejar solo el dataset oficial:
 
 ```bash
-venv\Scripts\python.exe scripts\reset_demo_ia.py
-venv\Scripts\python.exe scripts\seed_demo_ia_ligero.py
+venv\Scripts\python.exe scripts\demo_ia.py reset-local-total --confirm LIMPIAR_BD_LOCAL
+venv\Scripts\python.exe scripts\demo_ia.py seed
+venv\Scripts\python.exe scripts\demo_ia.py status
 ```
 
-El reset solo desactiva o limpia registros marcados como demo IA
-(`IA Demo`, `ia_demo`, `ia_ligero`, cedulas demo `880000`/`881000`). No toca
-datos reales sin esas marcas. La semilla ligera es idempotente: si se ejecuta
-varias veces, reutiliza o actualiza los registros demo sin duplicarlos.
+Para preparar solo demo sin borrar toda la base:
 
-## Datos que crea
+```bash
+venv\Scripts\python.exe scripts\demo_ia.py reset-demo
+venv\Scripts\python.exe scripts\demo_ia.py seed
+```
 
-- 20 empleados demo activos.
-- 3 turnos activos reutilizados si ya existen.
-- 21 requerimientos activos en la semana `2026-W30`.
-- 3 permisos aprobados.
-- 3 bloqueos por disponibilidad administrativa negativa.
-- 5 preferencias `PREFERIDO`.
-- 5 preferencias `EVITAR`.
-- 1 grupo de requerimientos de tecnicos dificil pero cubrible.
-
-Periodo de prueba:
+El script oficial consolidado es:
 
 ```text
-2026-07-20 a 2026-07-26
-Semana ISO: 2026-W30
+scripts/demo_ia.py
 ```
 
-Si tambien se ejecuto la semilla demo completa, ejecutar primero
-`scripts/reset_demo_ia.py`. El contador de la pantalla muestra los
-requerimientos activos de la semana seleccionada, no todos los requerimientos
-activos historicos de la base.
+No se deben usar ni restaurar scripts demo separados.
 
-## Probar desde la UI
+## Dataset esperado
 
-1. Iniciar sesion como administrador o planificador.
+- Semana demo: `2026-W30`.
+- Rango consultado por la UI: `2026-07-20` a `2026-07-26`.
+- Empleados demo IA activos: 24.
+- Turnos demo IA activos: 3.
+- Requerimientos demo IA activos: 26.
+- Horarios demo IA activos despues de `reset-seed`: 0.
+- Permisos aprobados demo: 2.
+- Disponibilidades administrativas negativas demo: 2.
+
+Credencial demo:
+
+```text
+admin.demo@optishift.local / DemoIA12345!
+ia.demo.planificador@optishift.local / DemoIA12345!
+```
+
+## Probar preview
+
+1. Iniciar sesion como planificador demo.
 2. Abrir `/admin/generador-ia`.
-3. Seleccionar la semana `2026-W30`.
-4. Presionar `Generar propuesta`.
-5. Verificar que aparezcan cobertura, conflictos, fitness y cantidad de
-   asignaciones.
-6. Si hay error o timeout, la pantalla debe mostrar un mensaje visible y el
-   boton debe volver a su estado normal.
+3. Confirmar que la semana aparece como `2026-W30`.
+4. Confirmar en Network que `/api/ia/estado` consulta:
 
-## Probar `guardar_resultado=false`
-
-Desde Network o un cliente HTTP:
-
-```http
-POST /api/ia/generar-horario
-Content-Type: application/json
+```text
+fecha_inicio=2026-07-20&fecha_fin=2026-07-26
 ```
+
+5. Presionar `Generar propuesta`.
+6. Confirmar que el payload usa `guardar_resultado: false`.
+7. Confirmar que la respuesta no trae `id_horario` y que no se crea horario.
+8. Confirmar que no aparece activo el boton `Ver horario`.
+
+Payload de referencia:
 
 ```json
 {
@@ -84,51 +83,85 @@ Content-Type: application/json
 }
 ```
 
-Resultado esperado:
+## Probar guardado
 
-- `guardado: false`.
-- No debe retornar `id_horario`.
-- Debe retornar `metricas`, `asignaciones` y `conflictos`.
+1. Despues del preview, presionar `Guardar horario`.
+2. Confirmar que el payload usa `guardar_resultado: true`.
+3. Confirmar que la respuesta trae `guardado: true` e `id_horario`.
+4. Confirmar que el horario queda en estado `GENERADO`.
+5. Presionar `Ver horario`.
+6. Confirmar navegacion a:
 
-## Probar `guardar_resultado=true`
-
-```json
-{
-  "fecha_inicio": "2026-07-20",
-  "fecha_fin": "2026-07-26",
-  "guardar_resultado": true,
-  "nombre": "IA Demo ligera W30",
-  "tamano_poblacion": 12,
-  "generaciones": 15,
-  "probabilidad_mutacion": 0.1,
-  "elite_size": 2,
-  "semilla_random": 42
-}
+```text
+/admin/horarios?id_horario=<ID>
 ```
 
-Resultado esperado:
+## Metricas mostradas
 
-- `guardado: true`.
-- Debe retornar `id_horario`.
-- El horario queda como `GENERADO`.
-- La UI debe permitir abrir `/admin/horarios?id_horario=<ID>`.
+La UI debe mostrar, con fallback seguro si alguna metrica no viene en la
+respuesta:
 
-## Revisar Network si tarda demasiado
+- `cobertura_porcentaje`.
+- `cupos_cubiertos / cupos_requeridos`.
+- Asignaciones generadas.
+- `conflictos_total`.
+- `restricciones_duras_cumplidas`.
+- `permisos_respetados`.
+- `preferencias_respetadas`.
+- `fitness`.
 
-En DevTools > Network:
+El fitness se explica en pantalla como:
 
-- Confirmar que la solicitud sea `POST /api/ia/generar-horario`.
-- Revisar el body enviado:
-  - `fecha_inicio`
-  - `fecha_fin`
-  - `guardar_resultado`
-  - `tamano_poblacion`
-  - `generaciones`
-- Confirmar que la semana seleccionada sea `2026-W30` para la demo ligera.
-- Si la respuesta es `400`, leer `message` y `error_code`.
-- Si la respuesta es `500`, revisar logs del servidor.
-- Si la solicitud supera el timeout del frontend, la UI mostrara un mensaje
-  claro y liberara el boton.
+```text
+Menor fitness indica menor penalizacion y mejor solucion.
+```
 
-Para una demo mas pesada se puede usar `scripts/seed_demo_ia.py`, pero esa
-semilla crea muchos mas requerimientos y puede tardar mas.
+## Reglas aplicadas
+
+Las reglas visibles en la pantalla son indicadores, no parametros configurables.
+No se envian al backend como controles.
+
+- Horas maximas aplicadas.
+- Permisos aprobados bloquean asignaciones.
+- Descanso minimo evaluado.
+- Requerimientos activos del rango.
+- Preferencias como regla blanda.
+- Disponibilidad como excepcion administrativa.
+
+## Area hospitalaria
+
+En el MVP el area hospitalaria no es un filtro editable del generador. La IA usa
+los requerimientos activos del rango seleccionado, y cada requerimiento ya define
+su cargo, area y turno.
+
+Por eso el payload oficial no debe incluir `id_area`.
+
+## Conflictos esperados
+
+Los conflictos tecnicos se traducen a mensajes operativos. Para
+`REQUIREMENT_UNCOVERED` o `turno_sin_cubrir`, la UI debe mostrar:
+
+```text
+Requerimiento sin cubrir: fecha, turno, cargo y area.
+```
+
+Tambien debe resumir:
+
+- Permisos aprobados respetados.
+- Disponibilidad administrativa respetada.
+- Preferencias respetadas.
+- Requerimientos no cubiertos.
+
+## Pruebas automatizadas recomendadas
+
+```bash
+venv\Scripts\python.exe scripts\demo_ia.py reset-seed
+venv\Scripts\python.exe scripts\demo_ia.py status
+venv\Scripts\python.exe -m pytest tests\test_ia_horarios.py tests\test_mvp_frontend_api.py -q --tb=short
+```
+
+Si hay tiempo:
+
+```bash
+venv\Scripts\python.exe -m pytest -q --tb=short
+```
