@@ -185,6 +185,12 @@ empleados activos compatibles con esa area y cargo. Los parametros opcionales
 son `guardar_resultado`, `nombre`, `tamano_poblacion`, `generaciones`,
 `probabilidad_mutacion`, `elite_size` y `semilla_random`.
 
+Si el usuario autenticado es demo (`admin.demo@optishift.local` o
+`ia.demo.planificador@optishift.local`), la respuesta incluye
+`modo_demo: true` y la generacion se limita al dataset demo oficial. Para
+usuarios normales `modo_demo` es `false`; no se fuerza `2026-W30` y el rango
+enviado por el cliente es la fuente de verdad.
+
 Si ya existe un horario activo en estado `GENERADO`, `APROBADO` o `PUBLICADO`
 para la misma area y semana, el preview puede generarse con advertencia, pero
 el guardado se bloquea con `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` y devuelve
@@ -213,6 +219,7 @@ Respuesta exitosa:
     "id_area": 1,
     "area_nombre": "Emergencia",
     "semana": "2026-W30",
+    "modo_demo": false,
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -265,9 +272,12 @@ Errores propios del endpoint:
 | 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
 | 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
 | 400 | `INVALID_PARAMETERS` | Parámetros inválidos o fuera de rango |
-| 400 | `AREA_REQUIRED` | Falta `id_area` |
-| 400 | `AREA_INACTIVE` | El area no existe o no esta activa |
+| 400 | `MISSING_FIELDS` | Falta `id_area`, `fecha_inicio` o `fecha_fin` |
+| 400 | `AREA_INACTIVE` | El area esta inactiva |
 | 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
+| 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para esta área y semana |
+| 404 | `AREA_NOT_FOUND` | El area no existe o no pertenece al dataset demo del usuario |
+| 409 | `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` | Ya existe un horario activo para la misma area y semana |
 | 400 | `NO_ACTIVE_SHIFTS` | No hay turnos activos |
 | 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para el area y periodo |
 | 409 | `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` | Ya existe un horario activo para esa area y semana |
@@ -1101,6 +1111,13 @@ campos de auditoría y `activo` no se aceptan desde el cliente.
 Realiza una baja lógica. La cabecera y sus detalles permanecen almacenados;
 no se pueden agregar nuevas asignaciones a un horario inactivo.
 
+### `PATCH /api/horarios/<id>/cancelar`
+
+Cancela por baja logica un horario `GENERADO` o `APROBADO`: cambia
+`estado = CANCELADO` y `activo = false`. Un horario cancelado deja de bloquear
+la generacion de otro horario para la misma area y semana. Para MVP,
+`PUBLICADO` queda bloqueado por la validacion actual.
+
 ### `GET /api/horarios/<id>/detalles`
 
 Lista las asignaciones del horario. Admite los filtros opcionales `fecha`,
@@ -1140,3 +1157,34 @@ mismo horario. El duplicado retorna `409` con
 Elimina físicamente una asignación del horario. Retorna `404` con
 `HORARIO_DETALLE_NOT_FOUND` si el detalle no existe o pertenece a otra
 cabecera.
+
+### `GET /api/horarios/<id>/conflictos/candidatos`
+
+Lista candidatos para cubrir manualmente un requerimiento sin cubrir.
+
+Parametros:
+
+```text
+id_requerimiento=<ID>
+fecha=YYYY-MM-DD&id_turno=<ID>&id_area=<ID>&id_cargo=<ID>
+```
+
+Devuelve `empleados_elegibles`, `empleados_bloqueados`, razones de bloqueo
+(`permiso aprobado`, `disponibilidad administrativa negativa`, `cargo
+incompatible`, `area incompatible`, `descanso minimo`, `horas maximas`,
+`solapamiento`, `empleado inactivo`) y la cobertura actual del requerimiento.
+
+### `POST /api/horarios/<id>/resolver-conflicto`
+
+Asigna un empleado elegible al requerimiento indicado:
+
+```json
+{
+  "id_requerimiento": 1,
+  "id_empleado": 10
+}
+```
+
+Valida restricciones duras, crea `HorarioDetalle`, rechaza empleados no
+elegibles con `EMPLOYEE_NOT_ELIGIBLE` y devuelve el horario y cobertura
+actualizados.

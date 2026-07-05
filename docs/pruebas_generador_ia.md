@@ -36,7 +36,7 @@ No se deben usar ni restaurar scripts demo separados.
 
 ## Dataset esperado
 
-- Semana demo: `2026-W30`.
+- Semana demo sugerida solo para usuarios demo: `2026-W30`.
 - Rango consultado por la UI: `2026-07-20` a `2026-07-26`.
 - Empleados demo IA activos: 24.
 - Turnos demo IA activos: 3.
@@ -57,8 +57,9 @@ ia.demo.planificador@optishift.local / DemoIA12345!
 
 1. Iniciar sesion como planificador demo.
 2. Abrir `/admin/generador-ia`.
-3. Confirmar que la semana aparece como `2026-W30`.
-4. Seleccionar un area activa, por ejemplo `Emergencia`.
+3. Confirmar que aparece la etiqueta `Modo demo` y que la semana sugerida es
+   `2026-W30`.
+4. Seleccionar un area demo activa, por ejemplo `IA Demo Emergencia`.
 5. Confirmar en Network que `/api/ia/estado` consulta:
 
 ```text
@@ -101,8 +102,23 @@ Payload de referencia:
 
 Si ya existe un horario activo para la misma area y semana, el guardado debe
 fallar con `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` y la UI debe ofrecer ver el
-horario existente. Para volver a generar, cancelar/eliminar el horario desde
-`/admin/horarios`.
+horario existente o eliminar/cancelar el horario. Para volver a generar,
+cancelar/eliminar el horario desde `/admin/horarios` o desde el aviso del
+Generador IA cuando este permitido.
+
+## Probar usuario normal
+
+1. Iniciar sesion con un usuario que no use correo demo `@optishift.local` ni
+   prefijo `admin_demo`/`ia_demo_`.
+2. Abrir `/admin/generador-ia`.
+3. Confirmar que no aparece `Modo demo`.
+4. Confirmar que la semana no queda forzada a `2026-W30`.
+5. Seleccionar cualquier area real activa y una semana con requerimientos.
+6. Generar y guardar; si no hay requerimientos, debe aparecer:
+
+```text
+No hay requerimientos activos para esta área y semana.
+```
 
 ## Metricas mostradas
 

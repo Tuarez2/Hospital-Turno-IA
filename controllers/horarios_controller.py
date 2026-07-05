@@ -249,7 +249,12 @@ class HorariosController:
 
     @staticmethod
     def _service_error(exc):
-        return error_response(exc.message, exc.error_code, exc.status_code)
+        return error_response(
+            exc.message,
+            exc.error_code,
+            exc.status_code,
+            getattr(exc, "data", None),
+        )
 
     @staticmethod
     def _internal_error():

@@ -53,6 +53,10 @@ con validaciones de entorno local/desarrollo. No toca migraciones ni archivos.
 
 La semilla usa registros identificables con prefijo `IA Demo`, usuarios
 `admin_demo`/`ia_demo_*`, correos demo `*@optishift.local` y cedulas `880000*`.
+Ese prefijo permite aislar datos demo sin agregar columnas nuevas al modelo.
+En la UI demo pueden mostrarse como areas demo de Emergencia, UCI y
+Hospitalizacion; en base de datos quedan como `IA Demo Emergencia`,
+`IA Demo UCI` e `IA Demo Hospitalizacion`.
 
 - 1 usuario administrador demo.
 - 1 usuario planificador demo.
@@ -81,6 +85,12 @@ Credenciales demo:
 Admin: admin.demo@optishift.local / DemoIA12345!
 Planificador: ia.demo.planificador@optishift.local / DemoIA12345!
 ```
+
+Al usar esas credenciales, `/api/auth/me` y `/api/ia/estado` devuelven
+`modo_demo: true` y `semana_sugerida_demo`. La UI puede sugerir `2026-W30`,
+pero el backend sigue aceptando cualquier rango enviado; si no hay
+requerimientos activos para el area y semana, responde
+`NO_ACTIVE_REQUIREMENTS_FOR_AREA`.
 
 ## Decisiones de limpieza
 

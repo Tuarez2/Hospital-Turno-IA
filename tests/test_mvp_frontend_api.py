@@ -128,6 +128,11 @@ class MvpFrontendApiTestCase(unittest.TestCase):
     def test_dashboard_generador_horarios_y_portal_empleado(self):
         self.authenticate()
 
+        me = self.client.get("/api/auth/me")
+        self.assertEqual(me.status_code, 200, me.get_json())
+        self.assertFalse(me.get_json()["data"]["modo_demo"])
+        self.assertIsNone(me.get_json()["data"]["semana_sugerida_demo"])
+
         dashboard = self.client.get("/api/dashboard/resumen")
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
         self.assertIn("empleados_activos", dashboard.get_json()["data"])
@@ -271,7 +276,13 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertIn("/admin/horarios?id_horario=", main_js)
         self.assertIn("id_area", main_js)
         self.assertIn("[data-ai-area]", main_js)
+        self.assertIn("data-ai-demo-badge", generador_template)
+        self.assertIn("Modo demo", generador_template)
+        self.assertIn("semana_sugerida_demo", main_js)
+        self.assertIn("currentIsoWeek", main_js)
+        self.assertNotIn('type="week" value="2026-W30"', generador_template)
         self.assertIn("/cancelar", main_js)
+        self.assertIn("[data-ai-existing-cancel]", main_js)
         self.assertIn("/resolver-conflicto", main_js)
         self.assertIn("renderSchedulesList", main_js)
         self.assertIn("scheduleIdFromQuery", main_js)

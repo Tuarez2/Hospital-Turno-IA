@@ -7,6 +7,11 @@ aproximacion evolutiva simple en Python puro. Planifica desde la necesidad
 operativa: requerimientos, cargos, areas, permisos aprobados, reglas laborales
 y equidad. No usa TensorFlow, PyTorch, scikit-learn ni dependencias pesadas.
 
+La demo oficial usa datos preparados en `2026-W30`, pero esa semana no es una
+regla del sistema. Usuarios demo reciben esa semana como sugerencia y trabajan
+contra el dataset demo; usuarios normales trabajan con datos reales y pueden
+elegir cualquier semana con requerimientos activos.
+
 El flujo principal esta en:
 
 - `services/ia/horario_ia_service.py`: servicio de aplicacion y algoritmo.
@@ -87,6 +92,7 @@ Response:
     "id_area": 1,
     "area_nombre": "Emergencia",
     "semana": "2026-W30",
+    "modo_demo": false,
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -137,13 +143,32 @@ area y semana, junto con el horario existente si ya hay uno activo.
     "totales": {
       "empleados_activos": 12,
       "turnos_activos": 3,
-      "requerimientos_activos": 0
+      "requerimientos_activos": 0,
+      "empleados_compatibles": 0
     },
+    "modo_demo": false,
+    "semana_sugerida_demo": null,
+    "id_area": 1,
+    "area_nombre": "Emergencia",
+    "requerimientos": [],
+    "turnos": [],
+    "empleados_compatibles": [],
+    "horario_existente": null,
+    "horario_existente_activo": false,
+    "id_horario_existente": null,
     "recomendaciones": [
       "Cargar requerimientos activos por fecha, turno y cargo."
     ]
   }
 }
+```
+
+Si no hay requerimientos activos para el area y semana seleccionadas,
+`POST /api/ia/generar-horario` responde con
+`NO_ACTIVE_REQUIREMENTS_FOR_AREA` y el mensaje:
+
+```text
+No hay requerimientos activos para esta área y semana.
 ```
 
 ## Cancelacion y resolucion de conflictos
@@ -171,7 +196,8 @@ POST /api/horarios/<id_horario>/resolver-conflicto
 
 La asignacion manual valida restricciones duras: empleado activo, cargo y area
 compatibles, permiso aprobado, disponibilidad administrativa negativa,
-solapamiento y horas maximas.
+solapamiento, descanso minimo y horas maximas. Devuelve el horario y cobertura
+actualizados para que la UI recargue el panel.
 
 ## Funcion fitness
 

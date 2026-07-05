@@ -499,6 +499,12 @@ admin.demo@optishift.local / DemoIA12345!
 ia.demo.planificador@optishift.local / DemoIA12345!
 ```
 
+Al iniciar sesion con esos correos el sistema entra en `modo_demo`: el
+Generador IA muestra la etiqueta "Modo demo", sugiere la semana preparada
+`2026-W30` y filtra las areas hacia el dataset oficial demo. La semana demo es
+solo un dato de prueba; los usuarios normales no quedan amarrados a esa semana
+y pueden generar por cualquier area activa y semana con requerimientos reales.
+
 El detalle del dataset IA esta en [`docs/datos_demo_ia.md`](docs/datos_demo_ia.md).
 
 ---
@@ -518,8 +524,11 @@ El detalle del dataset IA esta en [`docs/datos_demo_ia.md`](docs/datos_demo_ia.m
 10. El horario se guarda como `GENERADO` para revisión.
 11. Si existen conflictos de cobertura, administración puede resolverlos con
     asignación manual validada.
-12. Administración aprueba/publica el horario como `APROBADO`.
-13. Los empleados pueden iniciar sesión con correo, consultar solo horarios publicados y solicitar permisos.
+12. Solo puede existir un horario activo por área y semana en estado
+    `GENERADO`, `APROBADO` o `PUBLICADO`; para volver a generar se cancela el
+    horario anterior.
+13. Administración aprueba/publica el horario como `APROBADO`.
+14. Los empleados pueden iniciar sesión con correo, consultar solo horarios publicados y solicitar permisos.
 ```
 
 ---

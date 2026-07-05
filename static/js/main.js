@@ -600,6 +600,7 @@ const apiState = {
   preferenciaEditId: null,
   requerimientoEditId: null,
   areaEditId: null,
+  currentUser: null,
   horarioId: null,
   aiLastParams: null,
   aiHorarioId: null,
@@ -621,7 +622,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -663,6 +664,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-ai-save]")) saveAiProposal(button);
   if (button.matches("[data-ai-view]")) viewAiSchedule();
   if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
+  if (button.matches("[data-ai-existing-cancel]")) cancelExistingAiSchedule(button);
   if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
   if (button.matches("[data-cargo-view]")) showCargoDetail(button);
   if (button.matches("[data-area-view]")) showAreaDetail(button);
@@ -730,12 +732,14 @@ document.addEventListener("click", (event) => {
 });
 
 async function loadCatalogs() {
-  const [cargos, areas, turnos, empleados] = await Promise.all([
+  const [user, cargos, areas, turnos, empleados] = await Promise.all([
+    apiGet("/api/auth/me"),
     apiGet("/api/cargos?activo=all"),
     apiGet("/api/areas?incluir_inactivos=true"),
     apiGet("/api/turnos?activo=all"),
     apiGet("/api/empleados?activo=all"),
   ]);
+  apiState.currentUser = user;
   apiState.cargos = cargos.cargos || [];
   apiState.areas = areas.areas || [];
   apiState.turnos = turnos.turnos || [];
@@ -751,7 +755,18 @@ function fillCatalogSelects() {
   fillSelect("[data-permission-field='employee']", apiState.empleados.filter((item) => item.activo), "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-employee-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
   fillSelect("[data-employee-filter='area']", apiState.areas, "id_area", "nombre", true);
-  fillSelect("[data-ai-area]", apiState.areas.filter((item) => item.activo), "id_area", "nombre");
+  fillSelect("[data-ai-area]", aiCatalogAreas(), "id_area", "nombre");
+}
+
+function aiCatalogAreas() {
+  const demo = Boolean(apiState.currentUser?.modo_demo);
+  return apiState.areas.filter((item) => (
+    item.activo && (demo ? isDemoCatalogItem(item) : !isDemoCatalogItem(item))
+  ));
+}
+
+function isDemoCatalogItem(item) {
+  return String(item?.nombre || "").startsWith("IA Demo");
 }
 
 function fillSelect(selector, items, valueKey, labelKey, includeAll = false) {
@@ -1300,11 +1315,21 @@ async function initAiPage() {
   await loadCatalogs();
   const weekInput = qs("[data-ai-week]");
   const areaInput = qs("[data-ai-area]");
+  const demoBadge = qs("[data-ai-demo-badge]");
+  const isDemo = Boolean(apiState.currentUser?.modo_demo);
+  if (demoBadge) demoBadge.classList.toggle("hidden", !isDemo);
   if (weekInput) {
-    if (!weekInput.value) weekInput.value = AI_DEMO_WEEK;
+    if (!weekInput.value) {
+      weekInput.value = isDemo
+        ? (apiState.currentUser?.semana_sugerida_demo?.semana || AI_DEMO_WEEK)
+        : currentIsoWeek();
+    }
     weekInput.addEventListener("change", () => {
       refreshAiStatus();
     });
+  }
+  if (areaInput && !areaInput.value && isDemo && areaInput.options.length > 1) {
+    areaInput.selectedIndex = 1;
   }
   if (areaInput) {
     areaInput.addEventListener("change", () => {
@@ -1416,6 +1441,16 @@ function formatDateUTC(date) {
   return date.toISOString().slice(0, 10);
 }
 
+function currentIsoWeek() {
+  const date = new Date();
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
 function renderAiResult(data) {
   const result = qs("[data-ai-result]");
   if (!result) return;
@@ -1507,6 +1542,21 @@ function viewExistingAiSchedule() {
   window.location.href = `/admin/horarios?id_horario=${encodeURIComponent(apiState.aiExistingHorarioId)}`;
 }
 
+async function cancelExistingAiSchedule(button) {
+  if (!apiState.aiExistingHorarioId) return;
+  if (!window.confirm("¿Deseas eliminar/cancelar este horario existente?")) return;
+  setLoading(button, true, "Cancelando...");
+  try {
+    await apiPatch(`/api/horarios/${apiState.aiExistingHorarioId}/cancelar`, {});
+    apiState.aiExistingHorarioId = null;
+    updateAiExistingNotice(null);
+    showToast("Horario eliminado/cancelado correctamente.");
+    await refreshAiStatus();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
 function updateAiExistingNotice(horario) {
   const box = qs("[data-ai-existing]");
   if (!box) return;
@@ -1515,6 +1565,11 @@ function updateAiExistingNotice(horario) {
   const text = qs("[data-ai-existing-text]", box);
   if (text && horario) {
     text.textContent = "Ya existe un horario para esta área y semana. Ver horario existente o eliminarlo para generar uno nuevo.";
+  }
+  const cancelButton = qs("[data-ai-existing-cancel]", box);
+  if (cancelButton) {
+    cancelButton.disabled = !apiState.aiExistingHorarioId || !["GENERADO", "APROBADO"].includes(horario?.estado);
+    cancelButton.classList.toggle("hidden", !apiState.aiExistingHorarioId);
   }
 }
 
