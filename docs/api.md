@@ -14,8 +14,9 @@ Las respuestas siguen este formato general:
 }
 ```
 
-En caso de error, `success` es `false`, `data` es `null` y la respuesta
-incluye `error_code`. Los códigos HTTP usados son `200` para consultas y
+En caso de error, `success` es `false` y la respuesta incluye `error_code`.
+`data` normalmente es `null`, salvo errores que devuelven contexto accionable,
+por ejemplo el horario existente al bloquear un duplicado. Los códigos HTTP usados son `200` para consultas y
 actualizaciones, `201` para creación, `400` para datos inválidos, `401` para
 una sesión no autenticada, `403` para una cuenta inactiva, `404` para recursos
 inexistentes, `409` para conflictos de unicidad y `415` para un tipo de
@@ -160,14 +161,15 @@ dura que lo impida.
 
 ### `POST /api/ia/generar-horario`
 
-Genera una propuesta automatica. Si `guardar_resultado` es `false`, no guarda
-registros. Si es `true`, persiste el resultado generado como horario
-`GENERADO`.
+Genera una propuesta automatica por area hospitalaria y rango semanal. Si
+`guardar_resultado` es `false`, no guarda registros. Si es `true`, persiste el
+resultado generado como horario `GENERADO`.
 
 ```json
 {
-  "fecha_inicio": "2026-07-01",
-  "fecha_fin": "2026-07-07",
+  "fecha_inicio": "2026-07-20",
+  "fecha_fin": "2026-07-26",
+  "id_area": 1,
   "guardar_resultado": false,
   "tamano_poblacion": 30,
   "generaciones": 50,
@@ -177,9 +179,16 @@ registros. Si es `true`, persiste el resultado generado como horario
 }
 ```
 
-Los parametros opcionales son `guardar_resultado`, `nombre`,
-`tamano_poblacion`, `generaciones`, `probabilidad_mutacion`, `elite_size` y
-`semilla_random`.
+`id_area` es obligatorio, debe existir y estar activo. La IA solo usa
+requerimientos activos del area seleccionada dentro del rango, y solo asigna
+empleados activos compatibles con esa area y cargo. Los parametros opcionales
+son `guardar_resultado`, `nombre`, `tamano_poblacion`, `generaciones`,
+`probabilidad_mutacion`, `elite_size` y `semilla_random`.
+
+Si ya existe un horario activo en estado `GENERADO`, `APROBADO` o `PUBLICADO`
+para la misma area y semana, el preview puede generarse con advertencia, pero
+el guardado se bloquea con `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` y devuelve
+el `id_horario` existente cuando es posible.
 
 Los permisos con estado `APROBADO` bloquean asignaciones de la IA durante todo
 su rango (`fecha_inicio <= fecha_turno <= fecha_fin`). Los permisos
@@ -196,9 +205,14 @@ Respuesta exitosa:
   "message": "Horario generado correctamente",
   "data": {
     "periodo": {
-      "fecha_inicio": "2026-07-01",
-      "fecha_fin": "2026-07-07"
+      "fecha_inicio": "2026-07-20",
+      "fecha_fin": "2026-07-26"
     },
+    "fecha_inicio": "2026-07-20",
+    "fecha_fin": "2026-07-26",
+    "id_area": 1,
+    "area_nombre": "Emergencia",
+    "semana": "2026-W30",
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -251,15 +265,21 @@ Errores propios del endpoint:
 | 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
 | 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
 | 400 | `INVALID_PARAMETERS` | Parámetros inválidos o fuera de rango |
+| 400 | `AREA_REQUIRED` | Falta `id_area` |
+| 400 | `AREA_INACTIVE` | El area no existe o no esta activa |
 | 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
 | 400 | `NO_ACTIVE_SHIFTS` | No hay turnos activos |
-| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
+| 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para el area y periodo |
+| 409 | `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` | Ya existe un horario activo para esa area y semana |
 | 500 | `DATABASE_ERROR` | No fue posible guardar el resultado solicitado |
 | 500 | `INTERNAL_ERROR` | Error inesperado durante la generación |
 
 ### `GET /api/ia/estado`
 
 Devuelve un diagnostico corto para saber si el modulo IA tiene datos minimos.
+Acepta `fecha_inicio`, `fecha_fin` e `id_area` como query params para filtrar
+conteos por area y semana, e informa si ya existe un horario activo para esa
+misma combinacion.
 
 ```json
 {
@@ -275,6 +295,12 @@ Devuelve un diagnostico corto para saber si el modulo IA tiene datos minimos.
       "turnos_activos": 3,
       "requerimientos_activos": 0
     },
+    "area": {
+      "id_area": 1,
+      "nombre": "Emergencia"
+    },
+    "horario_existente_activo": false,
+    "horario_existente": null,
     "recomendaciones": [
       "Cargar requerimientos activos por fecha, turno y cargo."
     ]
@@ -295,6 +321,33 @@ Mantiene el horario como BORRADOR activo.
 ### `PATCH|DELETE /api/horarios/<id>/descartar`
 
 Marca el horario como `CANCELADO` e inactivo.
+
+### `PATCH|DELETE /api/horarios/<id>/cancelar`
+
+Realiza baja logica de un horario `GENERADO` o `APROBADO`. Cambia el estado a
+`CANCELADO`, lo marca como inactivo y libera la combinacion area/semana para
+generar otro horario. No elimina fisicamente cabecera ni detalles.
+
+### `GET /api/horarios/<id>/conflictos/candidatos`
+
+Lista candidatos para resolver un requerimiento sin cubrir. Parametros
+aceptados: `fecha`, `id_turno`, `id_area`, `id_cargo` e `id_requerimiento`.
+Devuelve empleados elegibles y empleados bloqueados con razones como permiso
+aprobado, disponibilidad administrativa negativa, cargo incompatible, area
+incompatible, horas maximas o solapamiento.
+
+### `POST /api/horarios/<id>/resolver-conflicto`
+
+Asigna manualmente un empleado elegible a un requerimiento pendiente. La
+asignacion se valida contra restricciones duras antes de crear el
+`HorarioDetalle`.
+
+```json
+{
+  "id_requerimiento": 1,
+  "id_empleado": 10
+}
+```
 
 ### `GET /api/permisos`
 

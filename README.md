@@ -36,11 +36,13 @@ El alcance del proyecto se limita a un producto mínimo viable enfocado en la ge
 El frontend vigente en templates Jinja ya consume APIs reales para login por
 correo, dashboard, cargos, áreas dentro de Cargos, turnos, empleados,
 disponibilidad, preferencias, requerimientos, permisos, generador IA mediante
-`/api/ia/generar-horario`, horarios por ID y portal empleado. El estado
-`GENERADO` representa una propuesta guardada para revisión; `APROBADO`
-representa un horario publicado y visible para empleados. La resolución formal
-de conflictos sigue pendiente y está documentada en `docs/frontend_actual.md`,
-`docs/algoritmo_ia.md` y `docs/backend_pendientes.md`.
+`/api/ia/generar-horario`, horarios por ID y portal empleado. El generador IA
+planifica por área hospitalaria y semana: no permite guardar dos horarios
+activos para la misma área y el mismo rango. El estado `GENERADO` representa
+una propuesta guardada para revisión; `APROBADO` representa un horario
+publicado y visible para empleados. Los horarios `GENERADO` y `APROBADO`
+pueden cancelarse por baja lógica desde la UI para permitir una nueva
+generación de la misma área/semana.
 
 ### Funcionalidades principales
 
@@ -53,11 +55,14 @@ de conflictos sigue pendiente y está documentada en `docs/frontend_actual.md`,
 * Registro de disponibilidades como restricciones o excepciones administrativas.
 * Registro y aprobación/rechazo de permisos.
 * Registro de requerimientos de personal por fecha, turno, cargo y área.
-* Generación automática de horarios mediante algoritmo genético, bloqueando
-  asignaciones en fechas con permisos aprobados.
+* Generación automática de horarios por área y semana mediante algoritmo
+  genético, bloqueando asignaciones en fechas con permisos aprobados.
 * Listado real de horarios guardados y visualización del horario generado por ID.
 * Almacenamiento del resultado en base de datos.
 * Aprobación/publicación de propuestas para consulta del empleado.
+* Cancelación lógica de horarios generados o aprobados.
+* Resolución manual de requerimientos sin cubrir con candidatos validados por
+  restricciones duras.
 
 ### Funcionalidades fuera del alcance inicial
 
@@ -508,11 +513,13 @@ El detalle del dataset IA esta en [`docs/datos_demo_ia.md`](docs/datos_demo_ia.m
 5. Registra turnos.
 6. Registra disponibilidades solo cuando existan restricciones o excepciones administrativas.
 7. Define requerimientos de cobertura por fecha, turno, cargo y área.
-8. Ejecuta el algoritmo genético.
+8. Selecciona área y semana, y ejecuta el algoritmo genético.
 9. El sistema genera una propuesta de horario.
 10. El horario se guarda como `GENERADO` para revisión.
-11. Administración aprueba/publica el horario como `APROBADO`.
-12. Los empleados pueden iniciar sesión con correo, consultar solo horarios publicados y solicitar permisos.
+11. Si existen conflictos de cobertura, administración puede resolverlos con
+    asignación manual validada.
+12. Administración aprueba/publica el horario como `APROBADO`.
+13. Los empleados pueden iniciar sesión con correo, consultar solo horarios publicados y solicitar permisos.
 ```
 
 ---
@@ -591,9 +598,13 @@ DELETE /api/requerimientos/<id>
 
 ```text
 POST /api/ia/generar-horario
+GET  /api/ia/estado
 GET  /api/horarios
 GET  /api/horarios/<id>
 GET  /api/horarios/<id>/detalles
+PATCH /api/horarios/<id>/cancelar
+GET  /api/horarios/<id>/conflictos/candidatos
+POST /api/horarios/<id>/resolver-conflicto
 ```
 
 `POST /api/horarios/generar` y `/api/generador-ia/generar-borrador` se
@@ -612,7 +623,9 @@ Avances principales:
 * Autenticación, roles y protección de APIs administrativas.
 * CRUDs principales conectados a backend.
 * IA oficial conectada por `/api/ia/generar-horario`.
+* Generación IA por área y semana, con bloqueo de duplicados activos.
 * Guardado de propuestas como `GENERADO`.
+* Cancelación lógica de horarios y resolución manual de conflictos de cobertura.
 * Publicación de horarios como `APROBADO` para consulta del empleado.
 * Portal empleado sin fallback inseguro ni datos de otro empleado.
 * Cambio de contraseña de empleado con validación y hash.

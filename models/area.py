@@ -27,6 +27,7 @@ class Area(db.Model):
         back_populates="area",
         lazy=True,
     )
+    horarios = db.relationship("Horario", back_populates="area", lazy=True)
 
     def __repr__(self):
         return f"<Area {self.nombre}>"

@@ -40,7 +40,8 @@ No se deben usar ni restaurar scripts demo separados.
 - Rango consultado por la UI: `2026-07-20` a `2026-07-26`.
 - Empleados demo IA activos: 24.
 - Turnos demo IA activos: 3.
-- Requerimientos demo IA activos: 26.
+- Requerimientos demo IA activos: 21, distribuidos en 7 por Emergencia, 7 por
+  UCI y 7 por Hospitalizacion.
 - Horarios demo IA activos despues de `reset-seed`: 0.
 - Permisos aprobados demo: 2.
 - Disponibilidades administrativas negativas demo: 2.
@@ -57,16 +58,17 @@ ia.demo.planificador@optishift.local / DemoIA12345!
 1. Iniciar sesion como planificador demo.
 2. Abrir `/admin/generador-ia`.
 3. Confirmar que la semana aparece como `2026-W30`.
-4. Confirmar en Network que `/api/ia/estado` consulta:
+4. Seleccionar un area activa, por ejemplo `Emergencia`.
+5. Confirmar en Network que `/api/ia/estado` consulta:
 
 ```text
-fecha_inicio=2026-07-20&fecha_fin=2026-07-26
+fecha_inicio=2026-07-20&fecha_fin=2026-07-26&id_area=<ID_AREA>
 ```
 
-5. Presionar `Generar propuesta`.
-6. Confirmar que el payload usa `guardar_resultado: false`.
-7. Confirmar que la respuesta no trae `id_horario` y que no se crea horario.
-8. Confirmar que no aparece activo el boton `Ver horario`.
+6. Presionar `Generar propuesta`.
+7. Confirmar que el payload usa `guardar_resultado: false`.
+8. Confirmar que la respuesta no trae `id_horario` y que no se crea horario.
+9. Confirmar que no aparece activo el boton `Ver horario`.
 
 Payload de referencia:
 
@@ -74,6 +76,7 @@ Payload de referencia:
 {
   "fecha_inicio": "2026-07-20",
   "fecha_fin": "2026-07-26",
+  "id_area": 1,
   "guardar_resultado": false,
   "tamano_poblacion": 12,
   "generaciones": 15,
@@ -88,13 +91,18 @@ Payload de referencia:
 1. Despues del preview, presionar `Guardar horario`.
 2. Confirmar que el payload usa `guardar_resultado: true`.
 3. Confirmar que la respuesta trae `guardado: true` e `id_horario`.
-4. Confirmar que el horario queda en estado `GENERADO`.
+4. Confirmar que el horario queda en estado `GENERADO` y con `id_area`.
 5. Presionar `Ver horario`.
 6. Confirmar navegacion a:
 
 ```text
 /admin/horarios?id_horario=<ID>
 ```
+
+Si ya existe un horario activo para la misma area y semana, el guardado debe
+fallar con `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` y la UI debe ofrecer ver el
+horario existente. Para volver a generar, cancelar/eliminar el horario desde
+`/admin/horarios`.
 
 ## Metricas mostradas
 
@@ -130,11 +138,32 @@ No se envian al backend como controles.
 
 ## Area hospitalaria
 
-En el MVP el area hospitalaria no es un filtro editable del generador. La IA usa
-los requerimientos activos del rango seleccionado, y cada requerimiento ya define
-su cargo, area y turno.
+El area hospitalaria es un filtro obligatorio del generador. La IA usa los
+requerimientos activos del rango seleccionado para esa area y empleados activos
+compatibles con el area y cargo requeridos.
 
-Por eso el payload oficial no debe incluir `id_area`.
+Por eso el payload oficial debe incluir `id_area`.
+
+## Cancelar y volver a generar
+
+1. Guardar un horario para Emergencia en `2026-W30`.
+2. Intentar guardarlo otra vez y confirmar el bloqueo de duplicado.
+3. Abrir `/admin/horarios?id_horario=<ID>`.
+4. Presionar `Eliminar horario` y confirmar la baja logica.
+5. Volver a `/admin/generador-ia` y confirmar que se permite generar otro
+   horario para Emergencia en la misma semana.
+
+## Resolver conflictos
+
+Cuando el resultado muestre un requerimiento sin cubrir:
+
+1. Abrir el horario guardado.
+2. Presionar `Resolver` en el conflicto.
+3. Revisar fecha, turno, area, cargo, cobertura y motivo.
+4. Elegir un empleado elegible.
+5. Presionar `Asignar`.
+6. Confirmar que se agrega el detalle y que las metricas/conflictos se
+   recalculan al recargar.
 
 ## Conflictos esperados
 
@@ -155,7 +184,8 @@ Tambien debe resumir:
 ## Pruebas automatizadas recomendadas
 
 ```bash
-venv\Scripts\python.exe scripts\demo_ia.py reset-seed
+venv\Scripts\python.exe scripts\demo_ia.py reset-local-total --confirm LIMPIAR_BD_LOCAL
+venv\Scripts\python.exe scripts\demo_ia.py seed
 venv\Scripts\python.exe scripts\demo_ia.py status
 venv\Scripts\python.exe -m pytest tests\test_ia_horarios.py tests\test_mvp_frontend_api.py -q --tb=short
 ```

@@ -17,7 +17,9 @@ class IaController:
                 200,
             )
         except HorarioIaServiceError as exc:
-            return error_response(exc.message, exc.error_code, exc.status_code)
+            return error_response(
+                exc.message, exc.error_code, exc.status_code, exc.data
+            )
         except Exception:
             return error_response(
                 "Error interno al generar horario con IA",
@@ -26,11 +28,11 @@ class IaController:
             )
 
     @staticmethod
-    def estado(fecha_inicio=None, fecha_fin=None):
+    def estado(fecha_inicio=None, fecha_fin=None, id_area=None):
         try:
             return success_response(
                 "Estado del modulo IA obtenido correctamente",
-                HorarioIaService.estado_modulo(fecha_inicio, fecha_fin),
+                HorarioIaService.estado_modulo(fecha_inicio, fecha_fin, id_area),
                 200,
             )
         except HorarioIaServiceError as exc:

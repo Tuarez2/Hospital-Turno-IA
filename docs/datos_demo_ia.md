@@ -61,7 +61,8 @@ La semilla usa registros identificables con prefijo `IA Demo`, usuarios
 - 5 cargos demo: Enfermeria, Medico, Auxiliar, Tecnico y Terapia Respiratoria.
 - 3 turnos activos demo: Manana, Tarde y Noche.
 - 24 empleados demo activos.
-- 26 requerimientos activos maximo en la semana oficial.
+- 21 requerimientos activos en la semana oficial: 7 para Emergencia, 7 para
+  UCI y 7 para Hospitalizacion.
 - 2 permisos aprobados.
 - 2 disponibilidades administrativas negativas.
 - 5 preferencias `PREFERIDO`.
@@ -99,8 +100,13 @@ catalogos.
 
 ## Escenarios que permite probar
 
-- Generacion normal de horario en la semana `2026-W30`.
+- Generacion normal de horario por area en la semana `2026-W30`.
 - Cobertura alta esperada para una demo normal.
+- Bloqueo de duplicado para la misma area y semana.
+- Generacion permitida en otra area durante la misma semana.
+- Cancelacion logica de un horario para volver a generar en la misma
+  area/semana.
+- Resolucion manual de requerimientos sin cubrir con candidatos elegibles.
 - Bloqueo por permisos aprobados.
 - Bloqueo por disponibilidad administrativa negativa.
 - Preferencias blandas `PREFERIDO` y `EVITAR`.
@@ -121,6 +127,7 @@ Content-Type: application/json
 {
   "fecha_inicio": "2026-07-20",
   "fecha_fin": "2026-07-26",
+  "id_area": 1,
   "guardar_resultado": false,
   "tamano_poblacion": 12,
   "generaciones": 15,
@@ -136,6 +143,7 @@ Para guardar una propuesta real como `GENERADO`:
 {
   "fecha_inicio": "2026-07-20",
   "fecha_fin": "2026-07-26",
+  "id_area": 1,
   "guardar_resultado": true,
   "tamano_poblacion": 12,
   "generaciones": 15,
@@ -149,7 +157,10 @@ Resultado esperado:
 
 - preview retorna `guardado: false` y no crea `id_horario`;
 - guardado retorna `guardado: true` e `id_horario`;
-- el horario queda como `GENERADO`;
+- el horario queda como `GENERADO` y asociado al area seleccionada;
+- un segundo guardado de la misma area/semana se bloquea con
+  `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK`;
+- un horario `CANCELADO` no bloquea nueva generacion;
 - la propuesta se puede abrir en `/admin/horarios?id_horario=<ID>`.
 
 ## Idempotencia

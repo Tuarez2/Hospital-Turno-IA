@@ -735,16 +735,7 @@ def seed_requirements(cargos, areas, turnos, actor_id):
             day, turnos["Tarde"], cargos["Enfermeria"], areas["UCI"], 1, actor_id
         )
         upsert_requirement(
-            day, turnos["Noche"], cargos["Medico"], areas["Emergencia"], 1, actor_id
-        )
-
-    for day in (WEEK_DAYS[0], WEEK_DAYS[2], WEEK_DAYS[4]):
-        upsert_requirement(
             day, turnos["Manana"], cargos["Auxiliar"], areas["Hospitalizacion"], 1, actor_id
-        )
-    for day in (WEEK_DAYS[1], WEEK_DAYS[3]):
-        upsert_requirement(
-            day, turnos["Tarde"], cargos["Tecnico"], areas["Hospitalizacion"], 1, actor_id
         )
 
 

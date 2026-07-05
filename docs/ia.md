@@ -2,8 +2,8 @@
 
 ## Que hace
 
-El modulo IA propone horarios hospitalarios 24/7 para un rango de fechas usando
-una aproximacion evolutiva simple en Python puro. Planifica desde la necesidad
+El modulo IA propone horarios hospitalarios 24/7 por area y semana usando una
+aproximacion evolutiva simple en Python puro. Planifica desde la necesidad
 operativa: requerimientos, cargos, areas, permisos aprobados, reglas laborales
 y equidad. No usa TensorFlow, PyTorch, scikit-learn ni dependencias pesadas.
 
@@ -27,9 +27,14 @@ El flujo principal esta en:
 
 ### `POST /api/ia/generar-horario`
 
-Genera una propuesta. Si `guardar_resultado` es `false`, no persiste nada. Si
-`guardar_resultado` es `true`, guarda una cabecera `Horario` y sus
-`HorarioDetalle` propuestos usando los modelos existentes.
+Genera una propuesta para un area hospitalaria. Si `guardar_resultado` es
+`false`, no persiste nada. Si `guardar_resultado` es `true`, guarda una
+cabecera `Horario` en estado `GENERADO` y sus `HorarioDetalle` propuestos
+usando los modelos existentes.
+
+`id_area` es obligatorio. El area debe existir y estar activa. La generacion
+usa solo requerimientos activos del area seleccionada dentro del rango y solo
+empleados compatibles con esa area y cargo.
 
 Los permisos con estado `APROBADO` son restriccion dura: la IA no debe asignar
 al empleado dentro del rango aprobado del permiso. Los permisos `PENDIENTE` y
@@ -47,8 +52,9 @@ Request:
 
 ```json
 {
-  "fecha_inicio": "2026-07-01",
-  "fecha_fin": "2026-07-07",
+  "fecha_inicio": "2026-07-20",
+  "fecha_fin": "2026-07-26",
+  "id_area": 1,
   "guardar_resultado": false
 }
 ```
@@ -62,6 +68,11 @@ Parametros opcionales:
 - `elite_size`: entero positivo, por defecto `2`.
 - `semilla_random`: valor opcional para escenarios reproducibles.
 
+Si ya existe un horario activo `GENERADO`, `APROBADO` o `PUBLICADO` para la
+misma area y semana, el preview puede mostrarse con advertencia, pero el
+guardado se bloquea con `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK`. Los horarios
+`CANCELADO`, `ELIMINADO` o inactivos no bloquean una nueva generacion.
+
 Response:
 
 ```json
@@ -70,9 +81,12 @@ Response:
   "message": "Horario generado correctamente",
   "data": {
     "periodo": {
-      "fecha_inicio": "2026-07-01",
-      "fecha_fin": "2026-07-07"
+      "fecha_inicio": "2026-07-20",
+      "fecha_fin": "2026-07-26"
     },
+    "id_area": 1,
+    "area_nombre": "Emergencia",
+    "semana": "2026-W30",
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -107,7 +121,9 @@ Response:
 
 ### `GET /api/ia/estado`
 
-Indica si el modulo tiene datos minimos para generar una propuesta.
+Indica si el modulo tiene datos minimos para generar una propuesta. Acepta
+`fecha_inicio`, `fecha_fin` e `id_area` para devolver conteos filtrados por
+area y semana, junto con el horario existente si ya hay uno activo.
 
 ```json
 {
@@ -129,6 +145,33 @@ Indica si el modulo tiene datos minimos para generar una propuesta.
   }
 }
 ```
+
+## Cancelacion y resolucion de conflictos
+
+Los horarios guardados se cancelan por baja logica con:
+
+```text
+PATCH /api/horarios/<id_horario>/cancelar
+```
+
+La cancelacion cambia el estado a `CANCELADO`, marca el horario como inactivo y
+permite generar nuevamente para la misma area y semana.
+
+Para requerimientos sin cubrir, el MVP permite revisar candidatos:
+
+```text
+GET /api/horarios/<id_horario>/conflictos/candidatos
+```
+
+y asignar manualmente un empleado elegible:
+
+```text
+POST /api/horarios/<id_horario>/resolver-conflicto
+```
+
+La asignacion manual valida restricciones duras: empleado activo, cargo y area
+compatibles, permiso aprobado, disponibilidad administrativa negativa,
+solapamiento y horas maximas.
 
 ## Funcion fitness
 

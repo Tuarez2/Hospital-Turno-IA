@@ -97,6 +97,22 @@ class HorariosController:
             return HorariosController._internal_error()
 
     @staticmethod
+    def cancelar_horario(id_horario):
+        try:
+            horario = HorarioService.cancelar_horario(
+                id_horario, current_user.id_usuario
+            )
+            return success_response(
+                "Horario eliminado/cancelado correctamente",
+                horario.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
     def listar_detalles(id_horario, filtros=None):
         try:
             detalles = HorarioService.listar_detalles_horario(
@@ -140,6 +156,36 @@ class HorariosController:
             return success_response(
                 "Detalle de horario eliminado correctamente",
                 detalle.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def listar_candidatos_conflicto(id_horario, filtros=None):
+        try:
+            return success_response(
+                "Candidatos para conflicto obtenidos correctamente",
+                HorarioService.listar_candidatos_conflicto(
+                    id_horario, filtros or {}
+                ),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def resolver_conflicto(id_horario, data):
+        try:
+            return success_response(
+                "Conflicto resuelto correctamente",
+                HorarioService.resolver_conflicto(
+                    id_horario, data, current_user.id_usuario
+                ),
                 200,
             )
         except HorarioServiceError as exc:

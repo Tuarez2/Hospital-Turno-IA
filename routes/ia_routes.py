@@ -45,6 +45,7 @@ def estado():
     return IaController.estado(
         fecha_inicio=request.args.get("fecha_inicio"),
         fecha_fin=request.args.get("fecha_fin"),
+        id_area=request.args.get("id_area"),
     )
 
 

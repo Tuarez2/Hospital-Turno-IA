@@ -29,17 +29,19 @@ from utils.datetime_utils import utc_now
 
 
 class HorarioIaServiceError(Exception):
-    def __init__(self, message, error_code, status_code=400):
+    def __init__(self, message, error_code, status_code=400, data=None):
         super().__init__(message)
         self.message = message
         self.error_code = error_code
         self.status_code = status_code
+        self.data = data
 
 
 class HorarioIaService:
     CAMPOS = {
         "fecha_inicio",
         "fecha_fin",
+        "id_area",
         "guardar_resultado",
         "nombre",
         "tamano_poblacion",
@@ -62,6 +64,7 @@ class HorarioIaService:
         self,
         fecha_inicio,
         fecha_fin,
+        id_area,
         guardar_resultado=False,
         nombre=None,
         tamano_poblacion=30,
@@ -79,6 +82,8 @@ class HorarioIaService:
                 "La fecha_fin no puede ser menor que la fecha_inicio",
                 "INVALID_DATE_RANGE",
             )
+        self.id_area = self._entero_positivo(id_area, "id_area")
+        self.area = self._obtener_area_activa(self.id_area)
         self.guardar_resultado = self._booleano(
             guardar_resultado, "guardar_resultado"
         )
@@ -108,7 +113,7 @@ class HorarioIaService:
                 "Campos no permitidos: " + ", ".join(sorted(desconocidos)),
                 "INVALID_FIELDS",
             )
-        for campo in ("fecha_inicio", "fecha_fin"):
+        for campo in ("fecha_inicio", "fecha_fin", "id_area"):
             if campo not in data:
                 raise HorarioIaServiceError(
                     f"El campo {campo} es obligatorio", "MISSING_FIELDS"
@@ -118,18 +123,34 @@ class HorarioIaService:
         return cls(
             fecha_inicio=data["fecha_inicio"],
             fecha_fin=data["fecha_fin"],
+            id_area=data["id_area"],
             actor_id=actor_id,
             **parametros,
         )
 
     @staticmethod
-    def estado_modulo(fecha_inicio=None, fecha_fin=None):
-        empleados_activos = Empleado.query.filter(Empleado.activo.is_(True)).count()
+    def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
+        area = None
+        if id_area not in (None, ""):
+            area = HorarioIaService._obtener_area_activa(
+                HorarioIaService._entero_positivo(
+                    int(id_area) if str(id_area).isdigit() else id_area,
+                    "id_area",
+                )
+            )
+        empleados_query = Empleado.query.filter(Empleado.activo.is_(True))
+        if area:
+            empleados_query = empleados_query.filter(Empleado.id_area == area.id_area)
+        empleados_activos = empleados_query.count()
         turnos_activos = Turno.query.filter(Turno.activo.is_(True)).count()
         periodo = None
         requerimientos_query = RequerimientoTurno.query.filter(
             RequerimientoTurno.activo.is_(True)
         )
+        if area:
+            requerimientos_query = requerimientos_query.filter(
+                RequerimientoTurno.id_area == area.id_area
+            )
 
         if fecha_inicio or fecha_fin:
             if not fecha_inicio or not fecha_fin:
@@ -151,18 +172,20 @@ class HorarioIaService:
             ids_turnos_activos = [
                 turno.id_turno for turno in Turno.query.filter(Turno.activo.is_(True)).all()
             ]
-            ids_areas_activas = [
-                area.id_area for area in Area.query.filter(Area.activo.is_(True)).all()
-            ]
             requerimientos_query = requerimientos_query.filter(
                 RequerimientoTurno.fecha >= inicio,
                 RequerimientoTurno.fecha <= fin,
                 RequerimientoTurno.id_turno.in_(ids_turnos_activos),
-                or_(
-                    RequerimientoTurno.id_area.is_(None),
-                    RequerimientoTurno.id_area.in_(ids_areas_activas),
-                ),
             )
+            horario_existente = None
+            if area:
+                horario_existente = HorarioIaService._horario_bloqueante(
+                    area.id_area, inicio, fin
+                )
+            else:
+                horario_existente = None
+        else:
+            horario_existente = None
 
         requerimientos_activos = requerimientos_query.count()
         recomendaciones = []
@@ -190,6 +213,13 @@ class HorarioIaService:
                 "turnos_activos": turnos_activos,
                 "requerimientos_activos": requerimientos_activos,
             },
+            "area": area.to_dict() if area else None,
+            "id_area": area.id_area if area else None,
+            "area_nombre": area.nombre if area else None,
+            "horario_existente": (
+                horario_existente.to_dict() if horario_existente else None
+            ),
+            "horario_existente_activo": horario_existente is not None,
             "periodo": periodo,
             "recomendaciones": recomendaciones,
         }
@@ -197,7 +227,10 @@ class HorarioIaService:
     def cargar_datos(self):
         """Carga datos activos y relacionados; no modifica registros."""
 
-        empleados = Empleado.query.filter(Empleado.activo.is_(True)).all()
+        empleados = Empleado.query.filter(
+            Empleado.activo.is_(True),
+            Empleado.id_area == self.id_area,
+        ).all()
         if not empleados:
             raise HorarioIaServiceError(
                 "No existen empleados activos para generar el horario",
@@ -212,24 +245,21 @@ class HorarioIaService:
             )
 
         ids_turnos_activos = {turno.id_turno for turno in turnos}
-        ids_areas_activas = {
-            area.id_area for area in Area.query.filter(Area.activo.is_(True)).all()
-        }
         requerimientos = RequerimientoTurno.query.filter(
             RequerimientoTurno.activo.is_(True),
             RequerimientoTurno.fecha >= self.fecha_inicio,
             RequerimientoTurno.fecha <= self.fecha_fin,
+            RequerimientoTurno.id_area == self.id_area,
         ).order_by(RequerimientoTurno.fecha, RequerimientoTurno.id_requerimiento).all()
         requerimientos = [
             req
             for req in requerimientos
             if req.id_turno in ids_turnos_activos
-            and (req.id_area is None or req.id_area in ids_areas_activas)
         ]
         if not requerimientos:
             raise HorarioIaServiceError(
-                "No existen requerimientos activos en el rango solicitado",
-                "NO_ACTIVE_REQUIREMENTS",
+                "No existen requerimientos activos para el área y la semana seleccionadas",
+                "NO_ACTIVE_REQUIREMENTS_FOR_AREA",
             )
 
         ids_empleados = [empleado.id_empleado for empleado in empleados]
@@ -354,6 +384,16 @@ class HorarioIaService:
     def ejecutar(self):
         if self.datos is None:
             self.cargar_datos()
+        existente = self._horario_bloqueante(
+            self.id_area, self.fecha_inicio, self.fecha_fin
+        )
+        if self.guardar_resultado and existente:
+            raise HorarioIaServiceError(
+                "Ya existe un horario para esta área y semana. Ver horario existente o eliminarlo para generar uno nuevo.",
+                "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK",
+                409,
+                data={"id_horario": existente.id_horario, "horario": existente.to_dict()},
+            )
         poblacion = self.evaluar_poblacion(self.generar_poblacion_inicial())
 
         for _ in range(self.generaciones):
@@ -370,6 +410,11 @@ class HorarioIaService:
 
         mejor_candidato, mejor_evaluacion = poblacion[0]
         respuesta = self._formatear_respuesta(mejor_candidato, mejor_evaluacion)
+        if existente:
+            respuesta["advertencia"] = (
+                "Ya existe un horario para esta área y semana. Puedes verlo o eliminarlo antes de guardar otro."
+            )
+            respuesta["horario_existente"] = existente.to_dict()
         if self.guardar_resultado:
             respuesta["id_horario"] = self._guardar_resultado(
                 mejor_candidato,
@@ -493,6 +538,9 @@ class HorarioIaService:
                     "empleado": self._nombre_empleado(empleado),
                     "id_turno": obtener_valor(asignacion, "id_turno"),
                     "turno": obtener_valor(turno, "nombre"),
+                    "id_cargo": obtener_valor(asignacion, "id_cargo"),
+                    "id_area": obtener_valor(asignacion, "id_area"),
+                    "area": self.area.nombre,
                     "fecha": obtener_valor(asignacion, "fecha"),
                     "hora_inicio": self._hora_iso(obtener_valor(turno, "hora_inicio")),
                     "hora_fin": self._hora_iso(obtener_valor(turno, "hora_fin")),
@@ -507,6 +555,11 @@ class HorarioIaService:
                 "fecha_inicio": self.fecha_inicio.isoformat(),
                 "fecha_fin": self.fecha_fin.isoformat(),
             },
+            "fecha_inicio": self.fecha_inicio.isoformat(),
+            "fecha_fin": self.fecha_fin.isoformat(),
+            "id_area": self.id_area,
+            "area_nombre": self.area.nombre,
+            "semana": self._semana_iso(self.fecha_inicio),
             "metricas": metricas,
             "asignaciones": asignaciones,
             "conflictos": conflictos,
@@ -746,6 +799,7 @@ class HorarioIaService:
             nombre=nombre,
             fecha_inicio=self.fecha_inicio,
             fecha_fin=self.fecha_fin,
+            id_area=self.id_area,
             estado="GENERADO",
             fitness_score=evaluacion["fitness"],
             penalizaciones=json.dumps(
@@ -825,6 +879,30 @@ class HorarioIaService:
             for asignacion in candidato
             if obtener_valor(asignacion, "id_requerimiento") == id_requerimiento
         )
+
+    @staticmethod
+    def _obtener_area_activa(id_area):
+        area = db.session.get(Area, id_area)
+        if area is None:
+            raise HorarioIaServiceError("El área no existe", "AREA_NOT_FOUND", 404)
+        if not area.activo:
+            raise HorarioIaServiceError("El área está inactiva", "AREA_INACTIVE", 400)
+        return area
+
+    @staticmethod
+    def _horario_bloqueante(id_area, fecha_inicio, fecha_fin):
+        return Horario.query.filter(
+            Horario.id_area == id_area,
+            Horario.fecha_inicio == fecha_inicio,
+            Horario.fecha_fin == fecha_fin,
+            Horario.activo.is_(True),
+            Horario.estado.in_(("GENERADO", "APROBADO", "PUBLICADO")),
+        ).first()
+
+    @staticmethod
+    def _semana_iso(fecha):
+        year, week, _ = fecha.isocalendar()
+        return f"{year}-W{week:02d}"
 
     def _asegurar_datos(self):
         if self.datos is None:

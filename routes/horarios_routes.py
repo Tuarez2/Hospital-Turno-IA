@@ -81,6 +81,12 @@ def desactivar_horario(id_horario):
     return HorariosController.desactivar_horario(id_horario)
 
 
+@horarios_bp.route("/<int:id_horario>/cancelar", methods=["PATCH", "DELETE"])
+@active_user_required
+def cancelar_horario(id_horario):
+    return HorariosController.cancelar_horario(id_horario)
+
+
 @horarios_bp.route("/<int:id_horario>/guardar-borrador", methods=["PATCH"])
 @active_user_required
 def guardar_borrador(id_horario):
@@ -108,6 +114,23 @@ def agregar_detalle(id_horario):
     if error:
         return error
     return HorariosController.agregar_detalle(id_horario, data)
+
+
+@horarios_bp.route("/<int:id_horario>/conflictos/candidatos", methods=["GET"])
+@active_user_required
+def listar_candidatos_conflicto(id_horario):
+    return HorariosController.listar_candidatos_conflicto(
+        id_horario, request.args.to_dict(flat=True)
+    )
+
+
+@horarios_bp.route("/<int:id_horario>/resolver-conflicto", methods=["POST"])
+@active_user_required
+def resolver_conflicto(id_horario):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return HorariosController.resolver_conflicto(id_horario, data)
 
 
 @horarios_bp.route(

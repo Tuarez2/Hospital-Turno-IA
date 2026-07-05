@@ -9,6 +9,7 @@ class Horario(db.Model):
     nombre = db.Column(db.String(150), nullable=False)
     fecha_inicio = db.Column(db.Date, nullable=False)
     fecha_fin = db.Column(db.Date, nullable=False)
+    id_area = db.Column(db.Integer, db.ForeignKey("areas.id_area"), nullable=True)
     estado = db.Column(db.String(20), nullable=False)
     fitness_score = db.Column(db.Numeric(10, 2), nullable=True)
     penalizaciones = db.Column(db.Text, nullable=True)
@@ -46,6 +47,7 @@ class Horario(db.Model):
         back_populates="horario",
         lazy=True,
     )
+    area = db.relationship("Area", back_populates="horarios", lazy=True)
     creador = db.relationship(
         "Usuario",
         foreign_keys=[creado_por],
@@ -64,6 +66,9 @@ class Horario(db.Model):
                 self.fecha_inicio.isoformat() if self.fecha_inicio else None
             ),
             "fecha_fin": self.fecha_fin.isoformat() if self.fecha_fin else None,
+            "id_area": self.id_area,
+            "area_nombre": self.area.nombre if self.area else None,
+            "area": self.area.to_dict() if self.area else None,
             "estado": self.estado,
             "fitness_score": (
                 float(self.fitness_score) if self.fitness_score is not None else None

@@ -274,11 +274,24 @@ tests\test_mvp_frontend_api.py ....
 
 - La pantalla `/admin/generador-ia` abre por defecto en `2026-W30`, semana demo
   oficial con requerimientos activos (`2026-07-20` a `2026-07-26`).
-- El selector editable de area hospitalaria fue retirado del generador. La UI
-  ahora explica que la IA usa los requerimientos activos del rango seleccionado,
-  incluyendo cargo, area y turno definidos en cada requerimiento.
-- El payload del frontend se mantiene compatible con el endpoint oficial y no
-  envia `id_area`.
+- El selector de area hospitalaria ahora es funcional y obligatorio. La UI carga
+  solo areas activas y envia `id_area` al endpoint oficial.
+- `POST /api/ia/generar-horario` genera por area y semana. El preview mantiene
+  `guardar_resultado=false`; el guardado mantiene `guardar_resultado=true` y
+  crea horarios en estado `GENERADO`.
+- `GET /api/ia/estado` acepta `id_area`, filtra conteos por area/semana e
+  informa si ya existe un horario activo para esa combinacion.
+- El guardado bloquea duplicados activos por area y semana con
+  `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK`. El preview puede mostrar advertencia
+  y enlace al horario existente.
+- El modelo `Horario` ahora conserva `id_area` para asociar cada cabecera con
+  el area planificada.
+- La pantalla `/admin/horarios` permite cancelar/eliminar logicamente horarios
+  `GENERADO` y `APROBADO`. Los horarios cancelados no bloquean una nueva
+  generacion para la misma area/semana.
+- Se agrego un flujo MVP para resolver conflictos de requerimientos sin cubrir:
+  la UI muestra un modal con fecha, turno, area, cargo, cupos y motivo; el
+  backend lista candidatos elegibles/bloqueados y valida la asignacion manual.
 - Los checkboxes deshabilitados fueron reemplazados por indicadores visuales de
   reglas aplicadas por la IA.
 - La UI muestra metricas operativas ampliadas: cobertura, cupos cubiertos y
@@ -289,6 +302,8 @@ tests\test_mvp_frontend_api.py ....
   operativos con fecha, turno, cargo y area.
 - El boton `Ver horario` queda oculto durante preview y solo aparece cuando la
   respuesta guardada incluye `id_horario`.
+- El dataset oficial quedo distribuido por areas: 7 requerimientos para
+  Emergencia, 7 para UCI y 7 para Hospitalizacion en `2026-W30`.
 - Se mantuvieron parametros frontend ligeros (`tamano_poblacion=12` y
-  `generaciones=15`) porque el dataset demo oficial ya alcanza cobertura alta
-  con tiempos de generacion adecuados para una demo en vivo.
+  `generaciones=15`) porque el dataset demo por area alcanza cobertura alta con
+  tiempos de generacion adecuados para una demo en vivo.

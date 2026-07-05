@@ -132,7 +132,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
         self.assertIn("empleados_activos", dashboard.get_json()["data"])
 
-        estado_ia = self.client.get("/api/ia/estado")
+        estado_ia = self.client.get(f"/api/ia/estado?id_area={self.area.id_area}")
         self.assertEqual(estado_ia.status_code, 200, estado_ia.get_json())
         self.assertEqual(
             estado_ia.get_json()["data"]["totales"]["empleados_activos"],
@@ -144,6 +144,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             json={
                 "fecha_inicio": "2026-07-01",
                 "fecha_fin": "2026-07-07",
+                "id_area": self.area.id_area,
                 "guardar_resultado": False,
                 "tamano_poblacion": 6,
                 "generaciones": 3,
@@ -160,6 +161,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             json={
                 "fecha_inicio": "2026-07-01",
                 "fecha_fin": "2026-07-07",
+                "id_area": self.area.id_area,
                 "guardar_resultado": True,
                 "tamano_poblacion": 6,
                 "generaciones": 3,
@@ -177,6 +179,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(horario_guardado.status_code, 200, horario_guardado.get_json())
         horario_data = horario_guardado.get_json()["data"]
         self.assertEqual(horario_data["id_horario"], id_horario)
+        self.assertEqual(horario_data["id_area"], self.area.id_area)
         self.assertEqual(horario_data["estado"], "GENERADO")
         self.assertEqual(
             len(horario_data["detalles"]),
@@ -266,6 +269,10 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertIn("/api/ia/estado", main_js)
         self.assertIn('apiGet("/api/horarios?activo=all")', main_js)
         self.assertIn("/admin/horarios?id_horario=", main_js)
+        self.assertIn("id_area", main_js)
+        self.assertIn("[data-ai-area]", main_js)
+        self.assertIn("/cancelar", main_js)
+        self.assertIn("/resolver-conflicto", main_js)
         self.assertIn("renderSchedulesList", main_js)
         self.assertIn("scheduleIdFromQuery", main_js)
         self.assertIn("new URLSearchParams(window.location.search)", main_js)

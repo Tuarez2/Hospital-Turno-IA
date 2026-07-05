@@ -14,6 +14,10 @@
       <span class="material-symbols-outlined text-[20px]">delete</span>
       Descartar borrador
     </button>
+    <button data-cancel-schedule class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700" type="button">
+      <span class="material-symbols-outlined text-[20px]">delete_forever</span>
+      Eliminar horario
+    </button>
   </div>
 </section>
 
@@ -66,6 +70,51 @@
     <p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500">Sin conflictos registrados para este horario.</p>
   </div>
 </section>
+
+<div id="modal-resolver-conflicto" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+    <h2 class="text-xl font-extrabold text-slate-950">Resolver requerimiento sin cubrir</h2>
+    <dl class="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+      <div>
+        <dt class="font-bold text-slate-500">Fecha</dt>
+        <dd data-conflict-resolve-detail="fecha" class="font-semibold text-slate-900">-</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-slate-500">Turno</dt>
+        <dd data-conflict-resolve-detail="turno" class="font-semibold text-slate-900">-</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-slate-500">Área</dt>
+        <dd data-conflict-resolve-detail="area" class="font-semibold text-slate-900">-</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-slate-500">Cargo</dt>
+        <dd data-conflict-resolve-detail="cargo" class="font-semibold text-slate-900">-</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-slate-500">Cobertura</dt>
+        <dd data-conflict-resolve-detail="cobertura" class="font-semibold text-slate-900">-</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-slate-500">Motivo</dt>
+        <dd data-conflict-resolve-detail="motivo" class="font-semibold text-slate-900">-</dd>
+      </div>
+    </dl>
+    <div class="mt-5">
+      <h3 class="text-sm font-extrabold uppercase tracking-wide text-slate-500">Empleados elegibles</h3>
+      <div data-conflict-candidates class="mt-3 grid gap-2"></div>
+      <p data-conflict-empty class="mt-3 hidden rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm font-semibold text-amber-800">No hay empleados elegibles. Revise permisos, disponibilidad o requerimientos.</p>
+    </div>
+    <div class="mt-5">
+      <h3 class="text-sm font-extrabold uppercase tracking-wide text-slate-500">Bloqueados</h3>
+      <div data-conflict-blocked class="mt-3 grid gap-2"></div>
+    </div>
+    <div class="mt-6 flex justify-end gap-3">
+      <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
+      <button data-conflict-assign class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" type="button" disabled>Asignar</button>
+    </div>
+  </div>
+</div>
 
 <div id="modal-descartar-borrador" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
   <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
