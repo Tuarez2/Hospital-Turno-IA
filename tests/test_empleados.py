@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
 from models.rol import Rol
@@ -60,6 +61,16 @@ class EmpleadoApiTestCase(unittest.TestCase):
             descripcion="No disponible",
             activo=False,
         )
+        self.area = Area(
+            nombre="Emergencia",
+            descripcion="Atención inmediata",
+            activo=True,
+        )
+        self.area_inactiva = Area(
+            nombre="Archivo clínico",
+            descripcion="No disponible",
+            activo=False,
+        )
         db.session.add_all(
             [
                 rol,
@@ -69,6 +80,8 @@ class EmpleadoApiTestCase(unittest.TestCase):
                 self.usuario_inactivo,
                 self.cargo,
                 self.cargo_inactivo,
+                self.area,
+                self.area_inactiva,
             ]
         )
         db.session.commit()
@@ -97,21 +110,22 @@ class EmpleadoApiTestCase(unittest.TestCase):
             session["_user_id"] = self.user_id
             session["_fresh"] = True
 
-    def empleado_payload(self, usuario=None, cedula="10000001"):
+    def empleado_payload(self, usuario=None, cedula="1000000001"):
         usuario = usuario or self.usuario
         return {
             "id_usuario": usuario.id_usuario,
             "id_cargo": self.cargo.id_cargo,
+            "id_area": self.area.id_area,
             "cedula": cedula,
             "nombres": "Ana María",
             "apellidos": "Pérez López",
-            "telefono": "+57 300 123 4567",
+            "telefono": "3001234567",
             "horas_contratadas": 40,
             "horas_maximas_semana": 48,
             "fecha_ingreso": "2026-06-01",
         }
 
-    def create_empleado(self, usuario=None, cedula="10000001", **changes):
+    def create_empleado(self, usuario=None, cedula="1000000001", **changes):
         payload = self.empleado_payload(usuario, cedula)
         payload.update(changes)
         return self.client.post("/api/empleados", json=payload)
@@ -133,11 +147,14 @@ class EmpleadoApiTestCase(unittest.TestCase):
         data = payload["data"]
         self.assertEqual(data["id_usuario"], self.usuario.id_usuario)
         self.assertEqual(data["id_cargo"], self.cargo.id_cargo)
+        self.assertEqual(data["id_area"], self.area.id_area)
+        self.assertEqual(data["area_nombre"], self.area.nombre)
         self.assertEqual(data["fecha_ingreso"], "2026-06-01")
         self.assertTrue(data["activo"])
         self.assertEqual(data["creado_por"], self.admin.id_usuario)
         self.assertEqual(data["actualizado_por"], self.admin.id_usuario)
         self.assertEqual(data["cargo"]["nombre"], self.cargo.nombre)
+        self.assertEqual(data["area"]["nombre"], self.area.nombre)
         self.assertEqual(
             data["usuario"]["nombre_usuario"],
             self.usuario.nombre_usuario,
@@ -160,7 +177,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.authenticate()
         active = self.create_empleado().get_json()["data"]
         inactive = self.create_empleado(
-            self.otro_usuario, "10000002"
+            self.otro_usuario, "1000000002"
         ).get_json()["data"]
         changed = self.client.patch(
             f"/api/empleados/{inactive['id_empleado']}/desactivar",
@@ -322,7 +339,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.assertEqual(first.status_code, 201)
 
         duplicate_cedula = self.create_empleado(
-            self.otro_usuario, " 10000001 "
+            self.otro_usuario, " 1000000001 "
         )
         self.assertEqual(duplicate_cedula.status_code, 409)
         self.assertEqual(
@@ -330,7 +347,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
             "CEDULA_ALREADY_EXISTS",
         )
 
-        duplicate_user = self.create_empleado(self.usuario, "10000003")
+        duplicate_user = self.create_empleado(self.usuario, "1000000003")
         self.assertEqual(duplicate_user.status_code, 409)
         self.assertEqual(
             duplicate_user.get_json()["error_code"],
@@ -352,6 +369,12 @@ class EmpleadoApiTestCase(unittest.TestCase):
                 400,
                 "CARGO_INACTIVE",
             ),
+            ({"id_area": 9999}, 404, "AREA_NOT_FOUND"),
+            (
+                {"id_area": self.area_inactiva.id_area},
+                400,
+                "AREA_INACTIVE",
+            ),
         ]
 
         for changes, status, error_code in cases:
@@ -364,7 +387,7 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.authenticate()
         cases = [
             ({"cedula": ""}, "INVALID_CEDULA"),
-            ({"cedula": "1" * 21}, "INVALID_CEDULA"),
+            ({"cedula": "1" * 9}, "INVALID_CEDULA"),
             ({"nombres": "  "}, "INVALID_NOMBRES"),
             ({"apellidos": None}, "INVALID_APELLIDOS"),
             ({"horas_contratadas": 0}, "INVALID_HOURS"),

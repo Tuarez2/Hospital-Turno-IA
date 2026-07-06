@@ -53,6 +53,22 @@ class EmpleadosController:
             return EmpleadosController._internal_error()
 
     @staticmethod
+    def registrar_empleado_completo(data):
+        try:
+            empleado = EmpleadoService.registrar_empleado_completo(
+                data, current_user.id_usuario
+            )
+            return success_response(
+                "Empleado y usuario creados correctamente",
+                empleado.to_dict(),
+                201,
+            )
+        except EmpleadoServiceError as exc:
+            return EmpleadosController._service_error(exc)
+        except Exception:
+            return EmpleadosController._internal_error()
+
+    @staticmethod
     def update_empleado(id_empleado, data):
         try:
             empleado = EmpleadoService.update_empleado(

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{{ page_title }} · OptiShift AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}"/>
+</head>
+<body data-page="{{ active_page|default('') }}">
+  {% include "partials/admin_sidebar.html" %}
+  <div data-mobile-backdrop class="mobile-backdrop fixed inset-0 z-40 hidden bg-slate-950/35 backdrop-blur-[2px] lg:hidden"></div>
+  <div class="min-h-screen lg:pl-72">
+    {% include "partials/admin_header.html" %}
+    <main class="px-4 py-6 sm:px-6">
+      {% block content %}{% endblock %}
+    </main>
+    {% include "partials/admin_footer.html" %}
+  </div>
+  {% include "partials/toast.html" %}
+  {% include "partials/panels.html" %}
+  {% block modals %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

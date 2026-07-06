@@ -105,9 +105,15 @@ tmp/
 temp/
 *.tmp
 *.bak
+*.zip
 *.swp
 *.orig
 *~
+
+# =========================
+# NODE / FRONTEND BUILDS
+# =========================
+node_modules/
 
 # =========================
 # EXPORTS DE STITCH

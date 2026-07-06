@@ -22,7 +22,10 @@ Se ha implementado un sistema de autenticación basado en sesiones con Flask-Log
 }
 ```
 
-> El rol se asigna automáticamente como "Usuario". No es posible elegir rol desde el registro público.
+> El rol se asigna automáticamente como "Empleado". El registro público no
+> admite `id_rol`; enviarlo retorna `INVALID_FIELDS` y evita escalamiento de
+> privilegios. El nombre histórico "Usuario" solo se acepta internamente como
+> compatibilidad con bases anteriores.
 
 ### 2. **Login de Usuarios**
 - Autenticación con username y contraseña
@@ -38,6 +41,10 @@ Se ha implementado un sistema de autenticación basado en sesiones con Flask-Log
   "remember_me": false
 }
 ```
+
+`remember_me` debe ser booleano. Los endpoints de registro y login requieren
+`Content-Type: application/json`, rechazan campos desconocidos y usan `415`
+para tipos de contenido no soportados.
 
 ### 3. **Logout de Usuarios**
 - Limpieza de sesión
@@ -190,7 +197,7 @@ def mi_info():
     "id_usuario": 1,
     "nombre_usuario": "juan_perez",
     "correo": "juan@example.com",
-    "rol": "Usuario"
+    "rol": "Empleado"
   }
 }
 ```
@@ -199,7 +206,7 @@ def mi_info():
 ```json
 {
   "success": false,
-  "message": "Usuario o contraseña incorrectos",
+  "message": "Correo o contraseña incorrectos",
   "error_code": "LOGIN_ERROR",
   "data": null
 }

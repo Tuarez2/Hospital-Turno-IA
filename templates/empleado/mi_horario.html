@@ -1,0 +1,28 @@
+{% set page_title = "Mi horario" %}
+{% set page_subtitle = "Vista personal de turnos asignados." %}
+{% set active_page = "mi_horario" %}
+{% extends "layouts/base_employee.html" %}
+{% block content %}
+<section class="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+  <article class="soft-card rounded-xl p-5">
+    <h2 class="text-lg font-extrabold text-slate-950">Horario del empleado · Semana actual</h2>
+    <div class="mt-5 grid gap-3 md:grid-cols-2">
+      <p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500">Aún no tienes horarios publicados.</p>
+    </div>
+  </article>
+  <aside class="space-y-6">
+    <article class="soft-card rounded-xl p-5">
+      <h2 class="text-lg font-extrabold text-slate-950">Resumen</h2>
+      <div class="mt-4 space-y-3 text-sm text-slate-600">
+        <p><strong>Horas asignadas:</strong> 0 h</p>
+        <p><strong>Área principal:</strong> Sin datos registrados</p>
+        <p><strong>Próximo turno:</strong> Aún no publicado</p>
+      </div>
+    </article>
+    <article class="soft-card rounded-xl p-5">
+      <h2 class="text-lg font-extrabold text-slate-950">Preferencias activas</h2>
+      <p class="mt-3 rounded-xl bg-blue-50 p-4 text-sm font-semibold text-blue-700">Las preferencias registradas se usan como criterio de la IA cuando administración genera horarios.</p>
+    </article>
+  </aside>
+</section>
+{% endblock %}

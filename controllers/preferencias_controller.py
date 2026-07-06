@@ -101,6 +101,23 @@ class PreferenciasController:
             return PreferenciasController._internal_error()
 
     @staticmethod
+    def activar_preferencia(id_preferencia):
+        try:
+            preferencia = PreferenciaService.activar_preferencia_turno(
+                id_preferencia,
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Preferencia de turno activada correctamente",
+                preferencia.to_dict(),
+                200,
+            )
+        except PreferenciaServiceError as exc:
+            return PreferenciasController._service_error(exc)
+        except Exception:
+            return PreferenciasController._internal_error()
+
+    @staticmethod
     def _service_error(exc):
         return error_response(exc.message, exc.error_code, exc.status_code)
 

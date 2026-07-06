@@ -1,5 +1,6 @@
 from flask_login import login_user, logout_user, current_user
 from services.auth_service import AuthService
+from utils.demo_context import demo_week_payload, is_demo_user
 from utils.response import success_response, error_response
 
 
@@ -20,9 +21,9 @@ class AuthController:
         )
 
     @staticmethod
-    def login(username: str, password: str, remember_me: bool = False):
+    def login(email: str, password: str, remember_me: bool = False):
         """Controlador para login de usuario"""
-        usuario, error = AuthService.login_user(username, password)
+        usuario, error = AuthService.login_user(email, password)
 
         if error:
             return error_response(error, "LOGIN_ERROR", 401)
@@ -34,7 +35,11 @@ class AuthController:
                 "id_usuario": usuario.id_usuario,
                 "nombre_usuario": usuario.nombre_usuario,
                 "correo": usuario.correo,
-                "rol": usuario.rol.nombre if usuario.rol else None
+                "rol": usuario.rol.nombre if usuario.rol else None,
+                "modo_demo": is_demo_user(usuario),
+                "semana_sugerida_demo": (
+                    demo_week_payload() if is_demo_user(usuario) else None
+                ),
             }
         )
 
@@ -58,6 +63,10 @@ class AuthController:
                 "correo": current_user.correo,
                 "rol": current_user.rol.nombre if current_user.rol else None,
                 "activo": current_user.activo,
-                "ultimo_login": current_user.ultimo_login.isoformat() if current_user.ultimo_login else None
+                "ultimo_login": current_user.ultimo_login.isoformat() if current_user.ultimo_login else None,
+                "modo_demo": is_demo_user(current_user),
+                "semana_sugerida_demo": (
+                    demo_week_payload() if is_demo_user(current_user) else None
+                ),
             }
         )

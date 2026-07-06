@@ -1,6 +1,5 @@
-from datetime import datetime
-
 from database.connection import db
+from utils.datetime_utils import utc_now
 
 
 class HorarioDetalle(db.Model):
@@ -28,6 +27,11 @@ class HorarioDetalle(db.Model):
         db.ForeignKey("cargos.id_cargo"),
         nullable=False,
     )
+    id_area = db.Column(
+        db.Integer,
+        db.ForeignKey("areas.id_area"),
+        nullable=True,
+    )
     creado_por = db.Column(
         db.Integer,
         db.ForeignKey("usuarios.id_usuario"),
@@ -38,11 +42,11 @@ class HorarioDetalle(db.Model):
         db.ForeignKey("usuarios.id_usuario"),
         nullable=True,
     )
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     __table_args__ = (
@@ -63,6 +67,7 @@ class HorarioDetalle(db.Model):
         lazy=True,
     )
     cargo = db.relationship("Cargo", back_populates="horario_detalles", lazy=True)
+    area = db.relationship("Area", back_populates="horario_detalles", lazy=True)
 
     def __repr__(self):
         return f"<HorarioDetalle {self.id_horario} - {self.fecha}>"
@@ -75,6 +80,8 @@ class HorarioDetalle(db.Model):
             "id_turno": self.id_turno,
             "id_empleado": self.id_empleado,
             "id_cargo": self.id_cargo,
+            "id_area": self.id_area,
+            "area_nombre": self.area.nombre if self.area else None,
             "creado_por": self.creado_por,
             "actualizado_por": self.actualizado_por,
             "fecha_creacion": (

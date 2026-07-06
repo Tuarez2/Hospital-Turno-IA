@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
 from models.horario import Horario
@@ -47,9 +48,12 @@ class HorarioApiTestCase(unittest.TestCase):
         usuario = self._usuario(rol, "empleado_horarios", "empleado.horarios@example.com")
         self.cargo = Cargo(nombre="Enfermería", activo=True)
         self.otro_cargo = Cargo(nombre="Medicina", activo=True)
+        self.area = Area(nombre="Emergencia", activo=True)
+        self.otra_area = Area(nombre="UCI", activo=True)
         self.empleado = Empleado(
             usuario=usuario,
             cargo=self.cargo,
+            area=self.area,
             cedula="20000001",
             nombres="Ana",
             apellidos="Pérez",
@@ -64,7 +68,17 @@ class HorarioApiTestCase(unittest.TestCase):
             activo=True,
         )
         db.session.add_all(
-            [rol, self.admin, usuario, self.cargo, self.otro_cargo, self.empleado, self.turno]
+            [
+                rol,
+                self.admin,
+                usuario,
+                self.cargo,
+                self.otro_cargo,
+                self.area,
+                self.otra_area,
+                self.empleado,
+                self.turno,
+            ]
         )
         db.session.commit()
 
@@ -159,11 +173,26 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.get_json()["error_code"], "INVALID_STATUS")
 
     def test_listar_horarios(self):
-        self.crear_horario()
-        self.crear_horario(nombre="Horario semana 2", fecha_inicio="2026-07-08", fecha_fin="2026-07-14")
+        primero = self.crear_horario().get_json()["data"]
+        self.crear_detalle(primero["id_horario"])
+        segundo = self.crear_horario(
+            nombre="Horario semana 2",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
         response = self.client.get("/api/horarios")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["data"]["total"], 2)
+        data = response.get_json()["data"]
+        self.assertEqual(data["total"], 2)
+        self.assertEqual(data["horarios"][0]["id_horario"], segundo["id_horario"])
+        primero_listado = next(
+            item for item in data["horarios"]
+            if item["id_horario"] == primero["id_horario"]
+        )
+        self.assertEqual(primero_listado["total_detalles"], 1)
+        self.assertEqual(primero_listado["cantidad_asignaciones"], 1)
+        self.assertIn("fecha_creacion", primero_listado)
+        self.assertIn("fecha_actualizacion", primero_listado)
 
     def test_filtrar_horarios(self):
         self.crear_horario()
@@ -177,6 +206,26 @@ class HorarioApiTestCase(unittest.TestCase):
         response = self.client.get(f"/api/horarios/{creado['id_horario']}")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["data"]["id_horario"], creado["id_horario"])
+
+    def test_obtener_horario_por_id_incluye_detalles_y_asignaciones(self):
+        creado = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self.crear_detalle(creado["id_horario"])
+
+        response = self.client.get(f"/api/horarios/{creado['id_horario']}")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(data["estado"], "GENERADO")
+        self.assertEqual(data["total_detalles"], 1)
+        self.assertEqual(len(data["detalles"]), 1)
+        self.assertEqual(len(data["asignaciones"]), 1)
+        self.assertEqual(data["asignaciones"][0]["empleado"], "Ana Pérez")
+        self.assertEqual(data["asignaciones"][0]["turno"], "Mañana")
+        self.assertEqual(data["asignaciones"][0]["cargo"], "Enfermería")
+        self.assertEqual(data["asignaciones"][0]["area"], "Emergencia")
+        self.assertEqual(
+            data["detalles"][0]["empleado"]["nombre_completo"], "Ana Pérez"
+        )
 
     def test_actualizar_horario(self):
         creado = self.crear_horario().get_json()["data"]
@@ -204,6 +253,8 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         data = response.get_json()["data"]
         self.assertEqual(data["fecha"], "2026-07-01")
+        self.assertEqual(data["id_area"], self.area.id_area)
+        self.assertEqual(data["area_nombre"], self.area.nombre)
         self.assertEqual(data["creado_por"], int(self.user_id))
 
     def test_rechaza_detalle_con_horario_inexistente(self):
@@ -242,6 +293,14 @@ class HorarioApiTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_POSITION_MISMATCH")
+
+    def test_rechaza_empleado_de_otra_area(self):
+        horario = self.crear_horario().get_json()["data"]
+        response = self.crear_detalle(
+            horario["id_horario"], id_area=self.otra_area.id_area
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_AREA_MISMATCH")
 
     def test_rechaza_detalle_duplicado(self):
         horario = self.crear_horario().get_json()["data"]

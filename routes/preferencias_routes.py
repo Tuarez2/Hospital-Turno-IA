@@ -1,7 +1,7 @@
 from flask import Blueprint, request
 
 from controllers.preferencias_controller import PreferenciasController
-from middleware.auth import active_user_required
+from middleware.auth import active_user_required, role_required
 from utils.request_helpers import parse_json_body
 from utils.response import error_response
 
@@ -11,6 +11,14 @@ preferencias_bp = Blueprint(
     __name__,
     url_prefix="/api/preferencias-turno",
 )
+admin_required = role_required({"Administrador", "Planificador"})
+
+
+@preferencias_bp.before_request
+@active_user_required
+@admin_required
+def require_admin_role():
+    return None
 
 
 def _json_object_body():
@@ -68,3 +76,12 @@ def actualizar_preferencia(id_preferencia):
 @active_user_required
 def desactivar_preferencia(id_preferencia):
     return PreferenciasController.desactivar_preferencia(id_preferencia)
+
+
+@preferencias_bp.route(
+    "/<int:id_preferencia>/activar",
+    methods=["PATCH"],
+)
+@active_user_required
+def activar_preferencia(id_preferencia):
+    return PreferenciasController.activar_preferencia(id_preferencia)

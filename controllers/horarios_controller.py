@@ -1,6 +1,7 @@
 from flask_login import current_user
 
 from services.algoritmo_service import AlgoritmoService, AlgoritmoServiceError
+from services.horario_borrador_service import HorarioBorradorService
 from services.horario_service import HorarioService, HorarioServiceError
 from utils.response import error_response, success_response
 
@@ -27,7 +28,10 @@ class HorariosController:
             return success_response(
                 "Horarios obtenidos correctamente",
                 {
-                    "horarios": [horario.to_dict() for horario in horarios],
+                    "horarios": [
+                        HorarioService.horario_list_item_to_dict(horario)
+                        for horario in horarios
+                    ],
                     "total": len(horarios),
                 },
                 200,
@@ -40,9 +44,10 @@ class HorariosController:
     @staticmethod
     def obtener_horario(id_horario):
         try:
-            horario = HorarioService.obtener_horario_por_id(id_horario)
             return success_response(
-                "Horario obtenido correctamente", horario.to_dict(), 200
+                "Horario obtenido correctamente",
+                HorarioService.obtener_horario_completo(id_horario),
+                200,
             )
         except HorarioServiceError as exc:
             return HorariosController._service_error(exc)
@@ -85,6 +90,22 @@ class HorariosController:
             )
             return success_response(
                 "Horario desactivado correctamente", horario.to_dict(), 200
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def cancelar_horario(id_horario):
+        try:
+            horario = HorarioService.cancelar_horario(
+                id_horario, current_user.id_usuario
+            )
+            return success_response(
+                "Horario eliminado/cancelado correctamente",
+                horario.to_dict(),
+                200,
             )
         except HorarioServiceError as exc:
             return HorariosController._service_error(exc)
@@ -143,8 +164,97 @@ class HorariosController:
             return HorariosController._internal_error()
 
     @staticmethod
+    def listar_candidatos_conflicto(id_horario, filtros=None):
+        try:
+            return success_response(
+                "Candidatos para conflicto obtenidos correctamente",
+                HorarioService.listar_candidatos_conflicto(
+                    id_horario, filtros or {}
+                ),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def resolver_conflicto(id_horario, data):
+        try:
+            return success_response(
+                "Conflicto resuelto correctamente",
+                HorarioService.resolver_conflicto(
+                    id_horario, data, current_user.id_usuario
+                ),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def borrador_actual():
+        try:
+            data = HorarioBorradorService.borrador_actual(
+                current_user.id_usuario
+            )
+            return success_response(
+                "Borrador actual obtenido correctamente",
+                data,
+                200,
+            )
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def guardar_borrador(id_horario):
+        try:
+            horario = HorarioBorradorService.guardar_borrador(id_horario)
+            if horario is None:
+                raise HorarioServiceError(
+                    "El horario no existe",
+                    "HORARIO_NOT_FOUND",
+                    404,
+                )
+            return success_response(
+                "Borrador guardado correctamente",
+                horario.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def descartar_borrador(id_horario):
+        try:
+            horario = HorarioBorradorService.descartar(id_horario)
+            if horario is None:
+                raise HorarioServiceError(
+                    "El horario no existe",
+                    "HORARIO_NOT_FOUND",
+                    404,
+                )
+            return success_response(
+                "Borrador descartado correctamente",
+                horario.to_dict(),
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
     def _service_error(exc):
-        return error_response(exc.message, exc.error_code, exc.status_code)
+        return error_response(
+            exc.message,
+            exc.error_code,
+            exc.status_code,
+            getattr(exc, "data", None),
+        )
 
     @staticmethod
     def _internal_error():

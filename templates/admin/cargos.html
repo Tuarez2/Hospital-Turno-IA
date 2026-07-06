@@ -1,0 +1,99 @@
+{% set page_title = "Cargos" %}
+{% set page_subtitle = "Catálogo de roles clínicos disponibles para planificación." %}
+{% set active_page = "cargos" %}
+{% set primary_action_text = "Agregar cargo" %}
+{% set primary_action_icon = "add" %}
+{% set primary_action_modal = "modal-cargo" %}
+{% extends "layouts/base_admin.html" %}
+{% block content %}
+<section class="mb-6 grid gap-4 md:grid-cols-4">
+  {% for label, value, icon in [
+    ("Cargos activos", "5", "badge"),
+    ("Clínicos", "4", "medical_services"),
+    ("Coordinación", "1", "supervisor_account"),
+    ("Inactivos", "0", "toggle_off")
+  ] %}
+  <article class="soft-card rounded-xl p-4">
+    <div class="flex items-center justify-between">
+      <p class="text-sm font-bold text-slate-500">{{ label }}</p>
+      <span class="material-symbols-outlined text-blue-600">{{ icon }}</span>
+    </div>
+    <p class="mt-3 text-2xl font-extrabold text-slate-950">{{ value }}</p>
+  </article>
+  {% endfor %}
+</section>
+<section class="mb-4 flex flex-wrap gap-2">
+  <button data-catalog-tab="cargos" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white" type="button">Cargos</button>
+  <button data-catalog-tab="areas" class="rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-bold text-blue-700" type="button">Áreas hospitalarias</button>
+  <button data-modal-target="modal-area" class="ml-auto inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700" type="button">
+    <span class="material-symbols-outlined text-[20px]">add_location_alt</span>
+    Agregar área
+  </button>
+</section>
+<article data-catalog-section="cargos" class="soft-card rounded-xl p-5">
+  <div class="overflow-x-auto">
+    <table class="responsive-table w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr><th class="px-4 py-3">Cargo</th><th class="px-4 py-3">Descripción</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for cargo, desc, empleados, updated in [
+          ("Enfermera", "Atención y seguimiento de pacientes por turno.", "18", "2026-06-27"),
+          ("Médico residente", "Atención médica continua en áreas críticas.", "10", "2026-06-26"),
+          ("Auxiliar", "Apoyo operativo asistencial.", "12", "2026-06-25"),
+          ("Jefe de área", "Coordinación de cobertura por unidad.", "4", "2026-06-24"),
+          ("Médico especialista", "Atención especializada según necesidad clínica.", "6", "2026-06-23")
+        ] %}
+        <tr>
+          <td class="px-4 py-4 font-bold text-slate-900">{{ cargo }}</td>
+          <td class="px-4 py-4 text-slate-600">{{ desc }}</td>
+          <td class="px-4 py-4"><span data-status-pill class="status-pill status-active">Activo</span></td>
+          <td class="px-4 py-4">
+            <button data-cargo-view data-name="{{ cargo }}" data-description="{{ desc }}" data-employees="{{ empleados }}" data-status="Activo" data-updated="{{ updated }}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+            <button data-modal-target="modal-cargo" data-cargo-mode="edit" data-name="{{ cargo }}" data-description="{{ desc }}" data-status="Activo" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</article>
+<article data-catalog-section="areas" class="soft-card hidden rounded-xl p-5">
+  <div class="mb-5">
+    <h2 class="text-lg font-extrabold text-slate-950">Áreas hospitalarias</h2>
+    <p class="text-sm text-slate-500">Emergencia, UCI, Pediatría y Hospitalización se gestionan aquí para la planificación.</p>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="responsive-table w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr><th class="px-4 py-3">Nombre del área</th><th class="px-4 py-3">Descripción</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr>
+      </thead>
+      <tbody data-areas-body class="divide-y divide-slate-100"></tbody>
+    </table>
+  </div>
+</article>
+<div id="modal-cargo" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+    <div class="flex justify-between gap-4"><div><h2 data-cargo-title class="text-xl font-extrabold">Agregar cargo</h2><p class="mt-1 text-sm text-slate-500">Catálogo académico del MVP.</p></div><button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="mt-6 grid gap-4">
+      <label class="block text-sm font-bold text-slate-700">Nombre del cargo<input data-cargo-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Enfermera"/></label>
+      <label class="block text-sm font-bold text-slate-700">Descripción<textarea data-cargo-field="description" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="3">Atención y seguimiento de pacientes por turno.</textarea></label>
+      <label class="flex items-center gap-3 text-sm font-bold text-slate-700"><input data-cargo-field="active" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>Estado activo</label>
+      <label class="block text-sm font-bold text-slate-700">Observación o nota interna opcional<textarea data-cargo-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2">Registro disponible para planificación de turnos.</textarea></label>
+    </div>
+    <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-cargo-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar cargo</button></div>
+  </div>
+</div>
+<div id="modal-area" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+    <div class="flex justify-between gap-4"><div><h2 data-area-title class="text-xl font-extrabold">Agregar área</h2><p class="mt-1 text-sm text-slate-500">Catálogo de áreas usado por empleados, requerimientos y horarios.</p></div><button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="mt-6 grid gap-4">
+      <label class="block text-sm font-bold text-slate-700">Nombre del área<input data-area-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Emergencia"/></label>
+      <label class="block text-sm font-bold text-slate-700">Descripción<textarea data-area-field="description" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="3">Área hospitalaria activa para planificación de turnos.</textarea></label>
+      <label class="flex items-center gap-3 text-sm font-bold text-slate-700"><input data-area-field="active" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>Estado activo</label>
+    </div>
+    <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-area-save class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar área</button></div>
+  </div>
+</div>
+{% endblock %}
