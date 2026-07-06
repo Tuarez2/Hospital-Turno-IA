@@ -84,13 +84,18 @@ Credenciales demo:
 ```text
 Admin: admin.demo@optishift.local / DemoIA12345!
 Planificador: ia.demo.planificador@optishift.local / DemoIA12345!
+Empleado portal: ia.demo.emp.01@optishift.local / DemoIA12345!
 ```
 
-Al usar esas credenciales, `/api/auth/me` y `/api/ia/estado` devuelven
-`modo_demo: true` y `semana_sugerida_demo`. La UI puede sugerir `2026-W30`,
-pero el backend sigue aceptando cualquier rango enviado; si no hay
+Con el administrador o planificador demo, `/api/auth/me` y `/api/ia/estado`
+devuelven `modo_demo: true` y `semana_sugerida_demo`. La UI puede sugerir
+`2026-W30`, pero el backend sigue aceptando cualquier rango enviado; si no hay
 requerimientos activos para el area y semana, responde
 `NO_ACTIVE_REQUIREMENTS_FOR_AREA`.
+
+La cuenta `ia.demo.emp.01@optishift.local` esta asociada a un empleado demo
+activo con cargo y area del dataset oficial. Es la credencial recomendada para
+mostrar el Portal Empleado: Mi horario, Mi perfil y Mis permisos.
 
 ## Decisiones de limpieza
 

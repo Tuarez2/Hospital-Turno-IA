@@ -497,13 +497,19 @@ Credenciales demo IA:
 ```text
 admin.demo@optishift.local / DemoIA12345!
 ia.demo.planificador@optishift.local / DemoIA12345!
+ia.demo.emp.01@optishift.local / DemoIA12345!
 ```
 
-Al iniciar sesion con esos correos el sistema entra en `modo_demo`: el
-Generador IA muestra la etiqueta "Modo demo", sugiere la semana preparada
-`2026-W30` y filtra las areas hacia el dataset oficial demo. La semana demo es
-solo un dato de prueba; los usuarios normales no quedan amarrados a esa semana
-y pueden generar por cualquier area activa y semana con requerimientos reales.
+Al iniciar sesion con el administrador o planificador demo el sistema entra en
+`modo_demo`: el Generador IA muestra la etiqueta "Modo demo", sugiere la semana
+preparada `2026-W30` y filtra las areas hacia el dataset oficial demo. La
+semana demo es solo un dato de prueba; los usuarios normales no quedan
+amarrados a esa semana y pueden generar por cualquier area activa y semana con
+requerimientos reales.
+
+La credencial `ia.demo.emp.01@optishift.local` es la cuenta recomendada para
+presentar el Portal Empleado: permite abrir Mi horario, Mi perfil y Mis
+permisos con datos asociados al dataset oficial demo.
 
 El detalle del dataset IA esta en [`docs/datos_demo_ia.md`](docs/datos_demo_ia.md).
 
