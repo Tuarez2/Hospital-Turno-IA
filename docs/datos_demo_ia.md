@@ -65,8 +65,8 @@ Hospitalizacion; en base de datos quedan como `IA Demo Emergencia`,
 - 5 cargos demo: Enfermeria, Medico, Auxiliar, Tecnico y Terapia Respiratoria.
 - 3 turnos activos demo: Manana, Tarde y Noche.
 - 24 empleados demo activos.
-- 21 requerimientos activos en la semana oficial: 7 para Emergencia, 7 para
-  UCI y 7 para Hospitalizacion.
+- 63 requerimientos activos en la semana oficial: 21 para Emergencia, 21 para
+  UCI y 21 para Hospitalizacion, repartidos en Manana, Tarde y Noche.
 - 2 permisos aprobados.
 - 2 disponibilidades administrativas negativas.
 - 5 preferencias `PREFERIDO`.

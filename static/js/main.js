@@ -55,21 +55,6 @@ document.addEventListener("DOMContentLoaded", () => {
     qsa("[data-notification-dropdown]").forEach((dropdown) => dropdown.classList.add("hidden"));
   });
 
-  qsa("[data-modal-target]").forEach((trigger) => {
-    trigger.addEventListener("click", () => {
-      if (trigger.dataset.modalTarget === "modal-empleado") {
-        prepareEmployeeModal(trigger);
-      }
-      if (trigger.dataset.modalTarget === "modal-cargo") {
-        prepareCargoModal(trigger);
-      }
-      if (trigger.dataset.modalTarget === "modal-turno-catalogo") {
-        prepareTurnoModal(trigger);
-      }
-      openModal(trigger.dataset.modalTarget);
-    });
-  });
-
   qsa("[data-modal-close]").forEach((trigger) => {
     trigger.addEventListener("click", () => closeModal(trigger.closest(".modal")));
   });
@@ -77,36 +62,6 @@ document.addEventListener("DOMContentLoaded", () => {
   qsa(".modal").forEach((modal) => {
     modal.addEventListener("click", (event) => {
       if (event.target === modal) closeModal(modal);
-    });
-  });
-
-  qsa("[data-toast-trigger]").forEach((trigger) => {
-    trigger.addEventListener("click", () => {
-      showToast(trigger.dataset.toastMessage || "Cambios aplicados correctamente");
-    });
-  });
-
-  qsa("[data-toggle-status]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const row = button.closest("tr") || button.closest("[data-card]");
-      const pill = qs("[data-status-pill]", row);
-      if (!pill) return;
-      const isActive = pill.textContent.trim() === "Activo";
-      if (isActive && button.dataset.confirmed !== "true") {
-        button.dataset.confirmed = "true";
-        button.classList.add("bg-amber-50", "text-amber-700");
-        showToast("Haz clic nuevamente para confirmar la desactivación");
-        window.setTimeout(() => {
-          button.dataset.confirmed = "false";
-          button.classList.remove("bg-amber-50", "text-amber-700");
-        }, 3200);
-        return;
-      }
-      button.dataset.confirmed = "false";
-      pill.textContent = isActive ? "Inactivo" : "Activo";
-      pill.className = `status-pill ${isActive ? "status-danger" : "status-active"}`;
-      button.innerHTML = `<span class="material-symbols-outlined text-[20px]">${isActive ? "toggle_off" : "toggle_on"}</span>`;
-      showToast(isActive ? "Registro desactivado en la interfaz" : "Registro activado en la interfaz");
     });
   });
 
@@ -149,229 +104,12 @@ document.addEventListener("DOMContentLoaded", () => {
     mobileBackdrop.addEventListener("click", closeMobileSidebar);
   }
 
-  const loginForm = qs("[data-login-form]");
-  if (loginForm) {
-    loginForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const button = qs("button[type='submit']", loginForm);
-      setLoading(button, true, "Ingresando...");
-      window.setTimeout(() => {
-        setLoading(button, false);
-        showToast("Acceso correcto. Redirigiendo al dashboard...");
-        window.setTimeout(() => {
-          window.location.href = loginForm.dataset.redirect || "/admin/dashboard";
-        }, 700);
-      }, 900);
-    });
-  }
-
-  const aiForm = qs("[data-ai-form]");
-  if (aiForm) {
-    aiForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const button = qs("[data-ai-button]", aiForm);
-      runAiGeneration(button);
-    });
-  }
-
-  qsa("[data-ai-run]").forEach((button) => {
-    button.addEventListener("click", () => runAiGeneration(button));
+  qsa("[data-availability-cancel]").forEach((button) => {
+    button.addEventListener("click", resetAvailabilityForm);
   });
 
-  qsa("[data-employee-view]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const data = readDataset(button);
-      setText("[data-detail-field='name']", data.name);
-      setText("[data-detail-field='cedula']", data.cedula);
-      setText("[data-detail-field='phone']", data.phone);
-      setText("[data-detail-field='email']", data.email);
-      setText("[data-detail-field='cargo']", data.cargo);
-      setText("[data-detail-field='hours']", `${data.hours} h`);
-      setText("[data-detail-field='maxHours']", `${data.maxHours || "48"} h`);
-      setText("[data-detail-field='status']", data.status || "Activo");
-      setText("[data-detail-field='username']", data.username || "mintriago");
-      openPanel("panel-empleado-detalle");
-    });
-  });
-
-  const employeeSave = qs("[data-employee-save]");
-  if (employeeSave) {
-    employeeSave.addEventListener("click", () => {
-      const mode = employeeSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Cambios del empleado guardados correctamente" : "Empleado guardado correctamente");
-    });
-  }
-
-  const passwordSave = qs("[data-password-save]");
-  if (passwordSave) {
-    passwordSave.addEventListener("click", (event) => {
-      event.preventDefault();
-      savePassword(passwordSave);
-    });
-  }
-
-  qsa("[data-shift-view]").forEach((button) => {
-    button.addEventListener("click", () => {
-      fillShiftPanel(readDataset(button));
-      openPanel("panel-turno-detalle");
-    });
-  });
-
-  qsa("[data-shift-edit]").forEach((button) => {
-    button.addEventListener("click", () => {
-      fillShiftModal(readDataset(button));
-      openModal("modal-turno");
-    });
-  });
-
-  qsa("[data-shift-resolve]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const row = button.closest("tr");
-      const suggestion = row?.nextElementSibling;
-      if (suggestion?.matches("[data-ai-suggestion-row]")) suggestion.classList.toggle("hidden");
-    });
-  });
-
-  qsa("[data-apply-suggestion]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const suggestion = button.closest("[data-ai-suggestion-row]");
-      const row = suggestion?.previousElementSibling;
-      const status = qs("[data-shift-status]", row);
-      if (status) {
-        status.textContent = "Revisado";
-        status.className = "status-pill status-info";
-      }
-      suggestion?.classList.add("hidden");
-      showToast("Conflicto marcado para revisión.");
-    });
-  });
-
-  qsa("[data-dismiss-suggestion]").forEach((button) => {
-    button.addEventListener("click", () => {
-      button.closest("[data-ai-suggestion-row]")?.classList.add("hidden");
-    });
-  });
-
-  qsa("[data-assignment-open]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const data = readDataset(button);
-      qs("[data-assignment-title]").textContent = button.dataset.edit === "true" ? "Editar asignación" : "Detalle de asignación";
-      setValue("[data-assignment-field='name']", data.name);
-      setValue("[data-assignment-field='role']", data.role);
-      setValue("[data-assignment-field='area']", data.area);
-      setValue("[data-assignment-field='shift']", data.shift);
-      openPanel("panel-asignacion");
-    });
-  });
-
-  qsa("[data-cargo-view]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const data = readDataset(button);
-      setText("[data-cargo-detail='name']", data.name);
-      setText("[data-cargo-detail='description']", data.description);
-      setText("[data-cargo-detail='employees']", data.employees);
-      setText("[data-cargo-detail='status']", data.status);
-      setText("[data-cargo-detail='updated']", data.updated);
-      openPanel("panel-cargo-detalle");
-    });
-  });
-
-  const cargoSave = qs("[data-cargo-save]");
-  if (cargoSave) {
-    cargoSave.addEventListener("click", () => {
-      const mode = cargoSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Cargo actualizado correctamente" : "Cargo guardado correctamente");
-    });
-  }
-
-  qsa("[data-turno-view]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const data = readDataset(button);
-      setText("[data-turno-detail='name']", data.name);
-      setText("[data-turno-detail='start']", data.start);
-      setText("[data-turno-detail='end']", data.end);
-      setText("[data-turno-detail='duration']", data.duration);
-      setText("[data-turno-detail='status']", data.status);
-      setText("[data-turno-detail='use']", data.use);
-      setText("[data-turno-detail='note']", data.note);
-      openPanel("panel-turno-catalogo-detalle");
-    });
-  });
-
-  const turnoSave = qs("[data-turno-save]");
-  if (turnoSave) {
-    turnoSave.addEventListener("click", () => {
-      const mode = turnoSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Turno actualizado correctamente" : "Turno guardado correctamente");
-    });
-  }
-
-  qsa("[data-availability-edit]").forEach((button) => {
-    button.addEventListener("click", () => {
-      fillAvailabilityForm(readDataset(button), "edit");
-    });
-  });
-
-  const availabilitySave = qs("[data-availability-save]");
-  if (availabilitySave) {
-    availabilitySave.addEventListener("click", () => {
-      const mode = availabilitySave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Disponibilidad actualizada correctamente" : "Disponibilidad registrada en la interfaz");
-      if (mode === "edit") resetAvailabilityForm();
-    });
-  }
-
-  const availabilityCancel = qs("[data-availability-cancel]");
-  if (availabilityCancel) {
-    availabilityCancel.addEventListener("click", resetAvailabilityForm);
-  }
-
-  qsa("[data-preference-edit]").forEach((button) => {
-    button.addEventListener("click", () => {
-      fillPreferenceForm(readDataset(button), "edit");
-    });
-  });
-
-  const preferenceSave = qs("[data-preference-save]");
-  if (preferenceSave) {
-    preferenceSave.addEventListener("click", () => {
-      const mode = preferenceSave.dataset.mode || "add";
-      showToast(mode === "edit" ? "Preferencia actualizada correctamente" : "Preferencia registrada en la interfaz");
-      if (mode === "edit") resetPreferenceForm();
-    });
-  }
-
-  const preferenceCancel = qs("[data-preference-cancel]");
-  if (preferenceCancel) {
-    preferenceCancel.addEventListener("click", resetPreferenceForm);
-  }
-
-  qsa("[data-conflict-open]").forEach((button) => {
-    button.addEventListener("click", () => {
-      activeConflictCard = button.closest("[data-conflict-card]");
-      const data = readDataset(button);
-      setText("[data-conflict-detail='conflict']", data.conflict);
-      setText("[data-conflict-detail='employee']", data.employee);
-      setText("[data-conflict-detail='reason']", data.reason);
-      setText("[data-conflict-detail='suggestion']", data.suggestion);
-      openPanel("panel-conflicto");
-    });
-  });
-
-  qsa("[data-conflict-apply]").forEach((button) => {
-    button.addEventListener("click", () => {
-      if (activeConflictCard) {
-        activeConflictCard.classList.remove("border-amber-200", "bg-amber-50");
-        activeConflictCard.classList.add("border-emerald-200", "bg-emerald-50");
-        const pill = qs("[data-conflict-status]", activeConflictCard);
-        if (pill) {
-          pill.textContent = "Revisado";
-          pill.className = "status-pill status-info";
-        }
-      }
-      showToast("Conflicto marcado para revisión.");
-      activeConflictCard = null;
-    });
+  qsa("[data-preference-cancel]").forEach((button) => {
+    button.addEventListener("click", resetPreferenceForm);
   });
 });
 
@@ -573,22 +311,30 @@ function resetPreferenceForm() {
   }, "add");
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  qsa("[data-confirm-action]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const label = button.dataset.confirmAction || "Solicitud procesada";
-      const row = button.closest("tr");
-      if (row) {
-        const pill = qs("[data-status-pill]", row);
-        if (pill) {
-          pill.textContent = label;
-          pill.className = label.includes("Aprob") ? "status-pill status-active" : "status-pill status-danger";
-        }
-      }
-      showToast(label);
-    });
-  });
-});
+function showPendingFeature(message) {
+  showToast(message || "Esta acción todavía no tiene un endpoint conectado.");
+}
+
+function showShiftDetail(button) {
+  fillShiftPanel(readDataset(button));
+  openPanel("panel-turno-detalle");
+}
+
+function toggleShiftSuggestion(button) {
+  const row = button.closest("tr");
+  const suggestion = row?.nextElementSibling;
+  if (suggestion?.matches("[data-ai-suggestion-row]")) suggestion.classList.toggle("hidden");
+}
+
+function dismissShiftSuggestion(button) {
+  button.closest("[data-ai-suggestion-row]")?.classList.add("hidden");
+}
+
+function markConflictPending(button) {
+  showPendingFeature("La revisión manual de conflictos todavía no tiene persistencia en backend.");
+  activeConflictCard = null;
+  closePanel(button.closest(".side-panel"));
+}
 
 const apiState = {
   cargos: [],
@@ -616,18 +362,20 @@ document.addEventListener("submit", (event) => {
   if (!event.target.matches("[data-login-form], [data-ai-form]")) return;
   event.preventDefault();
   event.stopPropagation();
+  event.stopImmediatePropagation();
   if (event.target.matches("[data-login-form]")) handleLogin(event.target);
   if (event.target.matches("[data-ai-form]")) handleAiGeneration(event.target);
 }, true);
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-conflict-apply], [data-shift-view], [data-shift-resolve], [data-apply-suggestion], [data-dismiss-suggestion], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
   const page = document.body.dataset.page;
   const connectedPages = [
+    "dashboard",
     "cargos",
     "turnos",
     "empleados",
@@ -675,11 +423,16 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-preference-edit]")) editPreference(button);
   if (button.matches("[data-requirement-edit]")) editRequirement(button);
   if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
-  if (button.matches("[data-permission-view]")) showToast("Detalle de permiso cargado");
+  if (button.matches("[data-permission-view]")) showPendingFeature("El detalle de permisos todavía no tiene vista conectada.");
   if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
   if (button.matches("[data-conflict-open]")) showConflictDetail(button);
   if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
   if (button.matches("[data-conflict-assign]")) assignConflictCandidate(button);
+  if (button.matches("[data-conflict-apply]")) markConflictPending(button);
+  if (button.matches("[data-shift-view]")) showShiftDetail(button);
+  if (button.matches("[data-shift-resolve]")) toggleShiftSuggestion(button);
+  if (button.matches("[data-apply-suggestion]")) showPendingFeature("Aplicar sugerencias automáticas todavía no tiene endpoint de backend.");
+  if (button.matches("[data-dismiss-suggestion]")) dismissShiftSuggestion(button);
   if (button.matches("[data-logout]")) logout();
   if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
   if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
@@ -2144,6 +1897,11 @@ async function saveMyPermission(button) {
 async function toggleEntityStatus(button) {
   const entity = button.dataset.entity || button.closest("[data-entity]")?.dataset.entity;
   const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
+  const supportedEntities = ["cargo", "empleado", "turno", "area", "disponibilidad", "preferencia", "requerimiento"];
+  if (!entity || !id || !supportedEntities.includes(entity)) {
+    showPendingFeature("Esta acción no está conectada a un registro real del backend.");
+    return;
+  }
   const row = button.closest("[data-active]");
   const nextActive = row ? row.dataset.active !== "true" : false;
   if (entity === "cargo") await apiPatch(`/api/cargos/${id}/estado`, { activo: nextActive });

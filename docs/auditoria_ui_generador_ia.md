@@ -145,7 +145,7 @@ Errores probados:
 
 | Item | Cumple | Evidencia | Clasificacion |
 | --- | --- | --- | --- |
-| Semana de planificacion filtra requerimientos | Si | `2026-W27` devuelve 0 requerimientos; `2026-W30` devuelve 21. La respuesta usa `2026-07-20` a `2026-07-26`. | OK |
+| Semana de planificacion filtra requerimientos | Si | `2026-W27` devuelve 0 requerimientos; el dataset actual de `2026-W30` devuelve 63. La respuesta usa `2026-07-20` a `2026-07-26`. | OK |
 | Contador de requerimientos por semana | Si, como mensaje de estado | El placeholder muestra totales desde `/api/ia/estado`. No hay tarjetas KPI dedicadas. | P3 |
 | Semana por defecto adecuada para demo ligera | No | La UI abre en `2026-W27`, pero el seed ligero esta en `2026-W30`. | P1 |
 | Area hospitalaria filtra generacion | No | El selector existe, pero `buildAiParams()` no lee `data-ai-area` y el backend rechaza `id_area`. | P1 |
@@ -153,7 +153,7 @@ Errores probados:
 | Horas maximas | Si en resultado probado | No hubo violaciones de horas maximas en detalles guardados. | OK |
 | Permisos aprobados | Si en resultado probado | No hubo asignaciones a empleados con permiso aprobado. | OK |
 | Descanso minimo | Si como restriccion backend | No aparecieron conflictos de descanso en la respuesta guardada. La UI no lo desglosa. | P2 |
-| Requerimientos activos del rango | Si | Usa 21 requerimientos activos de `2026-W30`; 8 conflictos aparecen como `turno_sin_cubrir`. | OK |
+| Requerimientos activos del rango | Si | El dataset actual usa 63 requerimientos activos de `2026-W30`, repartidos por area y por turnos Manana, Tarde y Noche. | OK |
 | Preferencias `PREFERIDO` y `EVITAR` | Parcial | El backend calcula preferencias y reporta `preferencias_respetadas`; la UI no explica respetadas/incumplidas salvo conflictos. | P2 |
 | Disponibilidad administrativa `disponible=false` | Si | No hubo asignaciones que violen los 3 bloqueos demo. La UI no la diferencia en resultados. | P2 |
 | Preview no guarda | Si | Conteo de horarios activos no cambio despues de `guardar_resultado=false`. | OK |

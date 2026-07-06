@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
@@ -46,6 +47,7 @@ class IaSchedulerTestCase(unittest.TestCase):
 
         self.rol = Rol(nombre="Administrador", descripcion="Rol para pruebas")
         self.admin = self._usuario("admin_ia", "admin.ia@example.com")
+        self.area = Area(nombre="Emergencia IA", activo=True)
         self.cargo = Cargo(nombre="Enfermeria", activo=True)
         self.turno = Turno(
             nombre="Manana",
@@ -64,6 +66,7 @@ class IaSchedulerTestCase(unittest.TestCase):
             [
                 self.rol,
                 self.admin,
+                self.area,
                 self.cargo,
                 self.turno,
                 self.empleado_a,
@@ -77,6 +80,7 @@ class IaSchedulerTestCase(unittest.TestCase):
             fecha=date(2026, 7, 1),
             id_turno=self.turno.id_turno,
             id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
             cantidad_requerida=1,
             activo=True,
         )
@@ -107,6 +111,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         return Empleado(
             usuario=self._usuario(nombre, f"{nombre}@example.com"),
             cargo=self.cargo,
+            area=self.area,
             cedula=cedula,
             nombres=nombre,
             apellidos="Prueba",
@@ -130,7 +135,7 @@ class IaSchedulerTestCase(unittest.TestCase):
             "id_empleado": empleado.id_empleado,
             "fecha": "2026-07-01",
             "id_cargo": self.cargo.id_cargo,
-            "id_area": None,
+            "id_area": self.area.id_area,
             "id_requerimiento": self.requerimiento.id_requerimiento,
         }
 
@@ -157,6 +162,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         service = GeneticSchedulerService(
             "2026-07-01",
             "2026-07-07",
+            self.area.id_area,
             tamano_poblacion=6,
             generaciones=3,
             probabilidad_mutacion=0.2,
@@ -176,6 +182,7 @@ class IaSchedulerTestCase(unittest.TestCase):
             json={
                 "fecha_inicio": "2026-07-01",
                 "fecha_fin": "2026-07-07",
+                "id_area": self.area.id_area,
                 "tamano_poblacion": 6,
                 "generaciones": 3,
                 "probabilidad_mutacion": 0.1,
@@ -205,6 +212,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         service = GeneticSchedulerService(
             "2026-07-01",
             "2026-07-07",
+            self.area.id_area,
             tamano_poblacion=6,
             generaciones=3,
             probabilidad_mutacion=0.2,

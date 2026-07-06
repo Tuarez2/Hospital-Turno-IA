@@ -40,8 +40,8 @@ No se deben usar ni restaurar scripts demo separados.
 - Rango consultado por la UI: `2026-07-20` a `2026-07-26`.
 - Empleados demo IA activos: 24.
 - Turnos demo IA activos: 3.
-- Requerimientos demo IA activos: 21, distribuidos en 7 por Emergencia, 7 por
-  UCI y 7 por Hospitalizacion.
+- Requerimientos demo IA activos: 63, distribuidos en 21 por Emergencia, 21 por
+  UCI y 21 por Hospitalizacion, con cobertura para Manana, Tarde y Noche.
 - Horarios demo IA activos despues de `reset-seed`: 0.
 - Permisos aprobados demo: 2.
 - Disponibilidades administrativas negativas demo: 2.

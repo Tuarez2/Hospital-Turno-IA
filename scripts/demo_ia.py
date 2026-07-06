@@ -727,16 +727,17 @@ def seed_employees(roles, cargos, areas, actor_id):
 
 
 def seed_requirements(cargos, areas, turnos, actor_id):
+    area_cargo = {
+        "Emergencia": cargos["Enfermeria"],
+        "UCI": cargos["Enfermeria"],
+        "Hospitalizacion": cargos["Auxiliar"],
+    }
     for day in WEEK_DAYS:
-        upsert_requirement(
-            day, turnos["Manana"], cargos["Enfermeria"], areas["Emergencia"], 1, actor_id
-        )
-        upsert_requirement(
-            day, turnos["Tarde"], cargos["Enfermeria"], areas["UCI"], 1, actor_id
-        )
-        upsert_requirement(
-            day, turnos["Manana"], cargos["Auxiliar"], areas["Hospitalizacion"], 1, actor_id
-        )
+        for area_key, cargo in area_cargo.items():
+            for turno in turnos.values():
+                upsert_requirement(
+                    day, turno, cargo, areas[area_key], 1, actor_id
+                )
 
 
 def seed_permissions(empleados, actor_id):

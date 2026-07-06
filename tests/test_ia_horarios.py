@@ -712,6 +712,45 @@ class IaHorariosApiTestCase(unittest.TestCase):
             any(c["tipo"] == "turno_sin_cubrir" for c in resultado["conflictos"])
         )
 
+    def test_algoritmo_cubre_requerimientos_de_todos_los_turnos(self):
+        turno_noche = Turno(
+            nombre="Noche",
+            hora_inicio=time(22),
+            hora_fin=time(6),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=True,
+            activo=True,
+        )
+        empleado_c = self._empleado("empleado_ia_horarios_c", "51000003")
+        db.session.add_all([turno_noche, empleado_c])
+        db.session.commit()
+        self._requerimiento(self.turno_manana)
+        self._requerimiento(self.turno_tarde)
+        self._requerimiento(turno_noche)
+
+        service = HorarioIaService(
+            "2026-07-01",
+            "2026-07-07",
+            self.area.id_area,
+            tamano_poblacion=8,
+            generaciones=4,
+            probabilidad_mutacion=0.2,
+            elite_size=1,
+            semilla_random=23,
+        )
+        resultado = service.ejecutar()
+        turnos_generados = {item["id_turno"] for item in resultado["asignaciones"]}
+
+        self.assertEqual(
+            turnos_generados,
+            {
+                self.turno_manana.id_turno,
+                self.turno_tarde.id_turno,
+                turno_noche.id_turno,
+            },
+        )
+        self.assertEqual(resultado["metricas"]["cobertura_porcentaje"], 100.0)
+
     def test_reporta_conflictos_cuando_no_puede_cubrir_todo(self):
         self._requerimiento(cantidad=3)
 
