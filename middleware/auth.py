@@ -13,13 +13,15 @@ def login_required_custom(f):
             if is_api_request() or request.is_json:
                 return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
             flash("Por favor, inicie sesión primero", "warning")
-            return redirect(url_for("auth.login"))
+            return redirect(url_for("frontend.login"))
         return f(*args, **kwargs)
     return decorated_function
 
 
 def role_required(allowed_roles):
     """Decorador para verificar que el usuario tenga un rol específico"""
+    allowed_roles = set(allowed_roles)
+
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
@@ -27,13 +29,20 @@ def role_required(allowed_roles):
                 if is_api_request() or request.is_json:
                     return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
                 flash("Por favor, inicie sesión primero", "warning")
-                return redirect(url_for("auth.login"))
+                return redirect(url_for("frontend.login"))
 
-            if current_user.rol.nombre not in allowed_roles:
+            if not current_user.is_active:
+                if is_api_request() or request.is_json:
+                    return error_response("La cuenta está desactivada", "ACCOUNT_DISABLED", 403)
+                flash("Su cuenta ha sido desactivada", "danger")
+                return redirect(url_for("frontend.login"))
+
+            rol_nombre = current_user.rol.nombre if current_user.rol else None
+            if rol_nombre not in allowed_roles:
                 if is_api_request() or request.is_json:
                     return error_response("No tiene permiso para acceder a este recurso", "FORBIDDEN", 403)
                 flash("No tiene permiso para acceder a este recurso", "danger")
-                return redirect(url_for("index"))
+                return redirect(url_for("frontend.login"))
 
             return f(*args, **kwargs)
         return decorated_function
@@ -48,13 +57,13 @@ def active_user_required(f):
             if is_api_request() or request.is_json:
                 return error_response("Usuario no autenticado", "NOT_AUTHENTICATED", 401)
             flash("Por favor, inicie sesión primero", "warning")
-            return redirect(url_for("auth.login"))
+            return redirect(url_for("frontend.login"))
 
         if not current_user.is_active:
             if is_api_request() or request.is_json:
                 return error_response("La cuenta está desactivada", "ACCOUNT_DISABLED", 403)
             flash("Su cuenta ha sido desactivada", "danger")
-            return redirect(url_for("index"))
+            return redirect(url_for("frontend.login"))
 
         return f(*args, **kwargs)
     return decorated_function

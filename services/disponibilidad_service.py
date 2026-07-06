@@ -3,10 +3,10 @@ from datetime import date, datetime
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
-from models.cargo import utc_now
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
 from models.turno import Turno
+from utils.datetime_utils import utc_now
 
 
 class DisponibilidadServiceError(Exception):

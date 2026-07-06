@@ -3,6 +3,7 @@ from datetime import date, datetime
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo, utc_now
 from models.requerimiento_turno import RequerimientoTurno
 from models.turno import Turno
@@ -21,11 +22,13 @@ class RequerimientoService:
         "fecha",
         "id_turno",
         "id_cargo",
+        "id_area",
         "cantidad_requerida",
+        "cantidad_minima",
     }
     UPDATE_FIELDS = CREATE_FIELDS
-    REQUIRED_FIELDS = CREATE_FIELDS
-    FILTER_FIELDS = {"fecha", "id_turno", "id_cargo", "activo"}
+    REQUIRED_FIELDS = {"fecha", "id_turno", "id_cargo"}
+    FILTER_FIELDS = {"fecha", "id_turno", "id_cargo", "id_area", "activo"}
 
     @staticmethod
     def listar_requerimientos(filtros=None):
@@ -53,6 +56,13 @@ class RequerimientoService:
                 "INVALID_POSITION_FILTER",
             )
             query = query.filter(RequerimientoTurno.id_cargo == id_cargo)
+        if "id_area" in filtros:
+            id_area = RequerimientoService._validate_id(
+                filtros["id_area"],
+                "id_area",
+                "INVALID_AREA_FILTER",
+            )
+            query = query.filter(RequerimientoTurno.id_area == id_area)
 
         activo = RequerimientoService._validate_active_filter(
             filtros.get("activo", "true")
@@ -80,6 +90,8 @@ class RequerimientoService:
             RequerimientoService.CREATE_FIELDS,
         )
         missing_fields = RequerimientoService.REQUIRED_FIELDS - set(data)
+        if "cantidad_requerida" not in data and "cantidad_minima" not in data:
+            missing_fields.add("cantidad_minima")
         if missing_fields:
             raise RequerimientoServiceError(
                 "Campos obligatorios faltantes: "
@@ -99,15 +111,21 @@ class RequerimientoService:
             "id_cargo",
             "INVALID_POSITION_ID",
         )
+        id_area = RequerimientoService._validate_optional_area(
+            data.get("id_area")
+        )
         cantidad = RequerimientoService._validate_quantity(
-            data["cantidad_requerida"]
+            data.get("cantidad_requerida", data.get("cantidad_minima"))
         )
         RequerimientoService._get_active_shift(id_turno)
         RequerimientoService._get_active_position(id_cargo)
+        if id_area is not None:
+            RequerimientoService._get_active_area(id_area)
         RequerimientoService._ensure_unique_active(
             fecha,
             id_turno,
             id_cargo,
+            id_area,
         )
 
         now = utc_now()
@@ -115,6 +133,7 @@ class RequerimientoService:
             fecha=fecha,
             id_turno=id_turno,
             id_cargo=id_cargo,
+            id_area=id_area,
             cantidad_requerida=cantidad,
             activo=True,
             creado_por=actor_id,
@@ -145,6 +164,7 @@ class RequerimientoService:
         fecha = requerimiento.fecha
         id_turno = requerimiento.id_turno
         id_cargo = requerimiento.id_cargo
+        id_area = requerimiento.id_area
         cantidad = requerimiento.cantidad_requerida
 
         if "fecha" in data:
@@ -161,24 +181,32 @@ class RequerimientoService:
                 "id_cargo",
                 "INVALID_POSITION_ID",
             )
-        if "cantidad_requerida" in data:
+        if "id_area" in data:
+            id_area = RequerimientoService._validate_optional_area(
+                data["id_area"]
+            )
+        if "cantidad_requerida" in data or "cantidad_minima" in data:
             cantidad = RequerimientoService._validate_quantity(
-                data["cantidad_requerida"]
+                data.get("cantidad_requerida", data.get("cantidad_minima"))
             )
 
         RequerimientoService._get_active_shift(id_turno)
         RequerimientoService._get_active_position(id_cargo)
+        if id_area is not None:
+            RequerimientoService._get_active_area(id_area)
         if requerimiento.activo:
             RequerimientoService._ensure_unique_active(
                 fecha,
                 id_turno,
                 id_cargo,
+                id_area,
                 exclude_id=id_requerimiento,
             )
 
         requerimiento.fecha = fecha
         requerimiento.id_turno = id_turno
         requerimiento.id_cargo = id_cargo
+        requerimiento.id_area = id_area
         requerimiento.cantidad_requerida = cantidad
         requerimiento.actualizado_por = actor_id
         requerimiento.fecha_actualizacion = utc_now()
@@ -191,6 +219,28 @@ class RequerimientoService:
             id_requerimiento
         )
         requerimiento.activo = False
+        requerimiento.actualizado_por = actor_id
+        requerimiento.fecha_actualizacion = utc_now()
+        RequerimientoService._commit()
+        return requerimiento
+
+    @staticmethod
+    def activar_requerimiento(id_requerimiento, actor_id=None):
+        requerimiento = RequerimientoService.obtener_requerimiento_por_id(
+            id_requerimiento
+        )
+        RequerimientoService._get_active_shift(requerimiento.id_turno)
+        RequerimientoService._get_active_position(requerimiento.id_cargo)
+        if requerimiento.id_area is not None:
+            RequerimientoService._get_active_area(requerimiento.id_area)
+        RequerimientoService._ensure_unique_active(
+            requerimiento.fecha,
+            requerimiento.id_turno,
+            requerimiento.id_cargo,
+            requerimiento.id_area,
+            exclude_id=id_requerimiento,
+        )
+        requerimiento.activo = True
         requerimiento.actualizado_por = actor_id
         requerimiento.fecha_actualizacion = utc_now()
         RequerimientoService._commit()
@@ -313,20 +363,51 @@ class RequerimientoService:
         return cargo
 
     @staticmethod
-    def _ensure_unique_active(fecha, id_turno, id_cargo, exclude_id=None):
+    def _validate_optional_area(value):
+        if value is None:
+            return None
+        return RequerimientoService._validate_id(
+            value,
+            "id_area",
+            "INVALID_AREA_ID",
+        )
+
+    @staticmethod
+    def _get_active_area(id_area):
+        area = db.session.get(Area, id_area)
+        if area is None:
+            raise RequerimientoServiceError(
+                "El área no existe",
+                "AREA_NOT_FOUND",
+                404,
+            )
+        if not area.activo:
+            raise RequerimientoServiceError(
+                "El área está inactiva",
+                "AREA_INACTIVE",
+                400,
+            )
+        return area
+
+    @staticmethod
+    def _ensure_unique_active(fecha, id_turno, id_cargo, id_area, exclude_id=None):
         query = RequerimientoTurno.query.filter_by(
             fecha=fecha,
             id_turno=id_turno,
             id_cargo=id_cargo,
             activo=True,
         )
+        if id_area is None:
+            query = query.filter(RequerimientoTurno.id_area.is_(None))
+        else:
+            query = query.filter(RequerimientoTurno.id_area == id_area)
         if exclude_id is not None:
             query = query.filter(
                 RequerimientoTurno.id_requerimiento != exclude_id
             )
         if query.first() is not None:
             raise RequerimientoServiceError(
-                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "Ya existe un requerimiento activo para esta área, cargo y turno.",
                 "REQUERIMIENTO_ALREADY_EXISTS",
                 409,
             )
@@ -338,7 +419,7 @@ class RequerimientoService:
         except IntegrityError as exc:
             db.session.rollback()
             raise RequerimientoServiceError(
-                "Ya existe un requerimiento activo para la fecha, turno y cargo",
+                "Ya existe un requerimiento activo para esta área, cargo y turno.",
                 "REQUERIMIENTO_ALREADY_EXISTS",
                 409,
             ) from exc

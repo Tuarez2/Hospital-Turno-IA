@@ -1,11 +1,5 @@
-from datetime import datetime
-
 from database.connection import db
-
-
-def utc_now():
-    """Retorna UTC sin zona para mantener compatibilidad con DateTime."""
-    return datetime.utcnow()
+from utils.datetime_utils import utc_now
 
 
 class Cargo(db.Model):
@@ -25,11 +19,11 @@ class Cargo(db.Model):
         db.ForeignKey("usuarios.id_usuario"),
         nullable=True,
     )
-    fecha_creacion = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_creacion = db.Column(db.DateTime, default=utc_now)
     fecha_actualizacion = db.Column(
         db.DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utc_now,
+        onupdate=utc_now,
     )
 
     empleados = db.relationship("Empleado", back_populates="cargo", lazy=True)

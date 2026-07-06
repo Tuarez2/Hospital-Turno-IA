@@ -1,10 +1,10 @@
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
-from models.cargo import utc_now
 from models.empleado import Empleado
 from models.preferencia_turno import PreferenciaTurno
 from models.turno import Turno
+from utils.datetime_utils import utc_now
 
 
 class PreferenciaServiceError(Exception):
@@ -193,6 +193,24 @@ class PreferenciaService:
             id_preferencia
         )
         preferencia.activo = False
+        preferencia.actualizado_por = actor_id
+        preferencia.fecha_actualizacion = utc_now()
+        PreferenciaService._commit()
+        return preferencia
+
+    @staticmethod
+    def activar_preferencia_turno(id_preferencia, actor_id=None):
+        preferencia = PreferenciaService.obtener_preferencia_turno_por_id(
+            id_preferencia
+        )
+        PreferenciaService._get_active_employee(preferencia.id_empleado)
+        PreferenciaService._get_active_shift(preferencia.id_turno)
+        PreferenciaService._ensure_unique_active(
+            preferencia.id_empleado,
+            preferencia.id_turno,
+            exclude_id=id_preferencia,
+        )
+        preferencia.activo = True
         preferencia.actualizado_por = actor_id
         preferencia.fecha_actualizacion = utc_now()
         PreferenciaService._commit()

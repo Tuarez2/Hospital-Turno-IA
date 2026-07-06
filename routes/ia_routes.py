@@ -1,0 +1,53 @@
+from flask import Blueprint, request
+
+from controllers.ia_controller import IaController
+from middleware.auth import active_user_required, role_required
+from utils.request_helpers import parse_json_body
+from utils.response import error_response
+
+
+ia_bp = Blueprint("ia_api", __name__, url_prefix="/api/ia")
+admin_required = role_required({"Administrador", "Planificador"})
+
+
+@ia_bp.before_request
+@active_user_required
+@admin_required
+def require_admin_role():
+    return None
+
+
+def _json_object_body():
+    data, error = parse_json_body()
+    if error:
+        return None, error
+    if not isinstance(data, dict):
+        return None, error_response(
+            "El cuerpo de la solicitud debe ser un objeto JSON",
+            "BAD_REQUEST",
+            400,
+        )
+    return data, None
+
+
+@ia_bp.route("/generar-horario", methods=["POST"])
+@active_user_required
+def generar_horario():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return IaController.generar_horario(data)
+
+
+@ia_bp.route("/estado", methods=["GET"])
+@active_user_required
+def estado():
+    return IaController.estado(
+        fecha_inicio=request.args.get("fecha_inicio"),
+        fecha_fin=request.args.get("fecha_fin"),
+        id_area=request.args.get("id_area"),
+    )
+
+
+# El guardado opcional se controla desde POST /api/ia/generar-horario con
+# guardar_resultado=true.

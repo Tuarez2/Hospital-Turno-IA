@@ -1,7 +1,7 @@
-from datetime import datetime
 from models.usuario import Usuario
 from models.rol import Rol
 from database.connection import db
+from utils.datetime_utils import utc_now
 from utils.validators import validate_username, validate_email, validate_password
 
 
@@ -35,15 +35,18 @@ class AuthService:
         if Usuario.query.filter_by(correo=email).first():
             return None, "El correo electrónico ya está registrado"
 
-        # Si no se especifica rol, usar rol por defecto (Usuario regular)
+        # El registro público crea empleados. "Usuario" se conserva como
+        # compatibilidad para bases anteriores al catálogo vigente.
         if id_rol is None:
-            default_rol = Rol.query.filter_by(nombre="Usuario").first()
+            default_rol = Rol.query.filter_by(nombre="Empleado").first()
+            if default_rol is None:
+                default_rol = Rol.query.filter_by(nombre="Usuario").first()
             if default_rol:
                 id_rol = default_rol.id_rol
             else:
                 return None, "No existe rol por defecto disponible"
         else:
-            rol_existe = Rol.query.get(id_rol)
+            rol_existe = db.session.get(Rol, id_rol)
             if rol_existe is None:
                 return None, "El rol especificado no existe"
 
@@ -54,8 +57,8 @@ class AuthService:
                 correo=email,
                 id_rol=id_rol,
                 activo=True,
-                fecha_creacion=datetime.utcnow(),
-                fecha_actualizacion=datetime.utcnow()
+                fecha_creacion=utc_now(),
+                fecha_actualizacion=utc_now()
             )
             usuario.set_password(password)
 
@@ -68,28 +71,33 @@ class AuthService:
             return None, f"Error al registrar usuario: {str(e)}"
 
     @staticmethod
-    def login_user(username: str, password: str) -> tuple[Usuario, str]:
+    def login_user(email: str, password: str) -> tuple[Usuario, str]:
         """
         Autenticar usuario
         Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
         """
-        if not username or not password:
-            return None, "Usuario y contraseña son requeridos"
+        if not email or not password:
+            return None, "Correo electrónico y contraseña son requeridos"
 
-        usuario = Usuario.query.filter_by(nombre_usuario=username).first()
+        email = email.strip().lower()
+        valid_email, _ = validate_email(email)
+        if not valid_email:
+            return None, "Correo o contraseña incorrectos"
+
+        usuario = Usuario.query.filter_by(correo=email).first()
 
         if not usuario:
-            return None, "Usuario o contraseña incorrectos"
+            return None, "Correo o contraseña incorrectos"
 
         if not usuario.activo:
             return None, "La cuenta está desactivada"
 
         if not usuario.check_password(password):
-            return None, "Usuario o contraseña incorrectos"
+            return None, "Correo o contraseña incorrectos"
 
         # Actualizar último login
         try:
-            usuario.ultimo_login = datetime.utcnow()
+            usuario.ultimo_login = utc_now()
             db.session.commit()
         except Exception as e:
             db.session.rollback()
@@ -99,7 +107,7 @@ class AuthService:
     @staticmethod
     def get_user_by_id(id_usuario: int) -> Usuario:
         """Obtener usuario por ID"""
-        return Usuario.query.get(id_usuario)
+        return db.session.get(Usuario, id_usuario)
 
     @staticmethod
     def get_user_by_username(username: str) -> Usuario:

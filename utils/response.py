@@ -9,10 +9,15 @@ def success_response(message: str, data: Optional[Dict[str, Any]] = None, status
     }, status_code
 
 
-def error_response(message: str, error_code: str = "ERROR", status_code: int = 400) -> tuple:
+def error_response(
+    message: str,
+    error_code: str = "ERROR",
+    status_code: int = 400,
+    data: Optional[Dict[str, Any]] = None,
+) -> tuple:
     return {
         "success": False,
         "message": message,
         "error_code": error_code,
-        "data": None
+        "data": data
     }, status_code

@@ -1,12 +1,20 @@
 from flask import Blueprint, request
 
 from controllers.turnos_controller import TurnosController
-from middleware.auth import active_user_required
+from middleware.auth import active_user_required, role_required
 from utils.request_helpers import parse_json_body
 from utils.response import error_response
 
 
 turnos_bp = Blueprint("turnos", __name__, url_prefix="/api/turnos")
+admin_required = role_required({"Administrador", "Planificador"})
+
+
+@turnos_bp.before_request
+@active_user_required
+@admin_required
+def require_admin_role():
+    return None
 
 
 def _json_object_body():
@@ -58,6 +66,15 @@ def update_turno(id_turno):
     if error:
         return error
     return TurnosController.update_turno(id_turno, data)
+
+
+@turnos_bp.route("/<int:id_turno>/estado", methods=["PATCH"])
+@active_user_required
+def change_status(id_turno):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return TurnosController.change_status(id_turno, data)
 
 
 @turnos_bp.route("/<int:id_turno>/desactivar", methods=["PATCH"])

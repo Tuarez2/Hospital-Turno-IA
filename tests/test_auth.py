@@ -1,110 +1,151 @@
-import sys
+"""Pruebas aisladas de autenticación y registro público."""
+
 import os
+import sys
+import unittest
+
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import create_app
+from config import Config
 from database.connection import db
 from models.rol import Rol
 from models.usuario import Usuario
 from services.auth_service import AuthService
-from utils.validators import validate_username, validate_email, validate_password
+from utils.validators import validate_email, validate_password, validate_username
 
 
-def test_auth():
-    app = create_app()
+class AuthApiTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original_database_uri = Config.SQLALCHEMY_DATABASE_URI
+        cls.original_secret_key = Config.SECRET_KEY
+        cls.original_testing = getattr(Config, "TESTING", False)
+        Config.SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        Config.SECRET_KEY = "test-secret-key"
+        Config.TESTING = True
 
-    with app.app_context():
+        from app import create_app
+
+        cls.app = create_app()
+
+    @classmethod
+    def tearDownClass(cls):
+        with cls.app.app_context():
+            db.engine.dispose()
+        Config.SQLALCHEMY_DATABASE_URI = cls.original_database_uri
+        Config.SECRET_KEY = cls.original_secret_key
+        Config.TESTING = cls.original_testing
+
+    def setUp(self):
+        self.app_context = self.app.app_context()
+        self.app_context.push()
         db.create_all()
-
-        rol_usuario = Rol.query.filter_by(nombre="Usuario").first()
-        if not rol_usuario:
-            rol_usuario = Rol(nombre="Usuario", descripcion="Usuario regular")
-            db.session.add(rol_usuario)
-            db.session.commit()
-            print("✓ Rol 'Usuario' creado")
-
-        Usuario.query.filter_by(nombre_usuario="testuser").delete()
+        self.rol_empleado = Rol(nombre="Empleado", activo=True)
+        self.rol_admin = Rol(nombre="Administrador", activo=True)
+        db.session.add_all([self.rol_empleado, self.rol_admin])
         db.session.commit()
+        self.client = self.app.test_client()
 
-        print("\n--- Test 1: Registro de Usuario ---")
+    def tearDown(self):
+        db.session.remove()
+        db.drop_all()
+        self.app_context.pop()
+
+    def test_registro_login_y_consulta_de_sesion(self):
+        response = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "testuser",
+                "email": "test@example.com",
+                "password": "SecurePass123",
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertTrue(response.get_json()["success"])
+
+        usuario = Usuario.query.filter_by(nombre_usuario="testuser").one()
+        self.assertEqual(usuario.id_rol, self.rol_empleado.id_rol)
+        self.assertTrue(usuario.check_password("SecurePass123"))
+
+        self.client.post("/api/auth/logout")
+        login = self.client.post(
+            "/api/auth/login",
+            json={
+                "email": "test@example.com",
+                "password": "SecurePass123",
+                "remember_me": False,
+            },
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertTrue(login.get_json()["success"])
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+
+    def test_rechaza_contrasena_incorrecta(self):
         usuario, error = AuthService.register_user(
-            username="testuser",
-            email="test@example.com",
-            password="SecurePass123",
+            "testuser", "test@example.com", "SecurePass123"
+        )
+        self.assertIsNone(error)
+        self.assertIsNotNone(usuario)
+
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": "test@example.com", "password": "WrongPassword"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error_code"], "LOGIN_ERROR")
+
+    def test_registro_publico_no_permite_escalar_rol(self):
+        response = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "intruso",
+                "email": "intruso@example.com",
+                "password": "SecurePass123",
+                "id_rol": self.rol_admin.id_rol,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_FIELDS")
+        self.assertIsNone(
+            Usuario.query.filter_by(nombre_usuario="intruso").first()
         )
 
-        if error:
-            print(f"✗ Error en registro: {error}")
-            return False
+    def test_rechaza_json_y_remember_me_invalidos(self):
+        content_type = self.client.post(
+            "/api/auth/login", data="usuario=test", content_type="text/plain"
+        )
+        self.assertEqual(content_type.status_code, 415)
 
-        print(f"✓ Usuario registrado: {usuario.nombre_usuario}")
-        print(f"  - Email: {usuario.correo}")
-        print(f"  - Password verificado: {usuario.check_password('SecurePass123')}")
+        remember_me = self.client.post(
+            "/api/auth/login",
+            json={
+                "email": "test@example.com",
+                "password": "SecurePass123",
+                "remember_me": "si",
+            },
+        )
+        self.assertEqual(remember_me.status_code, 400)
+        self.assertEqual(
+            remember_me.get_json()["error_code"], "INVALID_REMEMBER_ME"
+        )
 
-        print("\n--- Test 2: Login Exitoso ---")
-        usuario_login, error = AuthService.login_user("testuser", "SecurePass123")
-
-        if error:
-            print(f"✗ Error en login: {error}")
-            return False
-
-        print(f"✓ Login exitoso: {usuario_login.nombre_usuario}")
-        print(f"  - Último login actualizado: {usuario_login.ultimo_login is not None}")
-
-        print("\n--- Test 3: Login Fallido (contraseña incorrecta) ---")
-        _, error = AuthService.login_user("testuser", "WrongPassword")
-
-        if not error:
-            print("✗ Login no debería ser exitoso con contraseña incorrecta")
-            return False
-
-        print(f"✓ Login rechazado correctamente: {error}")
-
-        print("\n--- Test 4: Rol inválido ---")
-        _, error = AuthService.register_user(
-            username="badroluser",
-            email="badrol@example.com",
-            password="SecurePass123",
+    def test_servicio_rechaza_rol_inexistente(self):
+        usuario, error = AuthService.register_user(
+            "badroluser",
+            "badrol@example.com",
+            "SecurePass123",
             id_rol=999,
         )
+        self.assertIsNone(usuario)
+        self.assertEqual(error, "El rol especificado no existe")
 
-        if error != "El rol especificado no existe":
-            print(f"✗ Error inesperado para rol inválido: {error}")
-            return False
-
-        print("✓ Rol inválido rechazado correctamente")
-
-        print("\n--- Test 5: Validadores ---")
-        valid, msg = validate_username("ab")
-        print(f"✓ Username corto (ab): válido={valid}, msg='{msg}'")
-
-        valid, msg = validate_email("invalid-email")
-        print(f"✓ Email inválido: válido={valid}, msg='{msg}'")
-
-        valid, msg = validate_password("weak")
-        print(f"✓ Password débil: válido={valid}, msg='{msg}'")
-
-        valid, msg = validate_password("StrongPass123")
-        print(f"✓ Password fuerte: válido={valid}")
-
-        print("\n--- Test 6: Obtener Usuario ---")
-        user_by_id = AuthService.get_user_by_id(usuario.id_usuario)
-        print(f"✓ Usuario obtenido por ID: {user_by_id.nombre_usuario}")
-
-        user_by_username = AuthService.get_user_by_username("testuser")
-        print(f"✓ Usuario obtenido por username: {user_by_username.correo}")
-
-        print("\n✓ Todos los tests pasaron correctamente!")
-        return True
+    def test_validadores(self):
+        self.assertFalse(validate_username("ab")[0])
+        self.assertFalse(validate_email("invalid-email")[0])
+        self.assertFalse(validate_password("weak")[0])
+        self.assertTrue(validate_password("StrongPass123")[0])
 
 
 if __name__ == "__main__":
-    try:
-        success = test_auth()
-        sys.exit(0 if success else 1)
-    except Exception as e:
-        print(f"\n✗ Error durante tests: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+    unittest.main()

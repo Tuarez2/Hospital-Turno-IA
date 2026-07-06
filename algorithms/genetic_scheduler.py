@@ -4,6 +4,7 @@ import random
 
 from algorithms.chromosome import Chromosome
 from algorithms.constraints import (
+    area_compatible,
     empleado_disponible,
     obtener_valor,
     validar_asignacion,
@@ -57,6 +58,10 @@ class GeneticScheduler:
             if obtener_valor(empleado, "activo", False)
             and obtener_valor(empleado, "id_cargo")
             == obtener_valor(requerimiento, "id_cargo")
+            and area_compatible(
+                empleado,
+                obtener_valor(requerimiento, "id_area"),
+            )
             and empleado_disponible(
                 empleado,
                 obtener_valor(requerimiento, "fecha"),
@@ -72,6 +77,7 @@ class GeneticScheduler:
             "fecha": fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha),
             "id_turno": obtener_valor(requerimiento, "id_turno"),
             "id_cargo": obtener_valor(requerimiento, "id_cargo"),
+            "id_area": obtener_valor(requerimiento, "id_area"),
             "id_empleado": obtener_valor(empleado, "id_empleado"),
             "id_requerimiento": obtener_valor(requerimiento, "id_requerimiento"),
         }

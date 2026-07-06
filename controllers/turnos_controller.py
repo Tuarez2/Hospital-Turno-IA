@@ -69,6 +69,36 @@ class TurnosController:
             return TurnosController._internal_error()
 
     @staticmethod
+    def change_status(id_turno, data):
+        try:
+            if "activo" not in data:
+                raise TurnoServiceError(
+                    "El campo activo es obligatorio",
+                    "MISSING_FIELDS",
+                    400,
+                )
+            if set(data) - {"activo"}:
+                raise TurnoServiceError(
+                    "Solo se permite modificar el campo activo",
+                    "INVALID_FIELDS",
+                    400,
+                )
+            turno = TurnoService.change_status(
+                id_turno,
+                data["activo"],
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Estado del turno actualizado correctamente",
+                turno.to_dict(),
+                200,
+            )
+        except TurnoServiceError as exc:
+            return TurnosController._service_error(exc)
+        except Exception:
+            return TurnosController._internal_error()
+
+    @staticmethod
     def deactivate_turno(id_turno):
         try:
             turno = TurnoService.deactivate_turno(
