@@ -9,7 +9,6 @@ import random
 from copy import deepcopy
 from datetime import date, datetime
 
-from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 
 from database.connection import db
@@ -25,7 +24,6 @@ from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from services.ia.constraints import normalizar_fecha, obtener_valor
 from services.ia.fitness import evaluar_horario
-from utils.demo_context import demo_week_payload, is_demo_name
 from utils.datetime_utils import utc_now
 
 
@@ -75,7 +73,6 @@ class HorarioIaService:
         semilla_random=None,
         datos=None,
         actor_id=None,
-        modo_demo=False,
     ):
         self.fecha_inicio = self._parsear_fecha(fecha_inicio, "fecha_inicio")
         self.fecha_fin = self._parsear_fecha(fecha_fin, "fecha_fin")
@@ -85,8 +82,7 @@ class HorarioIaService:
                 "INVALID_DATE_RANGE",
             )
         self.id_area = self._entero_positivo(id_area, "id_area")
-        self.modo_demo = bool(modo_demo)
-        self.area = self._obtener_area_activa(self.id_area, self.modo_demo)
+        self.area = self._obtener_area_activa(self.id_area)
         self.guardar_resultado = self._booleano(
             guardar_resultado, "guardar_resultado"
         )
@@ -105,7 +101,7 @@ class HorarioIaService:
         self.actor_id = actor_id
 
     @classmethod
-    def desde_request(cls, data, actor_id=None, modo_demo=False):
+    def desde_request(cls, data, actor_id=None):
         if not isinstance(data, dict):
             raise HorarioIaServiceError(
                 "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
@@ -128,34 +124,24 @@ class HorarioIaService:
             fecha_fin=data["fecha_fin"],
             id_area=data["id_area"],
             actor_id=actor_id,
-            modo_demo=modo_demo,
             **parametros,
         )
 
     @staticmethod
-    def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None, modo_demo=False):
+    def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
         area = None
         if id_area not in (None, ""):
             area = HorarioIaService._obtener_area_activa(
                 HorarioIaService._entero_positivo(
                     int(id_area) if str(id_area).isdigit() else id_area,
                     "id_area",
-                ),
-                modo_demo,
+                )
             )
         empleados_query = Empleado.query.filter(Empleado.activo.is_(True))
         if area:
             empleados_query = empleados_query.filter(Empleado.id_area == area.id_area)
-        empleados = [
-            empleado
-            for empleado in empleados_query.all()
-            if HorarioIaService._registro_permitido_demo(empleado, modo_demo)
-        ]
-        turnos = [
-            turno
-            for turno in Turno.query.filter(Turno.activo.is_(True)).all()
-            if HorarioIaService._registro_permitido_demo(turno, modo_demo)
-        ]
+        empleados = empleados_query.all()
+        turnos = Turno.query.filter(Turno.activo.is_(True)).all()
         empleados_activos = len(empleados)
         turnos_activos = len(turnos)
         periodo = None
@@ -200,11 +186,7 @@ class HorarioIaService:
         else:
             horario_existente = None
 
-        requerimientos = [
-            req
-            for req in requerimientos_query.all()
-            if HorarioIaService._registro_permitido_demo(req, modo_demo)
-        ]
+        requerimientos = requerimientos_query.all()
         requerimientos_activos = len(requerimientos)
         cargos_requeridos = {req.id_cargo for req in requerimientos}
         empleados_compatibles = [
@@ -239,8 +221,6 @@ class HorarioIaService:
                 "requerimientos_activos": requerimientos_activos,
                 "empleados_compatibles": len(empleados_compatibles),
             },
-            "modo_demo": bool(modo_demo),
-            "semana_sugerida_demo": demo_week_payload() if modo_demo else None,
             "area": area.to_dict() if area else None,
             "id_area": area.id_area if area else None,
             "area_nombre": area.nombre if area else None,
@@ -267,22 +247,13 @@ class HorarioIaService:
             Empleado.activo.is_(True),
             Empleado.id_area == self.id_area,
         ).all()
-        empleados = [
-            empleado
-            for empleado in empleados
-            if self._registro_permitido_demo(empleado, self.modo_demo)
-        ]
         if not empleados:
             raise HorarioIaServiceError(
                 "No existen empleados activos para generar el horario",
                 "NO_ACTIVE_EMPLOYEES",
             )
 
-        turnos = [
-            turno
-            for turno in Turno.query.filter(Turno.activo.is_(True)).all()
-            if self._registro_permitido_demo(turno, self.modo_demo)
-        ]
+        turnos = Turno.query.filter(Turno.activo.is_(True)).all()
         if not turnos:
             raise HorarioIaServiceError(
                 "No existen turnos activos para generar el horario",
@@ -300,7 +271,6 @@ class HorarioIaService:
             req
             for req in requerimientos
             if req.id_turno in ids_turnos_activos
-            and self._registro_permitido_demo(req, self.modo_demo)
         ]
         if not requerimientos:
             raise HorarioIaServiceError(
@@ -606,7 +576,6 @@ class HorarioIaService:
             "id_area": self.id_area,
             "area_nombre": self.area.nombre,
             "semana": self._semana_iso(self.fecha_inicio),
-            "modo_demo": self.modo_demo,
             "metricas": metricas,
             "asignaciones": asignaciones,
             "conflictos": conflictos,
@@ -928,42 +897,13 @@ class HorarioIaService:
         )
 
     @staticmethod
-    def _obtener_area_activa(id_area, modo_demo=False):
+    def _obtener_area_activa(id_area):
         area = db.session.get(Area, id_area)
         if area is None:
             raise HorarioIaServiceError("El área no existe", "AREA_NOT_FOUND", 404)
         if not area.activo:
             raise HorarioIaServiceError("El área está inactiva", "AREA_INACTIVE", 400)
-        if modo_demo and not is_demo_name(area.nombre):
-            raise HorarioIaServiceError(
-                "El área no pertenece al dataset demo oficial",
-                "AREA_NOT_FOUND",
-                404,
-            )
         return area
-
-    @staticmethod
-    def _registro_permitido_demo(registro, modo_demo):
-        if not modo_demo:
-            return True
-        if isinstance(registro, Empleado):
-            return (
-                str(registro.cedula or "").startswith(("880000", "881000"))
-                or is_demo_name(f"{registro.nombres or ''} {registro.apellidos or ''}")
-                or is_demo_name(registro.area.nombre if registro.area else "")
-                or (
-                    registro.usuario is not None
-                    and str(registro.usuario.correo or "").endswith("@optishift.local")
-                )
-            )
-        if isinstance(registro, RequerimientoTurno):
-            return (
-                is_demo_name(registro.area.nombre if registro.area else "")
-                or is_demo_name(registro.cargo.nombre if registro.cargo else "")
-                or is_demo_name(registro.turno.nombre if registro.turno else "")
-            )
-        nombre = getattr(registro, "nombre", None)
-        return is_demo_name(nombre)
 
     @staticmethod
     def _horario_bloqueante(id_area, fecha_inicio, fecha_fin):

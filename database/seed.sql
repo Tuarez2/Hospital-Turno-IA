@@ -1,7 +1,8 @@
 -- Catalogos base de OptiShift AI.
 -- Requisito: ejecutar primero las migraciones (`flask db upgrade`) o `database/schema.sql`.
 -- Este archivo es idempotente: puede cargarse mas de una vez sin duplicar filas.
--- Los usuarios, empleados y datos operativos estan en database/demo_data.sql.
+-- Los usuarios, empleados y datos operativos deben crearse desde la aplicacion
+-- o cargarse con scripts/create_admin.py y scripts/seed_initial_data.py.
 
 SET NAMES utf8mb4;
 
@@ -21,9 +22,12 @@ INSERT INTO cargos (
     nombre, descripcion, activo, fecha_creacion, fecha_actualizacion
 )
 VALUES
-    ('Enfermero', 'Personal profesional de enfermeria', 1, NOW(), NOW()),
-    ('Auxiliar', 'Personal auxiliar asistencial', 1, NOW(), NOW()),
-    ('Médico', 'Personal medico', 1, NOW(), NOW())
+    ('Médico General', 'Atencion medica general por turno', 1, NOW(), NOW()),
+    ('Médico Intensivista', 'Atencion especializada en cuidados criticos', 1, NOW(), NOW()),
+    ('Enfermero/a', 'Cuidado directo y seguimiento de pacientes', 1, NOW(), NOW()),
+    ('Auxiliar de Enfermería', 'Apoyo asistencial al equipo de enfermeria', 1, NOW(), NOW()),
+    ('Técnico de Laboratorio', 'Procesamiento de muestras y apoyo diagnostico', 1, NOW(), NOW()),
+    ('Camillero', 'Traslado interno seguro de pacientes', 1, NOW(), NOW())
 ON DUPLICATE KEY UPDATE
     descripcion = VALUES(descripcion),
     activo = VALUES(activo),
@@ -35,8 +39,10 @@ INSERT INTO areas (
 VALUES
     ('Emergencia', 'Area hospitalaria para atencion inmediata', 1, NOW(), NOW()),
     ('UCI', 'Unidad de cuidados intensivos', 1, NOW(), NOW()),
+    ('Hospitalización', 'Area de internacion y seguimiento clinico', 1, NOW(), NOW()),
     ('Pediatría', 'Area de atencion pediatrica', 1, NOW(), NOW()),
-    ('Hospitalización', 'Area de internacion y seguimiento clinico', 1, NOW(), NOW())
+    ('Cirugía', 'Area de soporte asistencial para procesos quirurgicos', 1, NOW(), NOW()),
+    ('Laboratorio', 'Area de procesamiento y soporte diagnostico', 1, NOW(), NOW())
 ON DUPLICATE KEY UPDATE
     descripcion = VALUES(descripcion),
     activo = VALUES(activo),
@@ -47,9 +53,9 @@ INSERT INTO turnos (
     activo, fecha_creacion, fecha_actualizacion
 )
 VALUES
-    ('Mañana', '06:00:00', '14:00:00', 8.00, 0, 1, NOW(), NOW()),
-    ('Tarde', '14:00:00', '22:00:00', 8.00, 0, 1, NOW(), NOW()),
-    ('Noche', '22:00:00', '06:00:00', 8.00, 1, 1, NOW(), NOW())
+    ('Mañana', '07:00:00', '15:00:00', 8.00, 0, 1, NOW(), NOW()),
+    ('Tarde', '15:00:00', '23:00:00', 8.00, 0, 1, NOW(), NOW()),
+    ('Noche', '23:00:00', '07:00:00', 8.00, 1, 1, NOW(), NOW())
 ON DUPLICATE KEY UPDATE
     hora_inicio = VALUES(hora_inicio),
     hora_fin = VALUES(hora_fin),

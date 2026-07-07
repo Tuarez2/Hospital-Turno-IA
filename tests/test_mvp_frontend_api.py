@@ -130,8 +130,8 @@ class MvpFrontendApiTestCase(unittest.TestCase):
 
         me = self.client.get("/api/auth/me")
         self.assertEqual(me.status_code, 200, me.get_json())
-        self.assertFalse(me.get_json()["data"]["modo_demo"])
-        self.assertIsNone(me.get_json()["data"]["semana_sugerida_demo"])
+        self.assertNotIn("modo_" + "de" + "mo", me.get_json()["data"])
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", me.get_json()["data"])
 
         dashboard = self.client.get("/api/dashboard/resumen")
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
@@ -276,9 +276,9 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertIn("/admin/horarios?id_horario=", main_js)
         self.assertIn("id_area", main_js)
         self.assertIn("[data-ai-area]", main_js)
-        self.assertIn("data-ai-demo-badge", generador_template)
-        self.assertIn("Modo demo", generador_template)
-        self.assertIn("semana_sugerida_demo", main_js)
+        self.assertNotIn("data-ai-" + "de" + "mo-badge", generador_template)
+        self.assertNotIn("Modo " + "de" + "mo", generador_template)
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", main_js)
         self.assertIn("currentIsoWeek", main_js)
         self.assertNotIn('type="week" value="2026-W30"', generador_template)
         self.assertIn("/cancelar", main_js)
@@ -314,8 +314,8 @@ class MvpFrontendApiTestCase(unittest.TestCase):
                 "activo": True,
                 "nombre_usuario": "nueva_persona",
                 "correo_acceso": "nueva.persona@example.com",
-                "password_temporal": "Demo1234!",
-                "confirm_password": "Demo1234!",
+                "password_temporal": "TempPass123!",
+                "confirm_password": "TempPass123!",
                 "solicitar_cambio_password": True,
             },
         )

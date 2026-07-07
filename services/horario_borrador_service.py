@@ -1,10 +1,9 @@
-from datetime import date, timedelta
+from sqlalchemy import func
 
 from database.connection import db
-from models.empleado import Empleado
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
-from models.turno import Turno
+from models.requerimiento_turno import RequerimientoTurno
 
 
 class HorarioBorradorService:
@@ -12,20 +11,15 @@ class HorarioBorradorService:
     def borrador_actual(actor_id=None):
         horario = Horario.query.filter_by(estado="BORRADOR", activo=True).first()
         if horario is None:
-            hoy = date.today()
-            horario = Horario(
-                nombre="Borrador semanal inicial",
-                fecha_inicio=hoy,
-                fecha_fin=hoy + timedelta(days=6),
-                estado="BORRADOR",
-                fitness_score=87,
-                penalizaciones='{"mock_controlado": true}',
-                activo=True,
-                creado_por=actor_id,
-                actualizado_por=actor_id,
-            )
-            db.session.add(horario)
-            db.session.commit()
+            return {
+                "horario": None,
+                "estado": "Sin borrador",
+                "cobertura": None,
+                "conflictos": 0,
+                "empleados_asignados": 0,
+                "asignaciones": [],
+                "mensaje": "No existe un borrador activo. Genera un horario con IA o crea uno manualmente.",
+            }
 
         detalles = HorarioDetalle.query.filter_by(
             id_horario=horario.id_horario
@@ -34,20 +28,22 @@ class HorarioBorradorService:
             HorarioBorradorService._detalle_to_dict(detalle)
             for detalle in detalles
         ]
-        mock_controlado = False
-        if not asignaciones:
-            asignaciones = HorarioBorradorService._asignaciones_muestra(horario)
-            mock_controlado = True
-
         empleados_asignados = len({item["id_empleado"] for item in asignaciones})
+        requeridos = HorarioBorradorService._cupos_requeridos(horario)
+        cobertura = (
+            min(100, round((len(asignaciones) / requeridos) * 100))
+            if requeridos
+            else None
+        )
+        conflictos = max(0, requeridos - len(asignaciones)) if requeridos else 0
         return {
             "horario": horario.to_dict(),
             "estado": "Borrador",
-            "cobertura": 92 if asignaciones else 0,
-            "conflictos": 0 if detalles else 2,
+            "cobertura": cobertura,
+            "conflictos": conflictos,
             "empleados_asignados": empleados_asignados,
             "asignaciones": asignaciones,
-            "mock_controlado": mock_controlado,
+            "mensaje": None if asignaciones else "El borrador no tiene asignaciones registradas.",
         }
 
     @staticmethod
@@ -88,26 +84,17 @@ class HorarioBorradorService:
         }
 
     @staticmethod
-    def _asignaciones_muestra(horario):
-        empleados = Empleado.query.filter_by(activo=True).limit(12).all()
-        turnos = Turno.query.filter_by(activo=True).all()
-        if not empleados or not turnos:
-            return []
-        asignaciones = []
-        total_dias = (horario.fecha_fin - horario.fecha_inicio).days + 1
-        for dia_index in range(min(total_dias, 7)):
-            fecha = horario.fecha_inicio + timedelta(days=dia_index)
-            for turno_index, turno in enumerate(turnos[:3]):
-                empleado = empleados[(dia_index + turno_index) % len(empleados)]
-                asignaciones.append(
-                    {
-                        "id_empleado": empleado.id_empleado,
-                        "empleado": f"{empleado.nombres} {empleado.apellidos}",
-                        "cargo": empleado.cargo.nombre if empleado.cargo else "",
-                        "area": empleado.area.nombre if empleado.area else "",
-                        "turno": turno.nombre,
-                        "fecha": fecha.isoformat(),
-                        "conflicto": dia_index == 1 and turno_index == 0,
-                    }
-                )
-        return asignaciones
+    def _cupos_requeridos(horario):
+        query = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.fecha >= horario.fecha_inicio,
+            RequerimientoTurno.fecha <= horario.fecha_fin,
+        )
+        if horario.id_area:
+            query = query.filter(RequerimientoTurno.id_area == horario.id_area)
+        return int(
+            query.with_entities(
+                func.coalesce(func.sum(RequerimientoTurno.cantidad_requerida), 0)
+            ).scalar()
+            or 0
+        )

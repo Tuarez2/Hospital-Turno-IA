@@ -95,6 +95,25 @@ class AuthApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error_code"], "LOGIN_ERROR")
 
+    def test_hash_invalido_no_rompe_login(self):
+        usuario = Usuario(
+            nombre_usuario="hash_malo",
+            correo="hash.malo@example.com",
+            id_rol=self.rol_admin.id_rol,
+            password_hash="hash-malformado",
+            activo=True,
+        )
+        db.session.add(usuario)
+        db.session.commit()
+
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": "hash.malo@example.com", "password": "Admin123!"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error_code"], "LOGIN_ERROR")
+
     def test_registro_publico_no_permite_escalar_rol(self):
         response = self.client.post(
             "/api/auth/register",
@@ -139,6 +158,81 @@ class AuthApiTestCase(unittest.TestCase):
         )
         self.assertIsNone(usuario)
         self.assertEqual(error, "El rol especificado no existe")
+
+    def test_create_admin_crea_credenciales_locales_funcionales(self):
+        previous_env = {
+            key: os.environ.get(key)
+            for key in (
+                "OPTISHIFT_ADMIN_USERNAME",
+                "OPTISHIFT_ADMIN_EMAIL",
+                "OPTISHIFT_ADMIN_PASSWORD",
+            )
+        }
+        for key in previous_env:
+            os.environ.pop(key, None)
+        try:
+            from scripts.create_admin import create_admin
+
+            create_admin()
+            admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+            self.assertTrue(admin.activo)
+            self.assertEqual(admin.rol.nombre, "Administrador")
+            self.assertTrue(admin.check_password("Admin123!"))
+            self.assertNotEqual(admin.password_hash, "Admin123!")
+            self.assertIsNotNone(Rol.query.filter_by(nombre="Planificador").first())
+
+            admin.activo = False
+            admin.set_password("OtraPass123")
+            db.session.commit()
+
+            create_admin()
+            admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+            self.assertTrue(admin.activo)
+            self.assertTrue(admin.check_password("Admin123!"))
+
+            login = self.client.post(
+                "/api/auth/login",
+                json={
+                    "email": "admin@optishift.local",
+                    "password": "Admin123!",
+                    "remember_me": False,
+                },
+            )
+            self.assertEqual(login.status_code, 200, login.get_json())
+            self.assertEqual(login.get_json()["data"]["rol"], "Administrador")
+        finally:
+            for key, value in previous_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_seed_inicial_crea_datos_realistas_sin_registros_simulados(self):
+        from models.area import Area
+        from models.cargo import Cargo
+        from models.empleado import Empleado
+        from models.turno import Turno
+        from scripts.seed_initial_data import seed_initial_data
+
+        seed_initial_data()
+
+        admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+        self.assertTrue(admin.activo)
+        self.assertEqual(admin.rol.nombre, "Administrador")
+        self.assertTrue(admin.check_password("Admin123!"))
+
+        self.assertIsNotNone(Area.query.filter_by(nombre="Emergencia").first())
+        self.assertIsNotNone(Cargo.query.filter_by(nombre="Enfermero/a").first())
+        self.assertIsNotNone(Turno.query.filter_by(nombre="Mañana").first())
+
+        empleados = Empleado.query.all()
+        self.assertGreaterEqual(len(empleados), 15)
+        for empleado in empleados:
+            nombre_completo = f"{empleado.nombres} {empleado.apellidos}".lower()
+            self.assertNotIn("ia demo", nombre_completo)
+            self.assertNotIn("demo", nombre_completo)
+            self.assertFalse(empleado.cedula.startswith("880000000"))
+            self.assertFalse((empleado.telefono or "").startswith("099880000"))
 
     def test_validadores(self):
         self.assertFalse(validate_username("ab")[0])

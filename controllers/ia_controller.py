@@ -1,7 +1,6 @@
 from flask_login import current_user
 
 from services.ia.horario_ia_service import HorarioIaService, HorarioIaServiceError
-from utils.demo_context import is_demo_user
 from utils.response import error_response, success_response
 
 
@@ -18,11 +17,9 @@ class IaController:
     def generar_horario(data):
         try:
             user = IaController._current_user_object()
-            actor_id = getattr(user, "id_usuario", None)
             service = HorarioIaService.desde_request(
                 data,
-                actor_id=actor_id,
-                modo_demo=is_demo_user(user),
+                actor_id=getattr(user, "id_usuario", None),
             )
             resultado = service.ejecutar()
             return success_response(
@@ -44,14 +41,12 @@ class IaController:
     @staticmethod
     def estado(fecha_inicio=None, fecha_fin=None, id_area=None):
         try:
-            user = IaController._current_user_object()
             return success_response(
                 "Estado del modulo IA obtenido correctamente",
                 HorarioIaService.estado_modulo(
                     fecha_inicio,
                     fecha_fin,
                     id_area,
-                    modo_demo=is_demo_user(user),
                 ),
                 200,
             )

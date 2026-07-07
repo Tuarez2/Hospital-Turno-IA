@@ -31,8 +31,8 @@ Autentica únicamente por correo electrónico. No acepta `nombre_usuario` ni
 
 ```json
 {
-  "email": "admin@optishift.edu.ec",
-  "password": "Admin12345",
+  "email": "admin@optishift.local",
+  "password": "Admin123!",
   "remember_me": false
 }
 ```
@@ -57,8 +57,8 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
   "horas_maximas_semana": 48,
   "activo": true,
   "correo_acceso": "ana.torres@optishift.edu.ec",
-  "password_temporal": "Demo1234!",
-  "confirm_password": "Demo1234!",
+  "password_temporal": "TempPass123!",
+  "confirm_password": "TempPass123!",
   "solicitar_cambio_password": true
 }
 ```
@@ -76,15 +76,19 @@ Retorna KPIs y listas para el dashboard:
   "empleados_activos": 48,
   "turnos_dia": 36,
   "cobertura_actual": 92,
+  "cobertura_estado": "calculada",
+  "requerimientos_hoy": 39,
   "conflictos": 4,
   "turnos_hoy": [],
   "alertas": [],
-  "actividad_reciente": []
+  "actividad_reciente": [],
+  "resumen_ia": "La cobertura actual es 92% y quedan 4 cupo(s) sin cubrir."
 }
 ```
 
-`cobertura_actual` y `conflictos` son cálculos iniciales derivados de
-requerimientos y asignaciones disponibles.
+`cobertura_actual` y `conflictos` se calculan desde requerimientos y
+asignaciones reales. Si no hay requerimientos para la fecha actual,
+`cobertura_actual` puede ser `null` y la interfaz muestra un estado vacío.
 
 ### `GET /api/generador-ia/datos-base`
 
@@ -92,24 +96,16 @@ Retorna conteos y catálogos reales para alimentar el Generador IA.
 
 ### `POST /api/generador-ia/generar-borrador`
 
-Endpoint legado de compatibilidad para generar un borrador inicial basado en
-datos disponibles. El flujo principal actual del Generador IA usa
-`POST /api/ia/generar-horario`.
-
-Puede recibir `id_area` para limitar el borrador a un área activa o `null`
-para todas las áreas. `restricciones` conserva compatibilidad con la pantalla
-anterior.
+Endpoint de compatibilidad que delega en el servicio IA real. Requiere los
+mismos datos mínimos que `POST /api/ia/generar-horario` y no crea datos de
+muestra.
 
 ```json
 {
-  "semana": "2026-W27",
+  "fecha_inicio": "2026-07-01",
+  "fecha_fin": "2026-07-07",
   "id_area": 2,
-  "restricciones": {
-    "horas_contratadas": true,
-    "descanso_minimo": true,
-    "requerimientos_minimos": true,
-    "preferencias": true
-  }
+  "guardar_resultado": true
 }
 ```
 
@@ -185,11 +181,8 @@ empleados activos compatibles con esa area y cargo. Los parametros opcionales
 son `guardar_resultado`, `nombre`, `tamano_poblacion`, `generaciones`,
 `probabilidad_mutacion`, `elite_size` y `semilla_random`.
 
-Si el usuario autenticado es demo (`admin.demo@optishift.local` o
-`ia.demo.planificador@optishift.local`), la respuesta incluye
-`modo_demo: true` y la generacion se limita al dataset demo oficial. Para
-usuarios normales `modo_demo` es `false`; no se fuerza `2026-W30` y el rango
-enviado por el cliente es la fuente de verdad.
+La generación no aplica reglas especiales por usuario autenticado. El rango,
+área y datos almacenados en base de datos son la fuente de verdad.
 
 Si ya existe un horario activo en estado `GENERADO`, `APROBADO` o `PUBLICADO`
 para la misma area y semana, el preview puede generarse con advertencia, pero
@@ -219,7 +212,6 @@ Respuesta exitosa:
     "id_area": 1,
     "area_nombre": "Emergencia",
     "semana": "2026-W30",
-    "modo_demo": false,
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -276,7 +268,7 @@ Errores propios del endpoint:
 | 400 | `AREA_INACTIVE` | El area esta inactiva |
 | 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
 | 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para esta área y semana |
-| 404 | `AREA_NOT_FOUND` | El area no existe o no pertenece al dataset demo del usuario |
+| 404 | `AREA_NOT_FOUND` | El area no existe |
 | 409 | `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` | Ya existe un horario activo para la misma area y semana |
 | 400 | `NO_ACTIVE_SHIFTS` | No hay turnos activos |
 | 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para el area y periodo |
@@ -322,7 +314,7 @@ misma combinacion.
 
 Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
 una vista temporal usando empleados, turnos y áreas reales. Es compatibilidad
-legacy y no reemplaza el flujo oficial `/api/ia/generar-horario`.
+de compatibilidad y no reemplaza el flujo principal `/api/ia/generar-horario`.
 
 ### `PATCH /api/horarios/<id>/guardar-borrador`
 
@@ -990,9 +982,9 @@ Todos los endpoints requieren un usuario autenticado y activo.
 
 ### `POST /api/horarios/generar`
 
-Endpoint legacy que genera y persiste automáticamente un horario mediante el
+Endpoint de compatibilidad que genera y persiste automáticamente un horario mediante el
 algoritmo genético anterior. Se conserva por compatibilidad y pruebas; el flujo
-principal de la demo usa `POST /api/ia/generar-horario`.
+principal usa `POST /api/ia/generar-horario`.
 
 ```json
 {
@@ -1045,10 +1037,9 @@ El horario se guarda incluso si quedan cupos sin cubrir; esos cupos aparecen en
 las métricas y reducen fuertemente el fitness. No se guarda ningún detalle que
 viole una restricción dura.
 
-Para ejecutar un escenario reproducible de tres días, cargue
-`database/seed.sql` y `database/demo_data.sql` en ese orden. El body y las
-credenciales de prueba están documentados en
-[`flujo_pruebas_backend.md`](flujo_pruebas_backend.md).
+Para ejecutar un escenario reproducible de desarrollo local, cargue
+`database/seed.sql`, ejecute `scripts/create_admin.py` y, si necesita datos
+académicos ficticios, ejecute `scripts/seed_initial_data.py`.
 
 Errores propios del endpoint:
 

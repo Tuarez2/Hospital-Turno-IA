@@ -83,15 +83,15 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
     def _empleado(self, cargo, indice, activo=True):
         usuario = self._usuario(
             self.rol_empleado,
-            f"empleado_demo_{indice}",
-            f"empleado.demo.{indice}@example.com",
+            f"empleado_flujo_{indice}",
+            f"empleado.flujo.{indice}@example.com",
         )
         return Empleado(
             usuario=usuario,
             cargo=cargo,
             cedula=f"900000{indice}",
             nombres=f"Empleado {indice}",
-            apellidos="Demostración",
+            apellidos="Flujo",
             horas_contratadas=Decimal("40.00"),
             horas_maximas_semana=Decimal("48.00"),
             fecha_ingreso=date(2026, 1, 15),
@@ -103,12 +103,12 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
         self.rol_planificador = Rol(nombre="Planificador", activo=True)
         self.rol_empleado = Rol(nombre="Empleado", activo=True)
         self.admin = self._usuario(
-            self.rol_admin, "admin_demo", "admin.demo@example.com"
+            self.rol_admin, "admin_flujo", "admin.flujo@example.com"
         )
         self.planificador = self._usuario(
             self.rol_planificador,
-            "planificador_demo",
-            "planificador.demo@example.com",
+            "planificador_flujo",
+            "planificador.flujo@example.com",
         )
 
         self.cargo_enfermero = Cargo(nombre="Enfermero", activo=True)
@@ -236,7 +236,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
         response = self.client.post(
             "/api/horarios/generar",
             json={
-                "nombre": "Demostración backend 1 al 3 de julio de 2026",
+                "nombre": "Horario backend 1 al 3 de julio de 2026",
                 "fecha_inicio": self.fecha_inicio.isoformat(),
                 "fecha_fin": self.fecha_fin.isoformat(),
                 "parametros": {

@@ -20,7 +20,6 @@ class EmpleadoPortalService:
         data = empleado.to_dict()
         data["nombre_completo"] = f"{empleado.nombres} {empleado.apellidos}"
         data["rol"] = empleado.usuario.rol.nombre if empleado.usuario and empleado.usuario.rol else None
-        data["mock_controlado"] = False
         return data
 
     @staticmethod
@@ -53,7 +52,6 @@ class EmpleadoPortalService:
             "proximo_turno": turnos[0] if turnos else None,
             "total_horas": total_horas,
             "mensaje": None if turnos else "Aún no tienes horarios publicados.",
-            "mock_controlado": False,
         }
 
     @staticmethod
@@ -63,7 +61,6 @@ class EmpleadoPortalService:
         return {
             "permisos": [permiso.to_dict() for permiso in permisos],
             "total": len(permisos),
-            "mock_controlado": False,
         }
 
     @staticmethod
@@ -73,7 +70,7 @@ class EmpleadoPortalService:
         payload["id_empleado"] = empleado.id_empleado
         payload["estado"] = "PENDIENTE"
         permiso = PermisoService.crear_permiso(payload)
-        return {"permiso": permiso.to_dict(), "mock_controlado": False}
+        return {"permiso": permiso.to_dict()}
 
     @staticmethod
     def cambiar_password(usuario, data):

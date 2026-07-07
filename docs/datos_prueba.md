@@ -1,118 +1,90 @@
-# Datos de prueba
+# Datos iniciales académicos
 
-El archivo `database/seed_dev.py` carga datos mínimos para probar el MVP de OptiShift AI en desarrollo.
+OptiShift AI no depende de un modo demo. Para desarrollo local/académico existe
+un script opcional que carga datos ficticios, realistas y coherentes con un
+entorno hospitalario.
 
 ## Cómo ejecutar
 
 Desde la raíz del proyecto:
 
 ```bash
-python database/seed_dev.py
+python scripts/create_admin.py
+python scripts/clean_demo_data.py
+python scripts/seed_initial_data.py
 ```
 
-El script usa la configuración actual del proyecto (`config.py` y `.env`), crea solo registros faltantes y muestra en consola qué datos fueron creados o ya existían. Si ocurre un error, realiza rollback.
+`scripts/create_admin.py` crea o actualiza el administrador oficial local.
+`scripts/clean_demo_data.py` elimina registros simulados antiguos si existen.
+`scripts/seed_initial_data.py` crea catálogos y datos operativos iniciales.
 
-## Usuarios de prueba
+## Administrador local
 
-Administrador:
-- Correo: admin@optishift.edu.ec
-- Contraseña: Admin12345
+- Correo: `admin@optishift.local`
+- Contraseña: `Admin123!`
 
-Empleado:
-- Correo: maria.intriago@optishift.edu.ec
-- Contraseña: Empleado12345
+Estas credenciales son sólo para entorno local/académico. La contraseña se
+guarda hasheada en la base de datos.
 
-Empleado:
-- Correo: cristhian.tuarez@optishift.edu.ec
-- Contraseña: Empleado12345
-
-Empleado:
-- Correo: ana.zambrano@optishift.edu.ec
-- Contraseña: Empleado12345
-
-Empleado:
-- Correo: luis.vera@optishift.edu.ec
-- Contraseña: Empleado12345
-
-El login del MVP acepta únicamente correo electrónico. No debe iniciarse sesión
-con `admin`, `maria.intriago` u otro nombre de usuario corto.
-
-## Datos cargados
+## Datos creados por el seed inicial
 
 Roles:
+
 - Administrador
+- Planificador
 - Empleado
 
-Áreas:
+Áreas hospitalarias:
+
 - Emergencia
 - UCI
-- Pediatría
 - Hospitalización
+- Pediatría
+- Cirugía
+- Laboratorio
 
 Cargos:
-- Enfermera
-- Médico residente
-- Auxiliar
-- Enfermero
-- Jefe de área
+
+- Médico General
+- Médico Intensivista
+- Enfermero/a
+- Auxiliar de Enfermería
+- Técnico de Laboratorio
+- Camillero
 
 Turnos:
-- Mañana: 07:00 a 15:00, activo
-- Tarde: 15:00 a 23:00, activo
-- Noche: 23:00 a 07:00, activo
-- Refuerzo: 10:00 a 14:00, inactivo
 
-Empleados:
-- María Intriago, Enfermera, Emergencia
-- Cristhian Tuárez, Médico residente, UCI
-- Ana Zambrano, Auxiliar, Hospitalización
-- Luis Vera, Enfermero, Pediatría
+- Mañana: 07:00 a 15:00
+- Tarde: 15:00 a 23:00
+- Noche: 23:00 a 07:00
 
-Disponibilidades:
-- María Intriago: lunes 2026-06-29, mañana, disponible
-- María Intriago: miércoles 2026-07-01, mañana, disponible
-- Cristhian Tuárez: martes 2026-06-30, tarde, disponible
-- Cristhian Tuárez: viernes 2026-07-03, noche, no disponible
-- Ana Zambrano: viernes 2026-07-03, noche, disponible
-- Luis Vera: sábado 2026-07-04, mañana, no disponible
+Empleados ficticios:
 
-Preferencias:
-- María Intriago: turno Mañana preferido, peso alto
-- Cristhian Tuárez: evitar turno Noche, peso medio
+- Ana Belén Zambrano Vera
+- Luis Fernando Cedeño Moreira
+- María José Intriago Santos
+- Carlos Andrés Mendoza Ruiz
+- Valeria Estefanía Molina Castro
+- Jorge Luis Paredes Vélez
+- Daniela Carolina Vera Solórzano
+- Kevin Alexander Quiroz Macías
+- Andrea Monserrate Delgado Choez
+- Miguel Ángel Alcívar Zamora
 
-Requerimientos:
-- Emergencia, Mañana, Enfermera, mínimo 2
-- UCI, Noche, Médico residente, mínimo 1
-- Pediatría, Tarde, Auxiliar, mínimo 1
-- Hospitalización, Noche, Enfermero, mínimo 1
+El script completa un total de 20 empleados ficticios con correos
+`@optishift.local`, cédulas y celulares ficticios con formato ecuatoriano,
+usuarios asociados, cargos, áreas, horas contratadas y estado activo.
 
-Permisos:
-- María Intriago: Permiso personal, 2026-07-01 a 2026-07-01, pendiente
-- Cristhian Tuárez: Capacitación, 2026-07-03 a 2026-07-04, aprobado
-- Ana Zambrano: Permiso médico, 2026-07-05 a 2026-07-06, pendiente
-
-Horario:
-- Borrador semanal de datos de prueba para la semana 2026-06-29 a 2026-07-05.
-- Incluye asignaciones iniciales para María, Cristhian, Ana y Luis.
+También crea requerimientos semanales, algunas disponibilidades,
+preferencias y permisos para probar el flujo real de planificación.
 
 ## Módulos listos para probar
 
 - Login de administrador por correo.
-- Login de empleados por correo.
-- Dashboard con conteos base.
-- Gestión y listado de áreas.
-- Gestión y listado de cargos.
-- Gestión de áreas dentro de la pantalla de Cargos.
-- Gestión y listado de empleados.
-- Gestión y listado de turnos.
-- Disponibilidad.
-- Preferencias de turno.
+- Dashboard con indicadores calculados desde base de datos.
+- Gestión de áreas, cargos, empleados y turnos.
+- Disponibilidad y preferencias de turno.
 - Requerimientos de cobertura.
 - Solicitudes de permisos.
-- Solicitudes de permisos desde el portal empleado.
-- Generador IA inicial con datos base.
-- Horarios y borrador semanal.
-
-## Pendiente detectado
-
-El modelo actual de preferencias (`PreferenciaTurno`) no permite registrar una preferencia por día sin asociarla a un turno. Por eso no se carga la preferencia "Ana Zambrano: Día libre preferido, Domingo"; queda pendiente ampliar el modelo si esa regla será parte del MVP.
+- Generador IA con datos reales cargados por seed.
+- Horarios y revisión de conflictos.

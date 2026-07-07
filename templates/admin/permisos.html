@@ -20,9 +20,7 @@
     <table class="responsive-table w-full text-left text-sm">
       <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Motivo</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr></thead>
       <tbody class="divide-y divide-slate-100">
-        {% for empleado, fecha, motivo in [("Empleado seleccionado", "2026-07-02", "Cita médica"), ("Empleado Pediatría", "2026-07-05", "Asunto personal"), ("Empleado Hospitalización", "2026-07-08", "Capacitación académica")] %}
-        <tr><td class="px-4 py-4 font-bold text-slate-900">{{ empleado }}</td><td class="px-4 py-4 text-slate-600">{{ fecha }}</td><td class="px-4 py-4 text-slate-600">{{ motivo }}</td><td class="px-4 py-4"><span data-status-pill class="status-pill status-warning">Pendiente</span></td><td class="px-4 py-4"><button data-confirm-action="Aprobado" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700" type="button">Aprobar</button><button data-confirm-action="Rechazado" class="ml-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" type="button">Rechazar</button></td></tr>
-        {% endfor %}
+        <tr><td class="px-4 py-4 text-center text-sm font-semibold text-slate-500" colspan="5">No existen solicitudes de permiso registradas.</td></tr>
       </tbody>
     </table>
   </div>
@@ -35,7 +33,7 @@
     </div>
     <div class="mt-6 grid gap-4">
       <label class="text-sm font-bold text-slate-700">Empleado<select data-permission-field="employee" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
-      <label class="text-sm font-bold text-slate-700">Tipo de permiso<input data-permission-field="type" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Cita médica"/></label>
+      <label class="text-sm font-bold text-slate-700">Tipo de permiso<input data-permission-field="type" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value=""/></label>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="text-sm font-bold text-slate-700">Fecha inicio<input data-permission-field="start" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="date"/></label>
         <label class="text-sm font-bold text-slate-700">Fecha fin<input data-permission-field="end" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="date"/></label>

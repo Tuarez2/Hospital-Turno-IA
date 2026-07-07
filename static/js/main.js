@@ -1,10 +1,27 @@
 const qs = (selector, scope = document) => scope.querySelector(selector);
 const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
-function showToast(message = "Operación completada correctamente.") {
+function showToast(message = "Operación completada correctamente.", type = "success") {
   const toast = qs("[data-toast]");
   if (!toast) return;
-  qs("[data-toast-message]", toast).textContent = message;
+  const iconWrap = qs("[data-toast-icon-wrap]", toast);
+  const icon = qs("[data-toast-icon]", toast);
+  const isError = type === "error";
+  toast.classList.toggle("border-emerald-200", !isError);
+  toast.classList.toggle("border-rose-200", isError);
+  if (iconWrap) {
+    iconWrap.className = isError
+      ? "flex h-9 w-9 items-center justify-center rounded-full bg-rose-100 text-rose-700"
+      : "flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700";
+  }
+  if (icon) icon.textContent = isError ? "error" : "check_circle";
+  const messageElement = qs("[data-toast-message]", toast);
+  if (messageElement) {
+    messageElement.textContent = message;
+    messageElement.className = isError
+      ? "text-sm font-semibold text-rose-800"
+      : "text-sm font-semibold text-slate-800";
+  }
   toast.classList.add("is-visible");
   window.clearTimeout(showToast.timer);
   showToast.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
@@ -113,8 +130,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-let activeConflictCard = null;
-
 function runAiGeneration(button) {
   handleAiGeneration(qs("[data-ai-form]"), button);
 }
@@ -135,8 +150,8 @@ function prepareEmployeeModal(trigger) {
   setValue("[data-employee-field='lastNames']", data.lastNames || parts.apellidos);
   setValue("[data-employee-field='cedula']", data.cedula || "");
   setValue("[data-employee-field='phone']", data.phone || "");
-  setValue("[data-employee-field='cargo']", data.cargo || "Enfermera");
-  setValue("[data-employee-field='area']", data.area || "Emergencia");
+  setValue("[data-employee-field='cargo']", data.cargo || "");
+  setValue("[data-employee-field='area']", data.area || "");
   setValue("[data-employee-field='hours']", data.hours || "40");
   setValue("[data-employee-field='maxHours']", data.maxHours || "48");
   setValue("[data-employee-field='status']", data.status || "Activo");
@@ -157,18 +172,18 @@ function prepareCargoModal(trigger) {
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar cargo";
   }
   const data = readDataset(trigger);
-  setValue("[data-cargo-field='name']", data.name || "Enfermera");
-  setValue("[data-cargo-field='description']", data.description || "Atención y seguimiento de pacientes por turno.");
+  setValue("[data-cargo-field='name']", data.name || "");
+  setValue("[data-cargo-field='description']", data.description || "");
   setChecked("[data-cargo-field='active']", (data.status || "Activo") === "Activo");
-  setValue("[data-cargo-field='note']", data.note || "Registro disponible para planificación de turnos.");
+  setValue("[data-cargo-field='note']", data.note || "");
 }
 
 function prepareAreaModal(trigger) {
   apiState.areaEditId = trigger.dataset.id ? Number(trigger.dataset.id) : null;
   setText("[data-area-title]", apiState.areaEditId ? "Editar área" : "Agregar área");
   const area = apiState.areaEditId ? byId(apiState.areas, "id_area", apiState.areaEditId) : null;
-  setValue("[data-area-field='name']", area?.nombre || "Emergencia");
-  setValue("[data-area-field='description']", area?.descripcion || "Área hospitalaria activa para planificación de turnos.");
+  setValue("[data-area-field='name']", area?.nombre || "");
+  setValue("[data-area-field='description']", area?.descripcion || "");
   setChecked("[data-area-field='active']", area ? area.activo : true);
 }
 
@@ -183,12 +198,12 @@ function prepareTurnoModal(trigger) {
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar turno";
   }
   const data = readDataset(trigger);
-  setValue("[data-turno-field='name']", data.name || "Mañana");
-  setValue("[data-turno-field='start']", data.start || "07:00");
-  setValue("[data-turno-field='end']", data.end || "15:00");
-  setValue("[data-turno-field='duration']", data.duration || "8 h");
+  setValue("[data-turno-field='name']", data.name || "");
+  setValue("[data-turno-field='start']", data.start || "");
+  setValue("[data-turno-field='end']", data.end || "");
+  setValue("[data-turno-field='duration']", data.duration || "");
   setValue("[data-turno-field='status']", data.status || "Activo");
-  setValue("[data-turno-field='note']", data.note || "Cobertura base diurna");
+  setValue("[data-turno-field='note']", data.note || "");
 }
 
 function readDataset(element) {
@@ -278,9 +293,9 @@ function resetAvailabilityForm() {
   fillAvailabilityForm({
     employee: "",
     day: "Lunes",
-    shift: "Mañana",
+    shift: "",
     status: "Disponible",
-    note: "Disponible según registro semanal.",
+    note: "",
   }, "add");
 }
 
@@ -304,10 +319,10 @@ function resetPreferenceForm() {
   fillPreferenceForm({
     employee: "",
     type: "Preferencia de turno",
-    shift: "Mañana",
+    shift: "",
     day: "Lunes",
     priority: "Alta",
-    note: "Prefiere turno mañana",
+    note: "",
   }, "add");
 }
 
@@ -318,22 +333,6 @@ function showPendingFeature(message) {
 function showShiftDetail(button) {
   fillShiftPanel(readDataset(button));
   openPanel("panel-turno-detalle");
-}
-
-function toggleShiftSuggestion(button) {
-  const row = button.closest("tr");
-  const suggestion = row?.nextElementSibling;
-  if (suggestion?.matches("[data-ai-suggestion-row]")) suggestion.classList.toggle("hidden");
-}
-
-function dismissShiftSuggestion(button) {
-  button.closest("[data-ai-suggestion-row]")?.classList.add("hidden");
-}
-
-function markConflictPending(button) {
-  showPendingFeature("La revisión manual de conflictos todavía no tiene persistencia en backend.");
-  activeConflictCard = null;
-  closePanel(button.closest(".side-panel"));
 }
 
 const apiState = {
@@ -356,8 +355,6 @@ const apiState = {
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
 };
 
-const AI_DEMO_WEEK = "2026-W30";
-
 document.addEventListener("submit", (event) => {
   if (!event.target.matches("[data-login-form], [data-ai-form]")) return;
   event.preventDefault();
@@ -369,7 +366,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-conflict-apply], [data-shift-view], [data-shift-resolve], [data-apply-suggestion], [data-dismiss-suggestion], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -428,11 +425,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-conflict-open]")) showConflictDetail(button);
   if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
   if (button.matches("[data-conflict-assign]")) assignConflictCandidate(button);
-  if (button.matches("[data-conflict-apply]")) markConflictPending(button);
   if (button.matches("[data-shift-view]")) showShiftDetail(button);
-  if (button.matches("[data-shift-resolve]")) toggleShiftSuggestion(button);
-  if (button.matches("[data-apply-suggestion]")) showPendingFeature("Aplicar sugerencias automáticas todavía no tiene endpoint de backend.");
-  if (button.matches("[data-dismiss-suggestion]")) dismissShiftSuggestion(button);
   if (button.matches("[data-logout]")) logout();
   if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
   if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
@@ -512,14 +505,7 @@ function fillCatalogSelects() {
 }
 
 function aiCatalogAreas() {
-  const demo = Boolean(apiState.currentUser?.modo_demo);
-  return apiState.areas.filter((item) => (
-    item.activo && (demo ? isDemoCatalogItem(item) : !isDemoCatalogItem(item))
-  ));
-}
-
-function isDemoCatalogItem(item) {
-  return String(item?.nombre || "").startsWith("IA Demo");
+  return apiState.areas.filter((item) => item.activo);
 }
 
 function fillSelect(selector, items, valueKey, labelKey, includeAll = false) {
@@ -554,7 +540,7 @@ async function handleLogin(form) {
     window.location.href = employeeRole ? "/empleado/mi-horario" : "/admin/dashboard";
   } catch (error) {
     if (errorBox) errorBox.classList.remove("hidden");
-    showToast("Correo o contraseña incorrectos");
+    showToast("Correo o contraseña incorrectos", "error");
   } finally {
     setLoading(button, false);
   }
@@ -565,7 +551,9 @@ async function initDashboard() {
   setKpis([
     data.empleados_activos,
     data.turnos_dia,
-    `${data.cobertura_actual}%`,
+    data.cobertura_actual === null || data.cobertura_actual === undefined
+      ? "Sin datos"
+      : `${data.cobertura_actual}%`,
     data.conflictos,
   ]);
   const tbody = qs("tbody");
@@ -589,6 +577,10 @@ async function initDashboard() {
     }).join("") || emptyRow(6);
   }
   const sideCards = qsa(".space-y-6 .soft-card");
+  if (sideCards[0]) {
+    const summary = qs("p.mt-3", sideCards[0]);
+    if (summary) summary.textContent = data.resumen_ia || data.nota_calculo || "No hay resumen operativo disponible.";
+  }
   if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
   if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.actividad_reciente || []).map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay actividad reciente.");
 }
@@ -813,7 +805,7 @@ async function saveEmployee(button) {
   };
   const validation = validateEmployeePayload(payload, !id);
   if (validation) {
-    showToast(validation);
+    showToast(validation, "error");
     setLoading(button, false);
     return;
   }
@@ -1068,21 +1060,13 @@ async function initAiPage() {
   await loadCatalogs();
   const weekInput = qs("[data-ai-week]");
   const areaInput = qs("[data-ai-area]");
-  const demoBadge = qs("[data-ai-demo-badge]");
-  const isDemo = Boolean(apiState.currentUser?.modo_demo);
-  if (demoBadge) demoBadge.classList.toggle("hidden", !isDemo);
   if (weekInput) {
     if (!weekInput.value) {
-      weekInput.value = isDemo
-        ? (apiState.currentUser?.semana_sugerida_demo?.semana || AI_DEMO_WEEK)
-        : currentIsoWeek();
+      weekInput.value = currentIsoWeek();
     }
     weekInput.addEventListener("change", () => {
       refreshAiStatus();
     });
-  }
-  if (areaInput && !areaInput.value && isDemo && areaInput.options.length > 1) {
-    areaInput.selectedIndex = 1;
   }
   if (areaInput) {
     areaInput.addEventListener("change", () => {
@@ -1446,7 +1430,7 @@ function aiErrorMessage(error) {
   const message = parts[0] || "No se pudo generar la propuesta IA.";
   if (error?.status === 408) return message;
   if (error?.status >= 500) {
-    return `${message} Revisa el servidor o intenta con una semana demo ligera.`;
+    return `${message} Revisa el servidor o intenta nuevamente con un rango que tenga datos cargados.`;
   }
   return message;
 }
@@ -2032,7 +2016,6 @@ function showAssignmentDetail(button) {
 }
 
 function showConflictDetail(button) {
-  activeConflictCard = button.closest("[data-conflict-card]") || activeConflictCard;
   setText("[data-conflict-detail='conflict']", button.dataset.conflict);
   setText("[data-conflict-detail='employee']", button.dataset.employee);
   setText("[data-conflict-detail='reason']", button.dataset.reason);

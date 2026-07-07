@@ -1,6 +1,7 @@
 from flask_login import current_user
 
 from services.dashboard_service import DashboardService, GeneradorIaService
+from services.ia.horario_ia_service import HorarioIaServiceError
 from utils.response import error_response, success_response
 
 
@@ -47,6 +48,10 @@ class GeneradorIaController:
                     current_user.id_usuario,
                 ),
                 201,
+            )
+        except HorarioIaServiceError as exc:
+            return error_response(
+                exc.message, exc.error_code, exc.status_code, exc.data
             )
         except Exception:
             return error_response(

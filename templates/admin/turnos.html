@@ -8,10 +8,10 @@
 {% block content %}
 <section class="mb-6 grid gap-4 md:grid-cols-4">
   {% for label, value, icon in [
-    ("Turnos activos", "4", "schedule"),
-    ("Cobertura 24/7", "Sí", "verified"),
-    ("Horas noche", "12", "bedtime"),
-    ("Refuerzos", "1", "add_task")
+    ("Turnos activos", "0", "schedule"),
+    ("Cobertura 24/7", "No", "verified"),
+    ("Horas noche", "0", "bedtime"),
+    ("Inactivos", "0", "toggle_off")
   ] %}
   <article class="soft-card rounded-xl p-4">
     <div class="flex items-center justify-between">
@@ -23,36 +23,13 @@
   {% endfor %}
 </section>
 <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-  {% for nombre, inicio, fin, duracion, estado, detalle, uso in [
-    ("Mañana", "07:00", "15:00", "8 h", "Activo", "Cobertura base diurna", "Alta demanda en áreas principales."),
-    ("Tarde", "15:00", "23:00", "8 h", "Activo", "Continuidad asistencial", "Cobertura de continuidad y cierre operativo."),
-    ("Noche", "23:00", "07:00", "8 h", "Activo", "Atención 24/7", "Guardia crítica nocturna."),
-    ("Refuerzo", "10:00", "14:00", "4 h", "Inactivo", "Apoyo por demanda", "Se activa para picos de cobertura.")
-  ] %}
-  <article data-card class="soft-card rounded-xl p-5">
-    <div class="flex items-start justify-between">
-      <div><h2 class="text-lg font-extrabold text-slate-950">{{ nombre }}</h2><p class="mt-1 text-sm font-semibold text-blue-700">{{ inicio }} - {{ fin }}</p></div>
-      <span data-status-pill class="status-pill {% if estado == 'Activo' %}status-active{% else %}status-danger{% endif %}">{{ estado }}</span>
-    </div>
-    <p class="mt-4 text-sm text-slate-600">{{ detalle }}</p>
-    <div class="mt-5 flex gap-2">
-      <button data-turno-view data-name="{{ nombre }}" data-start="{{ inicio }}" data-end="{{ fin }}" data-duration="{{ duracion }}" data-status="{{ estado }}" data-use="{{ uso }}" data-note="{{ detalle }}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
-      <button data-modal-target="modal-turno-catalogo" data-turno-mode="edit" data-name="{{ nombre }}" data-start="{{ inicio }}" data-end="{{ fin }}" data-duration="{{ duracion }}" data-status="{{ estado }}" data-use="{{ uso }}" data-note="{{ detalle }}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-      <button data-toggle-status class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
-    </div>
-  </article>
-  {% endfor %}
+  <p class="soft-card rounded-xl p-5 text-sm font-semibold text-slate-500 md:col-span-2 xl:col-span-4">No existen turnos registrados.</p>
 </section>
 <section class="my-6 grid gap-4 lg:grid-cols-[1fr_auto]">
   <article class="soft-card rounded-xl p-5">
     <h2 class="text-lg font-extrabold text-slate-950">Ciclo diario de turnos</h2>
     <div class="mt-4 grid gap-3 sm:grid-cols-3">
-      {% for nombre, hora, icon in [("Mañana", "07:00 - 15:00", "wb_sunny"), ("Tarde", "15:00 - 23:00", "routine"), ("Noche", "23:00 - 07:00", "bedtime")] %}
-      <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
-        <div class="flex items-center gap-2 text-sm font-extrabold text-slate-900"><span class="material-symbols-outlined text-blue-600">{{ icon }}</span>{{ nombre }}</div>
-        <p class="mt-2 text-sm font-semibold text-slate-500">{{ hora }}</p>
-      </div>
-      {% endfor %}
+      <p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500 sm:col-span-3">El ciclo diario se mostrará cuando existan turnos activos.</p>
     </div>
   </article>
   <aside class="soft-card rounded-xl p-5 lg:w-72">
@@ -70,14 +47,14 @@
       <button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
     </div>
     <div class="mt-6 grid gap-4">
-      <label class="text-sm font-bold text-slate-700">Nombre del turno<input data-turno-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="Mañana"/></label>
+      <label class="text-sm font-bold text-slate-700">Nombre del turno<input data-turno-field="name" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value=""/></label>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="text-sm font-bold text-slate-700">Hora inicio<input data-turno-field="start" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="time" value="07:00"/></label>
-        <label class="text-sm font-bold text-slate-700">Hora fin<input data-turno-field="end" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="time" value="15:00"/></label>
+        <label class="text-sm font-bold text-slate-700">Hora inicio<input data-turno-field="start" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="time" value=""/></label>
+        <label class="text-sm font-bold text-slate-700">Hora fin<input data-turno-field="end" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="time" value=""/></label>
       </div>
-      <label class="text-sm font-bold text-slate-700">Duración<input data-turno-field="duration" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value="8 h"/></label>
+      <label class="text-sm font-bold text-slate-700">Duración<input data-turno-field="duration" class="mt-2 w-full rounded-lg border-slate-200 text-sm" value=""/></label>
       <label class="text-sm font-bold text-slate-700">Estado<select data-turno-field="status" class="mt-2 w-full rounded-lg border-slate-200 text-sm"><option>Activo</option><option>Inactivo</option></select></label>
-      <label class="text-sm font-bold text-slate-700">Observación<textarea data-turno-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2">Cobertura base diurna</textarea></label>
+      <label class="text-sm font-bold text-slate-700">Observación<textarea data-turno-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2"></textarea></label>
     </div>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600" type="button">Cancelar</button>

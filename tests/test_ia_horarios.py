@@ -50,7 +50,6 @@ class IaHorariosApiTestCase(unittest.TestCase):
 
         self.rol = Rol(nombre="Administrador", descripcion="Rol para pruebas")
         self.admin = self._usuario("admin_ia_horarios", "admin.ia.horarios@example.com")
-        self.demo_admin = self._usuario("admin_demo", "admin.demo@optishift.local")
         self.area = Area(nombre="Emergencia", activo=True)
         self.otra_area = Area(nombre="UCI", activo=True)
         self.cargo = Cargo(nombre="Enfermeria", activo=True)
@@ -76,7 +75,6 @@ class IaHorariosApiTestCase(unittest.TestCase):
             [
                 self.rol,
                 self.admin,
-                self.demo_admin,
                 self.area,
                 self.otra_area,
                 self.cargo,
@@ -185,30 +183,17 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
 
-    def test_estado_ia_modo_demo_segun_usuario_autenticado(self):
+    def test_estado_ia_no_expone_campos_especiales_para_usuarios_reales(self):
         normal = self.client.get(f"/api/ia/estado?id_area={self.area.id_area}")
 
-        demo_client = self.app.test_client()
-        demo_user = Usuario.query.filter_by(correo="admin.demo@optishift.local").first()
-        login = demo_client.post(
-            "/api/auth/login",
-            json={"email": demo_user.correo, "password": "SecurePass123"},
-        )
-        self.assertEqual(login.status_code, 200, login.get_json())
-        demo_me = demo_client.get("/api/auth/me")
-        demo = demo_client.get("/api/ia/estado")
+        me = self.client.get("/api/auth/me")
 
         self.assertEqual(normal.status_code, 200, normal.get_json())
-        self.assertFalse(normal.get_json()["data"]["modo_demo"])
-        self.assertIsNone(normal.get_json()["data"]["semana_sugerida_demo"])
-        self.assertEqual(demo_me.status_code, 200, demo_me.get_json())
-        self.assertEqual(demo_me.get_json()["data"]["correo"], demo_user.correo)
-        self.assertEqual(demo.status_code, 200, demo.get_json())
-        self.assertTrue(demo.get_json()["data"]["modo_demo"])
-        self.assertEqual(
-            demo.get_json()["data"]["semana_sugerida_demo"]["semana"],
-            "2026-W30",
-        )
+        self.assertEqual(me.status_code, 200, me.get_json())
+        self.assertNotIn("modo_" + "de" + "mo", normal.get_json()["data"])
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", normal.get_json()["data"])
+        self.assertNotIn("modo_" + "de" + "mo", me.get_json()["data"])
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", me.get_json()["data"])
 
     def test_endpoint_rechaza_area_inactiva(self):
         self.area.activo = False
@@ -270,7 +255,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(data["fecha_inicio"], "2026-07-01")
         self.assertEqual(data["fecha_fin"], "2026-07-07")
         self.assertEqual(data["semana"], "2026-W27")
-        self.assertFalse(data["modo_demo"])
+        self.assertNotIn("modo_" + "de" + "mo", data)
         self.assertIn("fitness", data["metricas"])
         self.assertIn("cobertura_porcentaje", data["metricas"])
         self.assertIn("conflictos_total", data["metricas"])

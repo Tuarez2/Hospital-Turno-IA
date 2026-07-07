@@ -6,4 +6,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password_hash: str, password: str) -> bool:
-    return check_password_hash(password_hash, password)
+    try:
+        return check_password_hash(password_hash or "", password or "")
+    except (TypeError, ValueError):
+        return False
