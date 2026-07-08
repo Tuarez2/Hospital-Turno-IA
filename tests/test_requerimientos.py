@@ -297,6 +297,27 @@ class RequerimientoApiTestCase(unittest.TestCase):
             esperado["id_requerimiento"],
         )
 
+    def test_lista_filtrando_por_rango_de_fechas(self):
+        self.crear_requerimiento(fecha="2026-07-01")
+        esperado = self.crear_requerimiento(
+            fecha="2026-07-03",
+            id_turno=self.otro_turno.id_turno,
+        ).get_json()["data"]
+        self.crear_requerimiento(
+            fecha="2026-07-09",
+            id_cargo=self.otro_cargo.id_cargo,
+        )
+
+        data = self.client.get(
+            "/api/requerimientos?fecha_inicio=2026-07-02&fecha_fin=2026-07-04"
+        ).get_json()["data"]
+
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(
+            data["requerimientos"][0]["id_requerimiento"],
+            esperado["id_requerimiento"],
+        )
+
     def test_lista_filtrando_por_turno(self):
         self.crear_requerimiento()
         esperado = self.crear_requerimiento(

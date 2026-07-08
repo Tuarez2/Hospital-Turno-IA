@@ -1,5 +1,7 @@
 """Load realistic academic initial data for local development."""
 
+import argparse
+import os
 import sys
 import unicodedata
 from datetime import date, timedelta, time
@@ -30,6 +32,7 @@ from utils.datetime_utils import utc_now
 
 
 ACADEMIC_WEEK_START = date(2026, 7, 7)
+ACADEMIC_WEEK_START_ENV = "OPTISHIFT_SEED_FECHA_INICIO"
 EMPLOYEE_PASSWORD = "Empleado123!"
 
 ROLES = {
@@ -397,7 +400,7 @@ def get_or_create_requirement(fecha, turno, cargo, area, amount, actor_id, stats
     return req
 
 
-def seed_requirements(cargos, areas, turnos, actor_id, stats):
+def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
     plan = {
         "Emergencia": ["Médico General", "Enfermero/a", "Auxiliar de Enfermería"],
         "UCI": ["Médico Intensivista", "Enfermero/a"],
@@ -407,7 +410,7 @@ def seed_requirements(cargos, areas, turnos, actor_id, stats):
         "Laboratorio": ["Técnico de Laboratorio"],
     }
     for offset in range(7):
-        fecha = ACADEMIC_WEEK_START + timedelta(days=offset)
+        fecha = fecha_inicio + timedelta(days=offset)
         for area_name, cargo_names in plan.items():
             for turno in turnos.values():
                 for cargo_name in cargo_names:
@@ -423,7 +426,7 @@ def seed_requirements(cargos, areas, turnos, actor_id, stats):
                     )
 
 
-def seed_preferences_and_exceptions(employees, turnos, actor_id, stats):
+def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_inicio):
     preference_rows = [
         ("ana.zambrano", "Mañana", "PREFERIDO", 3),
         ("carlos.mendoza", "Noche", "PREFERIDO", 2),
@@ -465,9 +468,9 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats):
             _bump(stats, "preferencias", action)
 
     availability_rows = [
-        ("maria.intriago", ACADEMIC_WEEK_START + timedelta(days=1), "Noche", False, "Restriccion academica registrada"),
-        ("gabriel.santos", ACADEMIC_WEEK_START + timedelta(days=2), "Tarde", False, "Capacitacion interna"),
-        ("kevin.quiroz", ACADEMIC_WEEK_START + timedelta(days=3), "Mañana", True, "Disponibilidad confirmada"),
+        ("maria.intriago", fecha_inicio + timedelta(days=1), "Noche", False, "Restriccion academica registrada"),
+        ("gabriel.santos", fecha_inicio + timedelta(days=2), "Tarde", False, "Capacitacion interna"),
+        ("kevin.quiroz", fecha_inicio + timedelta(days=3), "Mañana", True, "Disponibilidad confirmada"),
     ]
     for username, fecha, turno_name, available, reason in availability_rows:
         employee = employees[username]
@@ -500,8 +503,8 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats):
             _bump(stats, "disponibilidades", action)
 
     permission_rows = [
-        ("ana.zambrano", "Permiso medico", ACADEMIC_WEEK_START + timedelta(days=4), ACADEMIC_WEEK_START + timedelta(days=4), "PENDIENTE"),
-        ("esteban.reyes", "Capacitacion", ACADEMIC_WEEK_START + timedelta(days=2), ACADEMIC_WEEK_START + timedelta(days=3), "APROBADO"),
+        ("ana.zambrano", "Permiso medico", fecha_inicio + timedelta(days=4), fecha_inicio + timedelta(days=4), "PENDIENTE"),
+        ("esteban.reyes", "Capacitacion", fecha_inicio + timedelta(days=2), fecha_inicio + timedelta(days=3), "APROBADO"),
     ]
     now = utc_now()
     for username, permit_type, start, end, status in permission_rows:
@@ -552,8 +555,9 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats):
             _bump(stats, "permisos", action)
 
 
-def print_summary(stats):
+def print_summary(stats, fecha_inicio):
     print("Datos iniciales academicos ficticios procesados correctamente.")
+    print(f"Semana base cargada: {fecha_inicio.isoformat()}")
     print("Resumen:")
     for section, values in stats.items():
         details = ", ".join(
@@ -566,7 +570,7 @@ def print_summary(stats):
     print("Contraseña por defecto de empleados ficticios: Empleado123!")
 
 
-def seed_initial_data():
+def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
     create_admin()
     stats = new_stats()
     roles = {
@@ -590,16 +594,52 @@ def seed_initial_data():
         item[0]: upsert_employee(item, roles, cargos, areas, admin.id_usuario, stats)
         for item in EMPLOYEES
     }
-    seed_requirements(cargos, areas, turnos, admin.id_usuario, stats)
-    seed_preferences_and_exceptions(employees, turnos, admin.id_usuario, stats)
+    seed_requirements(cargos, areas, turnos, admin.id_usuario, stats, fecha_inicio)
+    seed_preferences_and_exceptions(
+        employees,
+        turnos,
+        admin.id_usuario,
+        stats,
+        fecha_inicio,
+    )
     db.session.commit()
-    print_summary(stats)
+    print_summary(stats, fecha_inicio)
+
+
+def parse_fecha_inicio(value):
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            "La fecha base debe usar formato YYYY-MM-DD"
+        ) from exc
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Carga datos academicos ficticios para OptiShift AI."
+    )
+    parser.add_argument(
+        "--fecha-inicio",
+        default=os.getenv(
+            ACADEMIC_WEEK_START_ENV,
+            ACADEMIC_WEEK_START.isoformat(),
+        ),
+        type=parse_fecha_inicio,
+        help=(
+            "Fecha base de la semana academica en formato YYYY-MM-DD. "
+            f"Tambien puede definirse con {ACADEMIC_WEEK_START_ENV}. "
+            f"Valor por defecto: {ACADEMIC_WEEK_START.isoformat()}."
+        ),
+    )
+    return parser.parse_args()
 
 
 if __name__ == "__main__":
+    args = parse_args()
     with app.app_context():
         try:
-            seed_initial_data()
+            seed_initial_data(args.fecha_inicio)
         except Exception:
             db.session.rollback()
             raise

@@ -19,6 +19,11 @@ services/ia/horario_ia_service.py
 POST /api/ia/generar-horario
 ```
 
+Este es el flujo que debe presentarse en exposición académica. Los módulos
+`services/algoritmo_service.py`, `algorithms/` y el endpoint histórico
+`POST /api/horarios/generar` se conservan como compatibilidad o referencia
+previa, pero no son la IA principal del MVP actual.
+
 El servicio recibe:
 
 - Área hospitalaria.

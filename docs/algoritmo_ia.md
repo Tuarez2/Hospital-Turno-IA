@@ -1,5 +1,9 @@
 # Algoritmo IA y restricciones
 
+> Documento complementario del flujo principal actual. La referencia técnica
+> principal está en `docs/ia_algoritmo_genetico.md`; el endpoint de exposición
+> es `POST /api/ia/generar-horario`.
+
 ## Estado MVP
 
 El backend ya cuenta con un endpoint real de propuesta automatica en

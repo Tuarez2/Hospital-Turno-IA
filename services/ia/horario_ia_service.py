@@ -322,7 +322,7 @@ class HorarioIaService:
         if requerimientos_activos == 0:
             if periodo:
                 recomendaciones.append(
-                    "Cargar requerimientos activos para la semana seleccionada."
+                    "No existen requerimientos configurados para el área y rango seleccionado."
                 )
             else:
                 recomendaciones.append("Cargar requerimientos activos por fecha, turno y cargo.")
@@ -639,7 +639,7 @@ class HorarioIaService:
                 "descanso_minimo_horas": 12,
             }
             raise HorarioIaServiceError(
-                "No hay requerimientos activos para esta área y semana.",
+                "No existen requerimientos configurados para el área y rango seleccionado.",
                 "NO_ACTIVE_REQUIREMENTS_FOR_AREA",
             )
 

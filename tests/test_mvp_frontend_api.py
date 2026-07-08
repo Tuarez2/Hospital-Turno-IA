@@ -378,6 +378,11 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         ) as template_file:
             permisos_template = template_file.read()
         with open(
+            os.path.join(root, "templates", "admin", "requerimientos.html"),
+            encoding="utf-8",
+        ) as template_file:
+            requerimientos_template = template_file.read()
+        with open(
             os.path.join(root, "templates", "partials", "modal_empleado.html"),
             encoding="utf-8",
         ) as template_file:
@@ -413,6 +418,10 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertIn("apiGet(`/api/permisos/${id}`)", main_js)
         self.assertIn("modal-permiso-detalle", permisos_template)
         self.assertIn("Estado actual del sistema", dashboard_template)
+        self.assertIn('data-requirement-field="date"', requerimientos_template)
+        self.assertIn('data-requirement-filter="date"', requerimientos_template)
+        self.assertIn("fecha: getValue(\"[data-requirement-field='date']\")", main_js)
+        self.assertNotIn("fecha: todayISO(),", main_js)
         self.assertNotIn("showPendingFeature", main_js)
         self.assertNotIn("Esta acción no está conectada", frontend_code)
         self.assertNotIn("Sin acción disponible", frontend_code)

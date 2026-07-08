@@ -30,11 +30,18 @@
   </aside>
 </section>
 <article class="soft-card rounded-xl p-5">
+  <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <label class="text-sm font-bold text-slate-700">Consultar fecha<input data-requirement-filter="date" class="mt-2 w-full rounded-lg border-slate-200 text-sm sm:w-48" type="date"/></label>
+    <div class="flex gap-2">
+      <button data-requirement-filter-apply class="rounded-lg border border-blue-200 px-3 py-2 text-sm font-bold text-blue-700" type="button">Consultar</button>
+      <button data-requirement-filter-clear class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600" type="button">Ver todos</button>
+    </div>
+  </div>
   <div class="overflow-x-auto">
     <table class="responsive-table w-full text-left text-sm">
-      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Área</th><th class="px-4 py-3">Cargo</th><th class="px-4 py-3">Turno</th><th class="px-4 py-3">Mínimo</th><th class="px-4 py-3">Acción</th></tr></thead>
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Área</th><th class="px-4 py-3">Cargo</th><th class="px-4 py-3">Turno</th><th class="px-4 py-3">Mínimo</th><th class="px-4 py-3">Acción</th></tr></thead>
       <tbody class="divide-y divide-slate-100">
-        <tr><td class="px-4 py-4 text-center text-sm font-semibold text-slate-500" colspan="5">No existen requerimientos registrados.</td></tr>
+        <tr><td class="px-4 py-4 text-center text-sm font-semibold text-slate-500" colspan="6">No existen requerimientos registrados.</td></tr>
       </tbody>
     </table>
   </div>
@@ -49,6 +56,7 @@
       <button data-modal-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
     </div>
     <div class="mt-6 grid gap-4 sm:grid-cols-2">
+      <label class="text-sm font-bold text-slate-700">Fecha<input data-requirement-field="date" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="date" required/></label>
       <label class="text-sm font-bold text-slate-700">Área<select data-requirement-field="area" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
       <label class="text-sm font-bold text-slate-700">Cargo<select data-requirement-field="cargo" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
       <label class="text-sm font-bold text-slate-700">Turno<select data-requirement-field="shift" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>

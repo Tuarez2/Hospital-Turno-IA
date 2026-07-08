@@ -236,7 +236,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         )
         self.assertEqual(
             response.get_json()["message"],
-            "No hay requerimientos activos para esta área y semana.",
+            "No existen requerimientos configurados para el área y rango seleccionado.",
         )
 
     def test_endpoint_genera_estructura_valida_con_datos_minimos(self):

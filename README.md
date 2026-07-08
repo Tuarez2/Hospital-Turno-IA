@@ -18,8 +18,10 @@ requerimientos, permisos y horarios. El sistema considera cobertura mínima por
 aprobados, disponibilidad administrativa, compatibilidad de cargo/área,
 descanso mínimo, horas máximas semanales y preferencias de turno.
 
-El módulo de IA genera propuestas de horario mediante un algoritmo genético y
-reporta conflictos cuando no es posible cubrir todos los requerimientos.
+El módulo principal de IA genera propuestas de horario mediante un algoritmo
+genético desde `services/ia/horario_ia_service.py` y el endpoint
+`POST /api/ia/generar-horario`. Reporta conflictos cuando no es posible cubrir
+todos los requerimientos.
 
 ---
 
@@ -96,8 +98,9 @@ apoyo de IA/algoritmo genético.
   área.
 - **Permisos:** registro, aprobación y rechazo de solicitudes.
 - **Horarios:** creación, consulta, cancelación y publicación de propuestas.
-- **IA / algoritmo genético:** optimización de asignaciones mediante reglas,
-  restricciones duras/blandas y registro de ejecuciones en historial IA.
+- **IA / algoritmo genético principal:** optimización de asignaciones mediante
+  reglas, restricciones duras/blandas y registro de ejecuciones en historial
+  IA. El flujo oficial del MVP usa `POST /api/ia/generar-horario`.
 - **Dashboard:** resumen de empleados activos, turnos del día, cobertura y
   conflictos calculados desde datos reales.
 
@@ -174,7 +177,7 @@ Carpetas principales:
 
 ## Requisitos previos
 
-- Python 3.x
+- Python 3.12 recomendado
 - MySQL
 - pip
 - Entorno virtual de Python
@@ -183,28 +186,30 @@ Carpetas principales:
 
 ## Instalación
 
+Crear o reparar entorno virtual en Windows PowerShell:
+
 ```bash
-git clone <url-del-repositorio>
-cd OptiShift_AI
+Remove-Item -Recurse -Force venv
+py -3.12 -m venv venv
+venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+pytest -p no:cacheprovider
+```
+
+Alternativa si `py -3.12` no está disponible:
+
+```bash
 python -m venv venv
 ```
 
-Activar entorno virtual en Windows:
+Crear entorno virtual en Linux/macOS:
 
 ```bash
-venv\Scripts\activate
-```
-
-Activar entorno virtual en Linux/macOS:
-
-```bash
+python3 -m venv venv
 source venv/bin/activate
-```
-
-Instalar dependencias:
-
-```bash
 pip install -r requirements.txt
+pytest -p no:cacheprovider
 ```
 
 ---
@@ -220,6 +225,15 @@ MYSQL_HOST=localhost
 MYSQL_USER=root
 MYSQL_PASSWORD=tu_password
 MYSQL_DB=optishift_ai
+MYSQL_ALLOW_EMPTY_PASSWORD=false
+```
+
+`MYSQL_ALLOW_EMPTY_PASSWORD=true` sólo debe usarse en entorno local cuando el
+usuario MySQL fue creado explícitamente sin contraseña. Si faltan variables
+críticas, la aplicación falla con un mensaje claro como:
+
+```text
+Faltan variables de entorno requeridas: MYSQL_USER, MYSQL_DB
 ```
 
 No se debe versionar `.env`.
@@ -258,6 +272,16 @@ Cargar datos iniciales realistas para desarrollo académico:
 python scripts/seed_initial_data.py
 ```
 
+Por defecto, `scripts/seed_initial_data.py` carga requerimientos académicos
+ficticios para la semana base `2026-07-07`. Puede usarse otra semana con:
+
+```bash
+python scripts/seed_initial_data.py --fecha-inicio 2026-07-13
+```
+
+También puede definirse con la variable de entorno
+`OPTISHIFT_SEED_FECHA_INICIO`.
+
 Si existe una base local con registros simulados antiguos, limpiarlos antes de
 cargar los datos iniciales:
 
@@ -285,8 +309,15 @@ disponibilidades, preferencias y permisos. Estos datos no son un modo demo y no
 se cargan automáticamente; sólo se insertan al ejecutar el script.
 
 La documentación técnica del algoritmo principal está en
-`docs/ia_algoritmo_genetico.md`. El sistema usa optimización mediante algoritmo
-genético y reglas; no realiza entrenamiento automático de machine learning.
+`docs/ia_algoritmo_genetico.md`. El flujo principal de exposición usa
+`services/ia/horario_ia_service.py` y `POST /api/ia/generar-horario`.
+`services/algoritmo_service.py`, `algorithms/` y `POST /api/horarios/generar`
+quedan como compatibilidad o versión previa; no deben presentarse como el flujo
+principal. El sistema usa optimización mediante algoritmo genético y reglas; no
+realiza entrenamiento automático de machine learning.
+
+El recorrido recomendado para exposición académica está en
+`docs/flujo_demo.md`.
 
 ---
 
@@ -331,7 +362,7 @@ http://127.0.0.1:5000
 Ejecutar toda la suite:
 
 ```bash
-pytest
+pytest -p no:cacheprovider
 ```
 
 Ejecutar pruebas puntuales:
@@ -342,15 +373,20 @@ pytest tests/test_ia_horarios.py
 pytest tests/test_mvp_frontend_api.py
 ```
 
+El proyecto incluye pruebas para autenticación, catálogos, empleados, turnos,
+requerimientos, permisos, horarios, dashboard, frontend conectado e IA. No se
+debe afirmar que la suite pasa correctamente sin ejecutar estos comandos en el
+entorno local correspondiente.
+
 ---
 
 ## Estado actual del proyecto
 
-OptiShift AI es un MVP académico funcional en desarrollo. Los módulos
-principales de autenticación, catálogos, empleados, turnos, requerimientos,
-permisos, horarios, dashboard e IA están implementados y cubiertos por pruebas
-automatizadas. El sistema aún puede mejorar en reportes, visualización avanzada
-de conflictos, exportaciones y notificaciones.
+OptiShift AI es un MVP académico funcional en desarrollo. El proyecto incluye
+pruebas automatizadas para los módulos principales de autenticación, catálogos,
+empleados, turnos, requerimientos, permisos, horarios, dashboard e IA. El
+sistema aún puede mejorar en reportes, visualización avanzada de conflictos,
+exportaciones y notificaciones.
 
 ---
 

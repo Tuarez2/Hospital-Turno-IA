@@ -6,6 +6,8 @@ from database.connection import db, migrate
 
 
 def create_app():
+    Config.validate_required_env()
+
     app = Flask(__name__)
     app.config.from_object(Config)
 

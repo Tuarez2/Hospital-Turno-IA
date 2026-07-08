@@ -376,7 +376,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -413,6 +413,8 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-availability-save]")) saveAvailability(button);
   if (button.matches("[data-preference-save]")) savePreference(button);
   if (button.matches("[data-requirement-save]")) saveRequirement(button);
+  if (button.matches("[data-requirement-filter-apply]")) applyRequirementDateFilter();
+  if (button.matches("[data-requirement-filter-clear]")) clearRequirementDateFilter();
   if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
   if (button.matches("[data-permission-save]")) savePermission(button);
   if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
@@ -491,6 +493,8 @@ document.addEventListener("click", (event) => {
   if (trigger.dataset.modalTarget === "modal-requerimiento") {
     apiState.requerimientoEditId = null;
     setText("[data-requirement-title]", "Agregar requerimiento");
+    setValue("[data-requirement-field='date']", todayISO());
+    setValue("[data-requirement-field='minimum']", "1");
   }
   openModal(trigger.dataset.modalTarget);
 });
@@ -1062,12 +1066,15 @@ async function savePreference(button) {
 
 async function initRequirements() {
   await loadCatalogs();
-  const data = await apiGet("/api/requerimientos?activo=all");
+  const params = new URLSearchParams({ activo: "all" });
+  const selectedDate = getValue("[data-requirement-filter='date']");
+  if (selectedDate) params.set("fecha", selectedDate);
+  const data = await apiGet(`/api/requerimientos?${params.toString()}`);
   apiState.requerimientos = data.requerimientos || [];
-  renderRequirements(apiState.requerimientos);
+  renderRequirements(apiState.requerimientos, selectedDate);
 }
 
-function renderRequirements(items) {
+function renderRequirements(items, selectedDate = "") {
   const activeItems = items.filter((item) => item.activo);
   const incomplete = activeItems.filter((item) => requirementProblem(item));
   setKpis([
@@ -1085,29 +1092,44 @@ function renderRequirements(items) {
     const problem = requirementProblem(item);
     return `
       <tr data-entity="requerimiento" data-id="${item.id_requerimiento}" data-active="${item.activo}" class="${problem ? "bg-amber-50" : ""}">
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(dateShort(item.fecha))}</td>
         <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(area?.nombre || "Todas")}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(cargo?.nombre || "")}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(turno?.nombre || "")}</td>
         <td class="px-4 py-4 text-slate-600">${item.cantidad_requerida}</td>
         <td class="px-4 py-4">
           <button data-requirement-view data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${problem ? "report" : "visibility"}</span></button>
-          <button data-requirement-edit data-id="${item.id_requerimiento}" data-area="${item.id_area || ""}" data-cargo="${item.id_cargo}" data-shift="${item.id_turno}" data-minimum="${item.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-requirement-edit data-id="${item.id_requerimiento}" data-date="${escapeAttr(dateShort(item.fecha))}" data-area="${item.id_area || ""}" data-cargo="${item.id_cargo}" data-shift="${item.id_turno}" data-minimum="${item.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
           <button data-toggle-status data-entity="requerimiento" data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
         </td>
       </tr>
     `;
-  }).join("") || emptyRow(5);
+  }).join("") || emptyRow(6, selectedDate ? `No existen requerimientos configurados para la fecha ${selectedDate}.` : "No existen requerimientos registrados.");
+}
+
+async function applyRequirementDateFilter() {
+  await initRequirements();
+}
+
+async function clearRequirementDateFilter() {
+  setValue("[data-requirement-filter='date']", "");
+  await initRequirements();
 }
 
 async function saveRequirement(button) {
   setLoading(button, true, "Guardando...");
   const payload = {
-    fecha: todayISO(),
+    fecha: getValue("[data-requirement-field='date']"),
     id_area: numberValue("[data-requirement-field='area']") || null,
     id_cargo: numberValue("[data-requirement-field='cargo']"),
     id_turno: numberValue("[data-requirement-field='shift']"),
     cantidad_requerida: Number(getValue("[data-requirement-field='minimum']")),
   };
+  if (!payload.fecha) {
+    showToast("Selecciona la fecha del requerimiento.", "error");
+    setLoading(button, false);
+    return;
+  }
   try {
     if (apiState.requerimientoEditId) await apiPut(`/api/requerimientos/${apiState.requerimientoEditId}`, payload);
     else await apiPost("/api/requerimientos", payload);
@@ -1540,7 +1562,7 @@ function aiStatusMessage(data) {
   if (!data.requerimientos_cargados) {
     problemas.push(
       data.periodo
-        ? "No hay requerimientos activos para la semana seleccionada."
+        ? "No existen requerimientos configurados para el área y rango seleccionado."
         : "No hay requerimientos activos."
     );
   }
@@ -2143,6 +2165,7 @@ function editPreference(button) {
 function editRequirement(button) {
   apiState.requerimientoEditId = button.dataset.id;
   setText("[data-requirement-title]", "Editar requerimiento");
+  setValue("[data-requirement-field='date']", button.dataset.date);
   setValue("[data-requirement-field='area']", button.dataset.area);
   setValue("[data-requirement-field='cargo']", button.dataset.cargo);
   setValue("[data-requirement-field='shift']", button.dataset.shift);

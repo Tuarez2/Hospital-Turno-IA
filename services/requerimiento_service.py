@@ -28,7 +28,15 @@ class RequerimientoService:
     }
     UPDATE_FIELDS = CREATE_FIELDS
     REQUIRED_FIELDS = {"fecha", "id_turno", "id_cargo"}
-    FILTER_FIELDS = {"fecha", "id_turno", "id_cargo", "id_area", "activo"}
+    FILTER_FIELDS = {
+        "fecha",
+        "fecha_inicio",
+        "fecha_fin",
+        "id_turno",
+        "id_cargo",
+        "id_area",
+        "activo",
+    }
 
     @staticmethod
     def listar_requerimientos(filtros=None):
@@ -42,6 +50,25 @@ class RequerimientoService:
         if "fecha" in filtros:
             fecha = RequerimientoService._validate_date(filtros["fecha"])
             query = query.filter(RequerimientoTurno.fecha == fecha)
+        else:
+            fecha_inicio = None
+            fecha_fin = None
+            if "fecha_inicio" in filtros:
+                fecha_inicio = RequerimientoService._validate_date(
+                    filtros["fecha_inicio"]
+                )
+                query = query.filter(RequerimientoTurno.fecha >= fecha_inicio)
+            if "fecha_fin" in filtros:
+                fecha_fin = RequerimientoService._validate_date(
+                    filtros["fecha_fin"]
+                )
+                query = query.filter(RequerimientoTurno.fecha <= fecha_fin)
+            if fecha_inicio and fecha_fin and fecha_fin < fecha_inicio:
+                raise RequerimientoServiceError(
+                    "La fecha_fin no puede ser menor que la fecha_inicio",
+                    "INVALID_DATE_RANGE",
+                    400,
+                )
         if "id_turno" in filtros:
             id_turno = RequerimientoService._validate_id(
                 filtros["id_turno"],
