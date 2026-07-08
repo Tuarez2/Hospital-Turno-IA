@@ -254,7 +254,6 @@ class EmpleadoService:
             "nombre_usuario",
             "password_temporal",
             "confirm_password",
-            "solicitar_cambio_password",
         }
         EmpleadoService._validate_fields(data, allowed_fields)
 

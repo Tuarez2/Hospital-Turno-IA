@@ -58,8 +58,7 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
   "activo": true,
   "correo_acceso": "ana.torres@optishift.local",
   "password_temporal": "TempPass123!",
-  "confirm_password": "TempPass123!",
-  "solicitar_cambio_password": true
+  "confirm_password": "TempPass123!"
 }
 ```
 
@@ -76,12 +75,16 @@ Retorna KPIs y listas para el dashboard:
   "empleados_activos": 48,
   "turnos_dia": 36,
   "cobertura_actual": 92,
-  "cobertura_estado": "calculada",
+  "cobertura_estado": "parcial",
+  "cobertura_mensaje": "Cobertura parcial calculada desde asignaciones reales.",
   "requerimientos_hoy": 39,
   "conflictos": 4,
+  "conflictos_estado": "detectados",
+  "conflictos_mensaje": "Se detectaron 4 conflicto(s) con los datos actuales.",
   "turnos_hoy": [],
+  "turnos_hoy_mensaje": "No hay turnos asignados para hoy.",
   "alertas": [],
-  "actividad_reciente": [],
+  "resumen_operativo": [],
   "resumen_ia": "La cobertura actual es 92% y quedan 4 cupo(s) sin cubrir."
 }
 ```
@@ -89,6 +92,10 @@ Retorna KPIs y listas para el dashboard:
 `cobertura_actual` y `conflictos` se calculan desde requerimientos y
 asignaciones reales. Si no hay requerimientos para la fecha actual,
 `cobertura_actual` puede ser `null` y la interfaz muestra un estado vacío.
+El dashboard evalúa conflictos operativos con la información disponible:
+requerimientos no cubiertos, permisos aprobados, disponibilidad bloqueada,
+doble asignación diaria y compatibilidad cargo/área. No representa una
+bitácora de eventos; el bloque visual muestra un resumen operativo actual.
 
 ### `GET /api/generador-ia/datos-base`
 

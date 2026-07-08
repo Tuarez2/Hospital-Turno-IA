@@ -158,7 +158,6 @@ function prepareEmployeeModal(trigger) {
   setValue("[data-employee-field='email']", data.email || "");
   setValue("[data-employee-field='password']", "");
   setValue("[data-employee-field='confirmPassword']", "");
-  setChecked("[data-employee-field='forcePasswordChange']", true);
 }
 
 function prepareCargoModal(trigger) {
@@ -326,10 +325,6 @@ function resetPreferenceForm() {
   }, "add");
 }
 
-function showPendingFeature(message) {
-  showToast(message || "Esta acción todavía no tiene un endpoint conectado.");
-}
-
 function showShiftDetail(button) {
   fillShiftPanel(readDataset(button));
   openPanel("panel-turno-detalle");
@@ -421,7 +416,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-preference-edit]")) editPreference(button);
   if (button.matches("[data-requirement-edit]")) editRequirement(button);
   if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
-  if (button.matches("[data-permission-view]")) showPendingFeature("El detalle de permisos todavía no tiene vista conectada.");
+  if (button.matches("[data-permission-view]")) showPermissionDetail(button);
   if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
   if (button.matches("[data-conflict-open]")) showConflictDetail(button);
   if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
@@ -561,21 +556,24 @@ async function initDashboard() {
   if (tbody) {
     tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
       const isConflict = normalizeText(item.estado).includes("conflicto");
-      const statusClassName = isConflict ? "status-danger" : item.estado === "Cubierto" ? "status-active" : "status-warning";
+      const statusClassName = isConflict ? "status-danger" : normalizeText(item.estado).includes("aprobado") ? "status-active" : "status-warning";
+      const scheduleHref = item.id_horario ? `/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}` : "/admin/horarios";
       return `
       <tr>
         <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.turno)}</td>
+        <td class="px-4 py-4 text-slate-600"><span class="block font-semibold text-slate-700">${escapeHtml(item.turno)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.hora_inicio || "")} - ${escapeHtml(item.hora_fin || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.horario || "")}</td>
         <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
         <td class="px-4 py-4">
-          <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+          <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+          <a href="${scheduleHref}" class="table-action" aria-label="Ver horario"><span class="material-symbols-outlined text-[20px]">event_note</span></a>
           ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleado)}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a un empleado disponible del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
         </td>
       </tr>
     `;
-    }).join("") || emptyRow(6);
+    }).join("") || emptyRow(7, data.turnos_hoy_mensaje || "No hay turnos asignados para hoy.");
   }
   const sideCards = qsa(".space-y-6 .soft-card");
   if (sideCards[0]) {
@@ -583,7 +581,7 @@ async function initDashboard() {
     if (summary) summary.textContent = data.resumen_ia || data.nota_calculo || "No hay resumen operativo disponible.";
   }
   if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
-  if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.actividad_reciente || []).map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay actividad reciente.");
+  if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.resumen_operativo || []).map((item) => `<p><strong>${escapeHtml(item.etiqueta || item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay indicadores operativos disponibles.");
 }
 
 async function initCargos() {
@@ -824,7 +822,6 @@ async function saveEmployee(button) {
         correo_acceso: getValue("[data-employee-field='email']"),
         password_temporal: getValue("[data-employee-field='password']"),
         confirm_password: getValue("[data-employee-field='confirmPassword']"),
-        solicitar_cambio_password: qs("[data-employee-field='forcePasswordChange']")?.checked || false,
       });
     }
     closeModal(qs("#modal-empleado"));
@@ -1022,12 +1019,26 @@ function renderPermissions(items) {
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.motivo || item.tipo || "")}</td>
         <td class="px-4 py-4"><span data-status-pill class="status-pill ${statusClass(item.estado)}">${estado}</span></td>
         <td class="px-4 py-4">
+          <button data-permission-view data-id="${item.id_permiso}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
           ${item.estado === "PENDIENTE" ? `<button data-confirm-action="Aprobado" data-id="${item.id_permiso}" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700" type="button">Aprobar</button>
           <button data-confirm-action="Rechazado" data-id="${item.id_permiso}" class="ml-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" type="button">Rechazar</button>` : `<span class="text-xs font-bold text-slate-400">Revisado</span>`}
         </td>
       </tr>
     `;
   }).join("") || emptyRow(5);
+}
+
+async function showPermissionDetail(button) {
+  const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
+  if (!id) return;
+  const permiso = await apiGet(`/api/permisos/${id}`);
+  setText("[data-permission-detail='employee']", permiso.empleado?.nombre_completo || "Empleado no disponible");
+  setText("[data-permission-detail='type']", permiso.tipo || "");
+  setText("[data-permission-detail='range']", formatDateRange(permiso.fecha_inicio, permiso.fecha_fin));
+  setText("[data-permission-detail='status']", titleCase(permiso.estado || "PENDIENTE"));
+  setText("[data-permission-detail='reason']", permiso.motivo || "Sin motivo registrado.");
+  setText("[data-permission-detail='resolution']", permiso.observaciones || "Sin observación/resolución registrada.");
+  openModal("modal-permiso-detalle");
 }
 
 async function changePermissionStatus(button) {
@@ -1757,8 +1768,8 @@ function configureScheduleActions(mode) {
   if (saveButton) {
     saveButton.disabled = mode === "readonly" || mode === "list";
     saveButton.title = mode === "readonly" ? "No hay acciones de publicación disponibles para este estado" : mode === "list" ? "Selecciona un horario para revisar sus acciones" : "";
-    const label = mode === "approve" ? "Aprobar/publicar" : mode === "draft" ? "Guardar borrador" : "Sin acción disponible";
-    const icon = mode === "approve" ? "publish" : mode === "draft" ? "save" : "block";
+    const label = mode === "approve" ? "Aprobar/publicar" : mode === "draft" ? "Guardar borrador" : mode === "list" ? "Selecciona horario" : "Solo lectura";
+    const icon = mode === "approve" ? "publish" : mode === "draft" ? "save" : mode === "list" ? "event_note" : "lock";
     saveButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">${icon}</span>${label}`;
   }
   if (discardButton) {
@@ -1960,7 +1971,7 @@ async function toggleEntityStatus(button) {
   const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
   const supportedEntities = ["cargo", "empleado", "turno", "area", "disponibilidad", "preferencia", "requerimiento"];
   if (!entity || !id || !supportedEntities.includes(entity)) {
-    showPendingFeature("Esta acción no está conectada a un registro real del backend.");
+    showToast("La acción no está disponible para este registro.", "error");
     return;
   }
   const row = button.closest("[data-active]");
@@ -2345,8 +2356,8 @@ function dayName(value) {
   return names[date.getDay()];
 }
 
-function emptyRow(cols) {
-  return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No hay registros disponibles</td></tr>`;
+function emptyRow(cols, message = "No hay registros disponibles") {
+  return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(message)}</td></tr>`;
 }
 
 function emptyState(text) {
