@@ -6,7 +6,9 @@ Rama de trabajo: `desarrollo`.
 
 ### Endpoints existentes antes de la conexión
 
-- Auth: `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/profile`.
+- Auth: `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/profile`. `/api/auth/register` existe sólo para responder que el registro público está deshabilitado.
+- Usuarios: `/api/usuarios`, `/api/usuarios/<id>`, activación/desactivación y reset de contraseña, sólo para `Administrador`.
+- Roles: `/api/roles` como catálogo protegido.
 - Áreas: `/api/areas`, `/api/areas/<id>`, `/api/areas/<id>/activar`, `/api/areas/<id>/desactivar`.
 - Cargos: `/api/cargos`, `/api/cargos/<id>`, `/api/cargos/<id>/estado`, `/api/cargos/<id>/desactivar`.
 - Empleados: `/api/empleados`, `/api/empleados/<id>`, `/api/empleados/<id>/estado`, `/api/empleados/<id>/desactivar`.
@@ -42,6 +44,7 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 
 - `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, mensaje de error, botón de mostrar/ocultar contraseña y redirige por rol.
 - `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y la resolución formal de conflictos queda identificada como pendiente manual.
+- `/admin/usuarios`: lista usuarios, muestra rol/estado/ficha asociada, permite crear cuenta, activar/desactivar y resetear contraseña usando API real.
 - `/admin/cargos`: lista, crea, edita y cambia estado de cargos con API real. La misma pantalla incluye pestaña/sección para CRUD de áreas hospitalarias.
 - `/admin/turnos`: lista, crea, edita y cambia estado con API real.
 - `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.

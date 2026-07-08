@@ -18,6 +18,8 @@ MODULOS_FUNCIONALES = [
     "models.horario",
     "models.horario_detalle",
     "services.auth_service",
+    "services.rol_service",
+    "services.usuario_service",
     "services.area_service",
     "services.cargo_service",
     "services.empleado_service",
@@ -39,6 +41,8 @@ MODULOS_FUNCIONALES = [
 RUTAS_REQUERIDAS = {
     "/api/auth/login",
     "/api/auth/register",
+    "/api/roles",
+    "/api/usuarios",
     "/api/areas",
     "/api/cargos",
     "/api/empleados",

@@ -40,6 +40,94 @@ Autentica únicamente por correo electrónico. No acepta `nombre_usuario` ni
 Si el correo no existe, el formato no es válido o la contraseña es incorrecta,
 la respuesta usa el mensaje `Correo o contraseña incorrectos`.
 
+### `POST /api/auth/register`
+
+El registro público está deshabilitado para evitar cuentas `Empleado` sin ficha
+laboral asociada.
+
+Respuesta:
+
+```json
+{
+  "success": false,
+  "message": "El registro público está deshabilitado. Solicita la creación de usuario a administración.",
+  "error_code": "PUBLIC_REGISTRATION_DISABLED",
+  "data": null
+}
+```
+
+### `GET /api/roles`
+
+Catálogo protegido de roles base. Requiere rol `Administrador` o
+`Planificador`. No existen endpoints públicos para crear o eliminar roles.
+
+Parámetro opcional:
+
+```text
+activo=true|false|all
+```
+
+Respuesta:
+
+```json
+{
+  "roles": [
+    {
+      "id_rol": 1,
+      "nombre": "Administrador",
+      "descripcion": "Acceso completo al sistema",
+      "activo": true
+    }
+  ],
+  "total": 3
+}
+```
+
+### `/api/usuarios`
+
+Administración básica de cuentas. Todos los endpoints de este grupo requieren
+rol `Administrador`. No exponen `password_hash` y no eliminan físicamente
+usuarios.
+
+Endpoints:
+
+```text
+GET /api/usuarios
+GET /api/usuarios/<id>
+POST /api/usuarios
+PUT /api/usuarios/<id>
+PATCH /api/usuarios/<id>/activar
+PATCH /api/usuarios/<id>/desactivar
+PATCH /api/usuarios/<id>/reset-password
+```
+
+Crear usuario:
+
+```json
+{
+  "nombre_usuario": "planificador.local",
+  "correo": "planificador@optishift.local",
+  "id_rol": 2,
+  "password": "Planificador123!",
+  "activo": true
+}
+```
+
+`POST /api/usuarios` no crea usuarios con rol `Empleado`; esos accesos deben
+nacer desde `POST /api/empleados/registrar-completo` para mantener la ficha
+laboral asociada.
+
+Reset manual de contraseña:
+
+```json
+{
+  "nueva_password": "Empleado123!"
+}
+```
+
+No se permite desactivar la propia cuenta conectada ni dejar el sistema sin un
+administrador activo.
+
 ### `POST /api/empleados/registrar-completo`
 
 Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
@@ -407,6 +495,10 @@ Aprueba una solicitud.
 
 Rechaza una solicitud.
 
+Ambas acciones actualizan `estado`, `fecha_respuesta`, `fecha_actualizacion`,
+`aprobado_por` y `observaciones` cuando se envía una respuesta. Es una
+trazabilidad mínima de resolución, no una bitácora avanzada de auditoría.
+
 ### `GET /api/empleado/mi-horario`
 
 Retorna turnos del empleado asociado al usuario autenticado solo desde horarios
@@ -624,10 +716,15 @@ Activa o desactiva explícitamente un empleado. Solo admite un booleano
 }
 ```
 
+Cuando `activo=false`, también se desactiva el usuario asociado si no tiene rol
+`Administrador`. La reactivación del empleado no reactiva automáticamente el
+usuario, para respetar bloqueos administrativos de acceso.
+
 ### `PATCH /api/empleados/<id>/desactivar`
 
 Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
-con Usuario y Cargo se conservan.
+con Usuario y Cargo se conservan. Aplica la misma regla de desactivar el
+usuario asociado no administrador.
 
 ## Turnos
 

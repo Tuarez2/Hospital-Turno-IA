@@ -64,6 +64,8 @@ apoyo de IA/algoritmo genético.
 
 - Autenticación por correo electrónico y contraseña.
 - Autenticación con roles base del sistema.
+- Administración básica de usuarios para Administrador.
+- Roles base como catálogo protegido.
 - CRUD de empleados.
 - CRUD de cargos y áreas.
 - Gestión de turnos.
@@ -82,9 +84,10 @@ apoyo de IA/algoritmo genético.
 ## Módulos del sistema
 
 - **Autenticación:** login por correo electrónico, sesión con Flask-Login y
-  validación de usuario activo.
+  validación de usuario activo. El registro público está deshabilitado para
+  evitar cuentas sin ficha laboral.
 - **Administración:** panel para gestionar catálogos, empleados, permisos,
-  requerimientos y horarios.
+  usuarios, requerimientos y horarios.
 - **Empleados:** registro de datos laborales, cargo, área, horas contratadas y
   horas máximas semanales.
 - **Turnos:** administración de bloques horarios, incluidos turnos que cruzan

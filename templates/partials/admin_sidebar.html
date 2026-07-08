@@ -1,6 +1,7 @@
 {% set admin_items = [
   ("dashboard", "Dashboard", "dashboard", url_for("frontend.dashboard")),
   ("empleados", "Empleados", "groups", url_for("frontend.empleados")),
+  ("usuarios", "Usuarios", "manage_accounts", url_for("frontend.usuarios")) if current_user.rol and current_user.rol.nombre == "Administrador" else none,
   ("cargos", "Cargos", "badge", url_for("frontend.cargos")),
   ("turnos", "Turnos", "schedule", url_for("frontend.turnos")),
   ("disponibilidad", "Disponibilidad", "event_available", url_for("frontend.disponibilidad")),
@@ -22,7 +23,8 @@
       </div>
     </div>
     <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-4 pb-3">
-      {% for key, label, icon, href in admin_items %}
+      {% for item in admin_items if item %}
+      {% set key, label, icon, href = item %}
       <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
         <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
         <span>{{ label }}</span>
@@ -58,7 +60,8 @@
     </button>
   </div>
   <nav class="space-y-1 px-4">
-    {% for key, label, icon, href in admin_items %}
+    {% for item in admin_items if item %}
+    {% set key, label, icon, href = item %}
     <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
       <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
       <span>{{ label }}</span>

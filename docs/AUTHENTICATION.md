@@ -13,7 +13,9 @@ Los roles mínimos del sistema son:
 - Empleado
 
 Estos roles se crean o reactivan desde `scripts/create_admin.py` y
-`scripts/seed_initial_data.py` cuando faltan.
+`scripts/seed_initial_data.py` cuando faltan. En el MVP se tratan como catálogo
+base protegido: pueden consultarse por API, pero no se editan libremente desde
+la interfaz para no romper permisos.
 
 ## Administrador local
 
@@ -63,16 +65,45 @@ Endpoint:
 POST /api/auth/register
 ```
 
-El registro público crea usuarios con rol `Empleado`. No acepta `id_rol` desde
-el cliente para evitar escalamiento de privilegios.
+El registro público está deshabilitado. En un sistema hospitalario no se deben
+crear cuentas `Empleado` sin ficha laboral asociada. Si alguien llama este
+endpoint directamente, recibe `403 PUBLIC_REGISTRATION_DISABLED`.
 
 ```json
 {
-  "username": "juan.perez",
-  "email": "juan.perez@optishift.local",
-  "password": "SecurePass123"
+  "success": false,
+  "error_code": "PUBLIC_REGISTRATION_DISABLED"
 }
 ```
+
+La creación de acceso se realiza desde:
+
+- `POST /api/empleados/registrar-completo`, que crea usuario con rol `Empleado`
+  y ficha `Empleado` en la misma transacción.
+- `POST /api/usuarios`, disponible sólo para `Administrador`, para cuentas
+  administrativas o de planificación. No crea usuarios con rol `Empleado`; ese
+  rol debe nacer desde el registro completo de empleados.
+
+## Usuarios y roles
+
+Endpoints protegidos:
+
+```text
+GET /api/roles
+GET /api/usuarios
+GET /api/usuarios/<id>
+POST /api/usuarios
+PUT /api/usuarios/<id>
+PATCH /api/usuarios/<id>/activar
+PATCH /api/usuarios/<id>/desactivar
+PATCH /api/usuarios/<id>/reset-password
+```
+
+`GET /api/roles` requiere `Administrador` o `Planificador`. Los endpoints de
+`/api/usuarios` requieren `Administrador`. Las respuestas de usuario no exponen
+`password_hash`. No existe eliminación física de usuarios; se usa activación o
+desactivación. Al desactivar un empleado, también se desactiva su usuario
+asociado si no tiene rol `Administrador`.
 
 ## Sesión actual y cierre
 

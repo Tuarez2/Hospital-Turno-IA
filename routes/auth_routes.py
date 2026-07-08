@@ -32,22 +32,13 @@ def _json_object_body(allowed_fields):
 
 @auth_bp.route("/register", methods=["POST"])
 def register():
-    """Registra un usuario con el rol público predeterminado Empleado."""
+    """Registro público deshabilitado para evitar usuarios sin ficha laboral."""
 
-    data, error = _json_object_body({"username", "email", "password"})
-    if error:
-        return error
-
-    username = data.get("username", "").strip()
-    email = data.get("email", "").strip()
-    password = data.get("password", "").strip()
-    if not username or not email or not password:
-        return error_response(
-            "Usuario, correo y contraseña son requeridos",
-            "MISSING_FIELDS",
-            400,
-        )
-    return AuthController.register(username, email, password)
+    return error_response(
+        "El registro público está deshabilitado. Solicita la creación de usuario a administración.",
+        "PUBLIC_REGISTRATION_DISABLED",
+        403,
+    )
 
 
 @auth_bp.route("/login", methods=["POST"])

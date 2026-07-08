@@ -232,6 +232,11 @@ class EmpleadoService:
 
         empleado = EmpleadoService.get_empleado_by_id(id_empleado)
         empleado.activo = activo
+        if not activo and empleado.usuario and (
+            not empleado.usuario.rol or empleado.usuario.rol.nombre != "Administrador"
+        ):
+            empleado.usuario.activo = False
+            empleado.usuario.fecha_actualizacion = utc_now()
         empleado.actualizado_por = actor_id
         empleado.fecha_actualizacion = utc_now()
         EmpleadoService._commit()

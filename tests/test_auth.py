@@ -1,4 +1,4 @@
-"""Pruebas aisladas de autenticación y registro público."""
+"""Pruebas aisladas de autenticación y acceso público."""
 
 import os
 import sys
@@ -52,7 +52,7 @@ class AuthApiTestCase(unittest.TestCase):
         db.drop_all()
         self.app_context.pop()
 
-    def test_registro_login_y_consulta_de_sesion(self):
+    def test_registro_publico_deshabilitado_y_login_por_correo(self):
         response = self.client.post(
             "/api/auth/register",
             json={
@@ -61,14 +61,23 @@ class AuthApiTestCase(unittest.TestCase):
                 "password": "SecurePass123",
             },
         )
-        self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertTrue(response.get_json()["success"])
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertEqual(
+            response.get_json()["error_code"],
+            "PUBLIC_REGISTRATION_DISABLED",
+        )
+        self.assertIsNone(Usuario.query.filter_by(nombre_usuario="testuser").first())
 
-        usuario = Usuario.query.filter_by(nombre_usuario="testuser").one()
-        self.assertEqual(usuario.id_rol, self.rol_empleado.id_rol)
-        self.assertTrue(usuario.check_password("SecurePass123"))
+        usuario = Usuario(
+            nombre_usuario="testuser",
+            correo="test@example.com",
+            id_rol=self.rol_empleado.id_rol,
+            activo=True,
+        )
+        usuario.set_password("SecurePass123")
+        db.session.add(usuario)
+        db.session.commit()
 
-        self.client.post("/api/auth/logout")
         login = self.client.post(
             "/api/auth/login",
             json={
@@ -114,7 +123,7 @@ class AuthApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error_code"], "LOGIN_ERROR")
 
-    def test_registro_publico_no_permite_escalar_rol(self):
+    def test_registro_publico_no_crea_usuario_aunque_envien_rol(self):
         response = self.client.post(
             "/api/auth/register",
             json={
@@ -124,8 +133,11 @@ class AuthApiTestCase(unittest.TestCase):
                 "id_rol": self.rol_admin.id_rol,
             },
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error_code"], "INVALID_FIELDS")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.get_json()["error_code"],
+            "PUBLIC_REGISTRATION_DISABLED",
+        )
         self.assertIsNone(
             Usuario.query.filter_by(nombre_usuario="intruso").first()
         )

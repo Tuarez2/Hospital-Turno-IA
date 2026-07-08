@@ -160,6 +160,19 @@ function prepareEmployeeModal(trigger) {
   setValue("[data-employee-field='confirmPassword']", "");
 }
 
+function prepareUserModal(trigger) {
+  const saveButton = qs("[data-user-save]");
+  if (saveButton) delete saveButton.dataset.id;
+  setText("[data-user-title]", "Nuevo usuario");
+  setValue("[data-user-field='username']", "");
+  setValue("[data-user-field='email']", "");
+  setValue("[data-user-field='password']", "");
+  setChecked("[data-user-field='active']", true);
+  const defaultRole = apiState.roles.find((role) => role.nombre === "Planificador" && role.activo)
+    || apiState.roles.find((role) => role.nombre === "Administrador" && role.activo);
+  setValue("[data-user-field='role']", defaultRole ? defaultRole.id_rol : "");
+}
+
 function prepareCargoModal(trigger) {
   const mode = trigger.dataset.cargoMode || "add";
   const saveButton = qs("[data-cargo-save]");
@@ -341,6 +354,8 @@ const apiState = {
   requerimientoEditId: null,
   areaEditId: null,
   currentUser: null,
+  roles: [],
+  usuarios: [],
   horarioId: null,
   aiLastParams: null,
   aiHorarioId: null,
@@ -361,13 +376,14 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
   const page = document.body.dataset.page;
   const connectedPages = [
     "dashboard",
+    "usuarios",
     "cargos",
     "turnos",
     "empleados",
@@ -390,6 +406,10 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-area-save]")) saveArea(button);
   if (button.matches("[data-turno-save]")) saveTurno(button);
   if (button.matches("[data-employee-save]")) saveEmployee(button);
+  if (button.matches("[data-user-save]")) saveUser(button);
+  if (button.matches("[data-user-toggle]")) toggleUserStatus(button);
+  if (button.matches("[data-user-reset-open]")) openUserResetModal(button);
+  if (button.matches("[data-user-reset-save]")) resetUserPassword(button);
   if (button.matches("[data-availability-save]")) saveAvailability(button);
   if (button.matches("[data-preference-save]")) savePreference(button);
   if (button.matches("[data-requirement-save]")) saveRequirement(button);
@@ -433,6 +453,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initEmployeeFilters();
   const initializers = {
     dashboard: initDashboard,
+    usuarios: initUsers,
     cargos: initCargos,
     turnos: initTurnos,
     empleados: initEmployees,
@@ -460,9 +481,10 @@ document.addEventListener("click", (event) => {
   const trigger = event.target.closest("[data-modal-target]");
   if (!trigger) return;
   const page = document.body.dataset.page;
-  if (!["cargos", "turnos", "empleados", "requerimientos", "horarios", "permisos", "mi_perfil", "mis_permisos"].includes(page)) return;
+  if (!["cargos", "turnos", "empleados", "usuarios", "requerimientos", "horarios", "permisos", "mi_perfil", "mis_permisos"].includes(page)) return;
   event.preventDefault();
   if (trigger.dataset.modalTarget === "modal-empleado") prepareEmployeeModal(trigger);
+  if (trigger.dataset.modalTarget === "modal-usuario") prepareUserModal(trigger);
   if (trigger.dataset.modalTarget === "modal-cargo") prepareCargoModal(trigger);
   if (trigger.dataset.modalTarget === "modal-area") prepareAreaModal(trigger);
   if (trigger.dataset.modalTarget === "modal-turno-catalogo") prepareTurnoModal(trigger);
@@ -474,18 +496,20 @@ document.addEventListener("click", (event) => {
 });
 
 async function loadCatalogs() {
-  const [user, cargos, areas, turnos, empleados] = await Promise.all([
+  const [user, cargos, areas, turnos, empleados, roles] = await Promise.all([
     apiGet("/api/auth/me"),
     apiGet("/api/cargos?activo=all"),
     apiGet("/api/areas?incluir_inactivos=true"),
     apiGet("/api/turnos?activo=all"),
     apiGet("/api/empleados?activo=all"),
+    apiGet("/api/roles?activo=all"),
   ]);
   apiState.currentUser = user;
   apiState.cargos = cargos.cargos || [];
   apiState.areas = areas.areas || [];
   apiState.turnos = turnos.turnos || [];
   apiState.empleados = empleados.empleados || [];
+  apiState.roles = roles.roles || [];
   fillCatalogSelects();
 }
 
@@ -498,6 +522,7 @@ function fillCatalogSelects() {
   fillSelect("[data-employee-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
   fillSelect("[data-employee-filter='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-ai-area]", aiCatalogAreas(), "id_area", "nombre");
+  fillSelect("[data-user-field='role']", apiState.roles.filter((item) => item.activo && item.nombre !== "Empleado"), "id_rol", "nombre");
 }
 
 function aiCatalogAreas() {
@@ -582,6 +607,105 @@ async function initDashboard() {
   }
   if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
   if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.resumen_operativo || []).map((item) => `<p><strong>${escapeHtml(item.etiqueta || item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay indicadores operativos disponibles.");
+}
+
+async function initUsers() {
+  await loadCatalogs();
+  const data = await apiGet("/api/usuarios");
+  apiState.usuarios = data.usuarios || [];
+  renderUsers();
+}
+
+function renderUsers() {
+  setKpis([
+    apiState.usuarios.filter((item) => item.activo).length,
+    apiState.usuarios.filter((item) => item.rol?.nombre === "Administrador").length,
+    apiState.usuarios.filter((item) => item.empleado).length,
+    apiState.usuarios.filter((item) => !item.activo).length,
+  ]);
+  const tbody = qs("tbody");
+  if (!tbody) return;
+  tbody.innerHTML = apiState.usuarios.map((usuario) => {
+    const employeeText = usuario.empleado?.nombre_completo || "Sin ficha asociada";
+    return `
+      <tr data-id="${usuario.id_usuario}" data-active="${usuario.activo}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(usuario.nombre_usuario)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(usuario.correo)}</td>
+        <td class="px-4 py-4"><span class="status-pill status-info">${escapeHtml(usuario.rol?.nombre || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(employeeText)}</td>
+        <td class="px-4 py-4">${statusPill(usuario.activo)}</td>
+        <td class="px-4 py-4">
+          <button data-user-reset-open data-id="${usuario.id_usuario}" data-name="${escapeAttr(usuario.nombre_usuario)}" class="table-action" type="button" aria-label="Resetear contraseña"><span class="material-symbols-outlined text-[20px]">key</span></button>
+          <button data-user-toggle data-id="${usuario.id_usuario}" data-active="${usuario.activo}" class="table-action" type="button" aria-label="${usuario.activo ? "Desactivar" : "Activar"} usuario"><span class="material-symbols-outlined text-[20px]">${usuario.activo ? "toggle_on" : "toggle_off"}</span></button>
+        </td>
+      </tr>
+    `;
+  }).join("") || emptyRow(6, "No hay usuarios registrados.");
+}
+
+async function saveUser(button) {
+  const payload = {
+    nombre_usuario: getValue("[data-user-field='username']"),
+    correo: getValue("[data-user-field='email']"),
+    id_rol: numberValue("[data-user-field='role']"),
+    password: getValue("[data-user-field='password']"),
+    activo: qs("[data-user-field='active']")?.checked || false,
+  };
+  if (!payload.nombre_usuario || !payload.correo || !payload.id_rol || !payload.password) {
+    showToast("Completa usuario, correo, rol y contraseña.", "error");
+    return;
+  }
+  setLoading(button, true, "Guardando...");
+  try {
+    await apiPost("/api/usuarios", payload);
+    closeModal(qs("#modal-usuario"));
+    showToast("Usuario creado correctamente.");
+    await initUsers();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+function openUserResetModal(button) {
+  const saveButton = qs("[data-user-reset-save]");
+  if (saveButton) saveButton.dataset.id = button.dataset.id;
+  setValue("[data-user-reset-field='password']", "");
+  setText("[data-user-reset-label]", `Nueva contraseña para ${button.dataset.name || "usuario"}.`);
+  openModal("modal-reset-password");
+}
+
+async function resetUserPassword(button) {
+  const id = button.dataset.id;
+  const nuevaPassword = getValue("[data-user-reset-field='password']");
+  if (!id || !nuevaPassword) {
+    showToast("Ingresa la nueva contraseña.", "error");
+    return;
+  }
+  setLoading(button, true, "Actualizando...");
+  try {
+    await apiPatch(`/api/usuarios/${id}/reset-password`, {
+      nueva_password: nuevaPassword,
+    });
+    closeModal(qs("#modal-reset-password"));
+    showToast("Contraseña actualizada correctamente.");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function toggleUserStatus(button) {
+  const id = button.dataset.id;
+  const active = button.dataset.active === "true";
+  if (!id) return;
+  setLoading(button, true, "");
+  try {
+    if (active) await apiPatch(`/api/usuarios/${id}/desactivar`, {});
+    else await apiPatch(`/api/usuarios/${id}/activar`, {});
+    showToast(active ? "Usuario desactivado correctamente." : "Usuario activado correctamente.");
+    await initUsers();
+  } finally {
+    setLoading(button, false);
+  }
 }
 
 async function initCargos() {

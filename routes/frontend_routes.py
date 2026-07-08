@@ -5,6 +5,7 @@ from middleware.auth import role_required
 
 frontend_bp = Blueprint("frontend", __name__)
 admin_required = role_required({"Administrador", "Planificador"})
+administrator_required = role_required({"Administrador"})
 employee_required = role_required({"Empleado"})
 
 
@@ -28,6 +29,12 @@ def dashboard():
 @admin_required
 def empleados():
     return render_template("admin/empleados.html")
+
+
+@frontend_bp.route("/admin/usuarios")
+@administrator_required
+def usuarios():
+    return render_template("admin/usuarios.html")
 
 
 @frontend_bp.route("/admin/cargos")

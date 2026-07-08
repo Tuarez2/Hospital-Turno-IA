@@ -63,6 +63,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
 
     def _crear_datos_base(self):
         self.rol_admin = Rol(nombre="Administrador", activo=True)
+        self.rol_planificador = Rol(nombre="Planificador", activo=True)
         self.rol_empleado = Rol(nombre="Empleado", activo=True)
         self.admin = Usuario(
             rol=self.rol_admin,
@@ -91,6 +92,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         db.session.add_all(
             [
                 self.rol_admin,
+                self.rol_planificador,
                 self.rol_empleado,
                 self.admin,
                 self.usuario_empleado,
@@ -259,6 +261,97 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertTrue(usuario.check_password("NuevaPass123"))
         self.assertFalse(usuario.check_password("EmpleadoPass123"))
         self.assertNotEqual(usuario.password_hash, "NuevaPass123")
+
+    def test_roles_y_usuarios_administrativos(self):
+        self.authenticate()
+
+        roles = self.client.get("/api/roles")
+        self.assertEqual(roles.status_code, 200, roles.get_json())
+        nombres_roles = {item["nombre"] for item in roles.get_json()["data"]["roles"]}
+        self.assertIn("Administrador", nombres_roles)
+        self.assertIn("Planificador", nombres_roles)
+        self.assertIn("Empleado", nombres_roles)
+
+        creado = self.client.post(
+            "/api/usuarios",
+            json={
+                "nombre_usuario": "planificador_test",
+                "correo": "planificador.test@example.com",
+                "id_rol": self.rol_planificador.id_rol,
+                "password": "Planificador123",
+                "activo": True,
+            },
+        )
+        self.assertEqual(creado.status_code, 201, creado.get_json())
+        usuario_data = creado.get_json()["data"]
+        self.assertNotIn("password_hash", usuario_data)
+        self.assertEqual(usuario_data["rol"]["nombre"], "Planificador")
+        id_usuario = usuario_data["id_usuario"]
+
+        listado = self.client.get("/api/usuarios")
+        self.assertEqual(listado.status_code, 200, listado.get_json())
+        self.assertNotIn("password_hash", str(listado.get_json()["data"]))
+
+        reset = self.client.patch(
+            f"/api/usuarios/{id_usuario}/reset-password",
+            json={"nueva_password": "NuevaClave123"},
+        )
+        self.assertEqual(reset.status_code, 200, reset.get_json())
+        usuario = db.session.get(Usuario, id_usuario)
+        self.assertTrue(usuario.check_password("NuevaClave123"))
+        self.assertNotEqual(usuario.password_hash, "NuevaClave123")
+
+        desactivado = self.client.patch(f"/api/usuarios/{id_usuario}/desactivar")
+        self.assertEqual(desactivado.status_code, 200, desactivado.get_json())
+        self.assertFalse(db.session.get(Usuario, id_usuario).activo)
+
+        self_desactivate = self.client.patch(
+            f"/api/usuarios/{self.admin.id_usuario}/desactivar"
+        )
+        self.assertEqual(self_desactivate.status_code, 400)
+        self.assertEqual(
+            self_desactivate.get_json()["error_code"],
+            "SELF_DEACTIVATION_NOT_ALLOWED",
+        )
+
+        empleado_suelto = self.client.post(
+            "/api/usuarios",
+            json={
+                "nombre_usuario": "empleado_suelto",
+                "correo": "empleado.suelto@example.com",
+                "id_rol": self.rol_empleado.id_rol,
+                "password": "Empleado123",
+                "activo": True,
+            },
+        )
+        self.assertEqual(empleado_suelto.status_code, 400)
+        self.assertEqual(
+            empleado_suelto.get_json()["error_code"],
+            "EMPLOYEE_USER_REQUIRES_EMPLOYEE_PROFILE",
+        )
+
+        rol_empleado_sin_ficha = self.client.put(
+            f"/api/usuarios/{id_usuario}",
+            json={"id_rol": self.rol_empleado.id_rol},
+        )
+        self.assertEqual(rol_empleado_sin_ficha.status_code, 400)
+        self.assertEqual(
+            rol_empleado_sin_ficha.get_json()["error_code"],
+            "EMPLOYEE_ROLE_REQUIRES_EMPLOYEE_PROFILE",
+        )
+
+    def test_desactivar_empleado_desactiva_usuario_asociado(self):
+        self.authenticate()
+
+        response = self.client.patch(
+            f"/api/empleados/{self.empleado.id_empleado}/estado",
+            json={"activo": False},
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertFalse(db.session.get(Empleado, self.empleado.id_empleado).activo)
+        self.assertFalse(
+            db.session.get(Usuario, self.usuario_empleado.id_usuario).activo
+        )
 
     def test_generador_ia_frontend_usa_endpoint_real(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

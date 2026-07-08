@@ -42,6 +42,8 @@ def create_app():
     from routes.generador_ia_routes import generador_ia_bp
     from routes.ia_routes import ia_bp
     from routes.permisos_routes import permisos_bp
+    from routes.roles_routes import roles_bp
+    from routes.usuarios_routes import usuarios_bp
     from routes.frontend_routes import frontend_bp
 
     app.register_blueprint(frontend_bp)
@@ -56,6 +58,8 @@ def create_app():
     app.register_blueprint(horarios_bp)
     app.register_blueprint(ia_bp)
     app.register_blueprint(permisos_bp)
+    app.register_blueprint(roles_bp)
+    app.register_blueprint(usuarios_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(generador_ia_bp)
     app.register_blueprint(empleado_portal_bp)
