@@ -52,7 +52,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.admin = self._usuario("admin_ia_horarios", "admin.ia.horarios@example.com")
         self.area = Area(nombre="Emergencia", activo=True)
         self.otra_area = Area(nombre="UCI", activo=True)
-        self.cargo = Cargo(nombre="Enfermeria", activo=True)
+        self.cargo = Cargo(nombre="Enfermero/a", activo=True)
         self.turno_manana = Turno(
             nombre="Manana",
             hora_inicio=time(6),

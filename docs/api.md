@@ -56,7 +56,7 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
   "horas_contratadas": 40,
   "horas_maximas_semana": 48,
   "activo": true,
-  "correo_acceso": "ana.torres@optishift.edu.ec",
+  "correo_acceso": "ana.torres@optishift.local",
   "password_temporal": "TempPass123!",
   "confirm_password": "TempPass123!",
   "solicitar_cambio_password": true
@@ -313,8 +313,8 @@ misma combinacion.
 ### `GET /api/horarios/borrador-actual`
 
 Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
-una vista temporal usando empleados, turnos y áreas reales. Es compatibilidad
-de compatibilidad y no reemplaza el flujo principal `/api/ia/generar-horario`.
+una vista temporal usando empleados, turnos y áreas reales. Es un endpoint de
+compatibilidad y no reemplaza el flujo principal `/api/ia/generar-horario`.
 
 ### `PATCH /api/horarios/<id>/guardar-borrador`
 

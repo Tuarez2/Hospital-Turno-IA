@@ -3,7 +3,7 @@
 ## Áreas hospitalarias
 
 `areas` representa unidades operativas del hospital, como Emergencia, UCI,
-Pediatría y Hospitalización. Sirve para agrupar empleados, definir
+Hospitalización, Pediatría, Cirugía y Laboratorio. Sirve para agrupar empleados, definir
 requerimientos de cobertura por área y mostrar asignaciones de horario con su
 contexto operativo.
 
@@ -17,11 +17,13 @@ Relaciones vigentes:
 - Un área tiene muchos empleados.
 - Un empleado pertenece a un área principal mediante `empleados.id_area`.
 - Un área tiene muchos requerimientos mediante `requerimientos_turno.id_area`.
+- Una cabecera de horario puede asociarse a un área mediante `horarios.id_area`.
 - Una asignación de horario puede guardar el área mediante `horario_detalles.id_area`.
 
-Los campos `id_area` en empleados, requerimientos y detalles son nullable para
-no romper datos existentes. En integraciones nuevas del frontend se espera
-enviar `id_area` cuando se cree un empleado, requerimiento o asignación.
+Los campos `id_area` en empleados, requerimientos, horarios y detalles son
+nullable para no romper datos existentes. En integraciones nuevas del frontend
+se espera enviar `id_area` cuando se cree un empleado, requerimiento, horario o
+asignación.
 
 ## Semillas base
 
@@ -29,8 +31,13 @@ enviar `id_area` cuando se cree un empleado, requerimiento o asignación.
 
 - Emergencia
 - UCI
-- Pediatría
 - Hospitalización
+- Pediatría
+- Cirugía
+- Laboratorio
+
+Los nombres canónicos usan tildes correctas en español para evitar variantes
+como `Pediatria`, `Cirugia` u `Hospitalizacion`.
 
 ## API relacionada
 

@@ -160,52 +160,35 @@ class AuthApiTestCase(unittest.TestCase):
         self.assertEqual(error, "El rol especificado no existe")
 
     def test_create_admin_crea_credenciales_locales_funcionales(self):
-        previous_env = {
-            key: os.environ.get(key)
-            for key in (
-                "OPTISHIFT_ADMIN_USERNAME",
-                "OPTISHIFT_ADMIN_EMAIL",
-                "OPTISHIFT_ADMIN_PASSWORD",
-            )
-        }
-        for key in previous_env:
-            os.environ.pop(key, None)
-        try:
-            from scripts.create_admin import create_admin
+        from scripts.create_admin import create_admin
 
-            create_admin()
-            admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
-            self.assertTrue(admin.activo)
-            self.assertEqual(admin.rol.nombre, "Administrador")
-            self.assertTrue(admin.check_password("Admin123!"))
-            self.assertNotEqual(admin.password_hash, "Admin123!")
-            self.assertIsNotNone(Rol.query.filter_by(nombre="Planificador").first())
+        create_admin()
+        admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+        self.assertTrue(admin.activo)
+        self.assertEqual(admin.rol.nombre, "Administrador")
+        self.assertTrue(admin.check_password("Admin123!"))
+        self.assertNotEqual(admin.password_hash, "Admin123!")
+        self.assertIsNotNone(Rol.query.filter_by(nombre="Planificador").first())
 
-            admin.activo = False
-            admin.set_password("OtraPass123")
-            db.session.commit()
+        admin.activo = False
+        admin.set_password("OtraPass123")
+        db.session.commit()
 
-            create_admin()
-            admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
-            self.assertTrue(admin.activo)
-            self.assertTrue(admin.check_password("Admin123!"))
+        create_admin()
+        admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+        self.assertTrue(admin.activo)
+        self.assertTrue(admin.check_password("Admin123!"))
 
-            login = self.client.post(
-                "/api/auth/login",
-                json={
-                    "email": "admin@optishift.local",
-                    "password": "Admin123!",
-                    "remember_me": False,
-                },
-            )
-            self.assertEqual(login.status_code, 200, login.get_json())
-            self.assertEqual(login.get_json()["data"]["rol"], "Administrador")
-        finally:
-            for key, value in previous_env.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+        login = self.client.post(
+            "/api/auth/login",
+            json={
+                "email": "admin@optishift.local",
+                "password": "Admin123!",
+                "remember_me": False,
+            },
+        )
+        self.assertEqual(login.status_code, 200, login.get_json())
+        self.assertEqual(login.get_json()["data"]["rol"], "Administrador")
 
     def test_seed_inicial_crea_datos_realistas_sin_registros_simulados(self):
         from models.area import Area

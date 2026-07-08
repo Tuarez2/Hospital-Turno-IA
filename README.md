@@ -63,7 +63,7 @@ apoyo de IA/algoritmo genético.
 ## Funcionalidades principales
 
 - Autenticación por correo electrónico y contraseña.
-- Gestión de usuarios y roles.
+- Autenticación con roles base del sistema.
 - CRUD de empleados.
 - CRUD de cargos y áreas.
 - Gestión de turnos.
@@ -216,14 +216,7 @@ MYSQL_HOST=localhost
 MYSQL_USER=root
 MYSQL_PASSWORD=tu_password
 MYSQL_DB=optishift_ai
-
-OPTISHIFT_ADMIN_USERNAME=admin
-OPTISHIFT_ADMIN_EMAIL=admin@optishift.local
-OPTISHIFT_ADMIN_PASSWORD=Admin123!
 ```
-
-Las variables `OPTISHIFT_ADMIN_*` se usan únicamente para crear o resetear el
-administrador inicial en un entorno local/académico.
 
 No se debe versionar `.env`.
 
@@ -269,7 +262,11 @@ python scripts/clean_demo_data.py
 python scripts/seed_initial_data.py
 ```
 
-`database/seed.sql` crea o reactiva catálogos mínimos:
+`database/schema.sql` queda como referencia SQL del esquema vigente. Para la
+aplicación Flask, el flujo recomendado para crear o actualizar la estructura es
+`flask db upgrade`.
+
+`database/seed.sql` crea, reactiva o normaliza catálogos mínimos:
 
 - Roles: Administrador, Planificador, Empleado.
 - Cargos base: Médico General, Médico Intensivista, Enfermero/a, Auxiliar de
@@ -279,7 +276,7 @@ python scripts/seed_initial_data.py
 - Turnos base: Mañana, Tarde, Noche.
 
 `scripts/seed_initial_data.py` crea datos ficticios y realistas para entorno
-local/académico: empleados, usuarios de empleado, requerimientos,
+local/académico: empleados, usuarios asociados, requerimientos,
 disponibilidades, preferencias y permisos. Estos datos no son un modo demo y no
 se cargan automáticamente; sólo se insertan al ejecutar el script.
 

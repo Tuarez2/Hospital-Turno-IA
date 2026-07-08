@@ -1,6 +1,8 @@
 # Base de datos
 
-La estructura se administra con migraciones en `database/migrations/`.
+La estructura se administra con migraciones en `database/migrations/`. El flujo
+recomendado para la aplicación es `flask db upgrade`; `database/schema.sql` se
+mantiene como referencia SQL sincronizada para reconstrucciones manuales.
 
 ## Inicialización
 
@@ -9,23 +11,33 @@ flask db upgrade
 mysql -u <usuario> -p <base_datos> < database/seed.sql
 ```
 
-Alternativa sin migraciones:
+Alternativa de referencia sin migraciones:
 
 ```powershell
 mysql -u <usuario> -p <base_datos> < database/schema.sql
 mysql -u <usuario> -p <base_datos> < database/seed.sql
 ```
 
-`seed.sql` contiene solo datos mínimos: roles, cargos, áreas y turnos base.
+`seed.sql` contiene solo datos mínimos: roles, cargos, áreas y turnos base. Los
+nombres de cargos y áreas usan la convención canónica con tildes en español.
 
 ## Administrador Inicial
 
-Configurar variables `OPTISHIFT_ADMIN_USERNAME`, `OPTISHIFT_ADMIN_EMAIL` y
-`OPTISHIFT_ADMIN_PASSWORD`, y ejecutar:
+Ejecutar:
 
 ```powershell
 python scripts/create_admin.py
 ```
+
+Credenciales locales oficiales:
+
+```text
+Correo: admin@optishift.local
+Contraseña: Admin123!
+```
+
+Estas credenciales son fijas para la inicialización local/académica y la
+contraseña se guarda hasheada.
 
 ## Datos Opcionales
 

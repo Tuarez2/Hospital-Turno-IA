@@ -84,14 +84,17 @@ def _delete_or_deactivate_catalog_records(query, label, stats):
 
 def clean_demo_data():
     stats = {}
+    official_admin_email = "admin@optishift.local"
+    legacy_admin_email = "admin@optishift.edu.ec"
 
     demo_users_query = Usuario.query.filter(
         or_(
             Usuario.correo.ilike("%demo%"),
             Usuario.correo.ilike("%sample%"),
-            Usuario.correo.ilike("%@optishift.edu.ec"),
+            Usuario.correo == legacy_admin_email,
             Usuario.nombre_usuario.ilike("%demo%"),
             Usuario.nombre_usuario.ilike("%sample%"),
+            Usuario.nombre_usuario.ilike("%sampleadmin%"),
         )
     )
 
@@ -105,9 +108,10 @@ def clean_demo_data():
                 Empleado.telefono.like("099880000%"),
                 Usuario.correo.ilike("%demo%"),
                 Usuario.correo.ilike("%sample%"),
-                Usuario.correo.ilike("%@optishift.edu.ec"),
+                Usuario.correo == legacy_admin_email,
                 Usuario.nombre_usuario.ilike("%demo%"),
                 Usuario.nombre_usuario.ilike("%sample%"),
+                Usuario.nombre_usuario.ilike("%sampleadmin%"),
             )
         )
     )
@@ -191,7 +195,7 @@ def clean_demo_data():
         _count_and_delete(
             Usuario.query.filter(
                 Usuario.id_usuario.in_(demo_user_ids),
-                Usuario.correo != "admin@optishift.local",
+                Usuario.correo != official_admin_email,
             ),
             "usuarios",
             stats,

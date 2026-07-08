@@ -8,6 +8,71 @@ SET NAMES utf8mb4;
 
 START TRANSACTION;
 
+-- Normalizacion de catalogos heredados sin tilde. Si solo existe la variante
+-- antigua, se renombra antes de insertar los valores canonicos.
+UPDATE cargos
+SET nombre = 'Médico General'
+WHERE nombre = 'Medico General'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_cargo FROM cargos WHERE nombre = 'Médico General'
+      ) AS cargo_canonico
+  );
+
+UPDATE cargos
+SET nombre = 'Médico Intensivista'
+WHERE nombre = 'Medico Intensivista'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_cargo FROM cargos WHERE nombre = 'Médico Intensivista'
+      ) AS cargo_canonico
+  );
+
+UPDATE cargos
+SET nombre = 'Auxiliar de Enfermería'
+WHERE nombre = 'Auxiliar de Enfermeria'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_cargo FROM cargos WHERE nombre = 'Auxiliar de Enfermería'
+      ) AS cargo_canonico
+  );
+
+UPDATE cargos
+SET nombre = 'Técnico de Laboratorio'
+WHERE nombre = 'Tecnico de Laboratorio'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_cargo FROM cargos WHERE nombre = 'Técnico de Laboratorio'
+      ) AS cargo_canonico
+  );
+
+UPDATE areas
+SET nombre = 'Hospitalización'
+WHERE nombre = 'Hospitalizacion'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_area FROM areas WHERE nombre = 'Hospitalización'
+      ) AS area_canonica
+  );
+
+UPDATE areas
+SET nombre = 'Pediatría'
+WHERE nombre = 'Pediatria'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_area FROM areas WHERE nombre = 'Pediatría'
+      ) AS area_canonica
+  );
+
+UPDATE areas
+SET nombre = 'Cirugía'
+WHERE nombre = 'Cirugia'
+  AND NOT EXISTS (
+      SELECT 1 FROM (
+          SELECT id_area FROM areas WHERE nombre = 'Cirugía'
+      ) AS area_canonica
+  );
+
 INSERT INTO roles (nombre, descripcion, activo, fecha_creacion, fecha_actualizacion)
 VALUES
     ('Administrador', 'Acceso administrativo al sistema', 1, NOW(), NOW()),

@@ -5,8 +5,11 @@
 --   2. Ejecutar este archivo si se necesita construir el esquema desde cero.
 --   3. Ejecutar database/seed.sql.
 --
--- En la aplicacion Flask, el flujo autoritativo sigue siendo:
+-- En la aplicacion Flask, el flujo recomendado y autoritativo sigue siendo:
 --   flask db --directory database/migrations upgrade
+--
+-- Este archivo es una referencia sincronizada con los modelos/migraciones
+-- vigentes; las migraciones son la fuente principal de evolucion del esquema.
 
 SET NAMES utf8mb4;
 
@@ -39,7 +42,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
 
 CREATE TABLE IF NOT EXISTS areas (
     id_area INT AUTO_INCREMENT PRIMARY KEY,
-    nombre VARCHAR(50) NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
     descripcion TEXT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -67,7 +70,7 @@ CREATE TABLE IF NOT EXISTS cargos (
 
 CREATE TABLE IF NOT EXISTS turnos (
     id_turno INT AUTO_INCREMENT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
+    nombre VARCHAR(50) NOT NULL,
     hora_inicio TIME NOT NULL,
     hora_fin TIME NOT NULL,
     duracion_horas DECIMAL(4, 2) NOT NULL,
@@ -215,6 +218,7 @@ CREATE TABLE IF NOT EXISTS horarios (
     nombre VARCHAR(150) NOT NULL,
     fecha_inicio DATE NOT NULL,
     fecha_fin DATE NOT NULL,
+    id_area INT NULL,
     estado VARCHAR(20) NOT NULL DEFAULT 'BORRADOR',
     fitness_score DECIMAL(10, 2) NULL,
     penalizaciones TEXT NULL,
@@ -225,8 +229,11 @@ CREATE TABLE IF NOT EXISTS horarios (
     fecha_actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY ix_horarios_creado_por (creado_por),
     KEY ix_horarios_actualizado_por (actualizado_por),
+    KEY ix_horarios_area_rango_estado (id_area, fecha_inicio, fecha_fin, estado, activo),
     CONSTRAINT ck_horarios_estado CHECK (estado IN ('BORRADOR', 'GENERADO', 'APROBADO', 'CANCELADO')),
     CONSTRAINT ck_horarios_rango_fechas CHECK (fecha_fin >= fecha_inicio),
+    CONSTRAINT fk_horarios_id_area
+        FOREIGN KEY (id_area) REFERENCES areas (id_area),
     CONSTRAINT fk_horarios_creado_por
         FOREIGN KEY (creado_por) REFERENCES usuarios (id_usuario),
     CONSTRAINT fk_horarios_actualizado_por

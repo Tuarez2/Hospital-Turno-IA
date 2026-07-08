@@ -1,10 +1,8 @@
 """Create or update the local initial administrator.
 
-Defaults are intended for academic/local development only and can be
-overridden with OPTISHIFT_ADMIN_* environment variables.
+Credentials are intended for academic/local development only.
 """
 
-import os
 import sys
 from pathlib import Path
 
@@ -32,10 +30,6 @@ BASE_ROLES = {
 }
 
 
-def config_value(name, default):
-    return (os.environ.get(name) or default).strip()
-
-
 def ensure_base_roles():
     roles = {}
     now = utc_now()
@@ -60,9 +54,9 @@ def ensure_base_roles():
 
 
 def create_admin():
-    username = config_value("OPTISHIFT_ADMIN_USERNAME", DEFAULT_ADMIN_USERNAME)
-    email = config_value("OPTISHIFT_ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL).lower()
-    password = config_value("OPTISHIFT_ADMIN_PASSWORD", DEFAULT_ADMIN_PASSWORD)
+    username = DEFAULT_ADMIN_USERNAME
+    email = DEFAULT_ADMIN_EMAIL
+    password = DEFAULT_ADMIN_PASSWORD
 
     valid, message = validate_username(username)
     if not valid:

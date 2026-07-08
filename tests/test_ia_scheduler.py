@@ -48,7 +48,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         self.rol = Rol(nombre="Administrador", descripcion="Rol para pruebas")
         self.admin = self._usuario("admin_ia", "admin.ia@example.com")
         self.area = Area(nombre="Emergencia IA", activo=True)
-        self.cargo = Cargo(nombre="Enfermeria", activo=True)
+        self.cargo = Cargo(nombre="Enfermero/a", activo=True)
         self.turno = Turno(
             nombre="Manana",
             hora_inicio=time(6),

@@ -26,7 +26,7 @@ Autenticación:
 ```powershell
 curl -X POST http://localhost:5000/api/auth/login ^
   -H "Content-Type: application/json" ^
-  -d "{\"email\":\"%OPTISHIFT_ADMIN_EMAIL%\",\"password\":\"%OPTISHIFT_ADMIN_PASSWORD%\"}" ^
+  -d "{\"email\":\"admin@optishift.local\",\"password\":\"Admin123!\"}" ^
   -c cookies.txt
 ```
 
