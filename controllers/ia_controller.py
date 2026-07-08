@@ -38,6 +38,30 @@ class IaController:
             )
 
     @staticmethod
+    def guardar_borrador(data):
+        try:
+            user = IaController._current_user_object()
+            resultado = HorarioIaService.guardar_propuesta_desde_request(
+                data,
+                actor_id=getattr(user, "id_usuario", None),
+            )
+            return success_response(
+                "Borrador guardado correctamente",
+                resultado,
+                201,
+            )
+        except HorarioIaServiceError as exc:
+            return error_response(
+                exc.message, exc.error_code, exc.status_code, exc.data
+            )
+        except Exception:
+            return error_response(
+                "Error interno al guardar el borrador IA",
+                "INTERNAL_ERROR",
+                500,
+            )
+
+    @staticmethod
     def estado(fecha_inicio=None, fecha_fin=None, id_area=None):
         try:
             return success_response(

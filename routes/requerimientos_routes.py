@@ -42,6 +42,14 @@ def listar_requerimientos():
     )
 
 
+@requerimientos_bp.route("/resumen", methods=["GET"])
+@active_user_required
+def resumen_requerimientos():
+    return RequerimientosController.resumen_requerimientos(
+        request.args.to_dict(flat=True)
+    )
+
+
 @requerimientos_bp.route("/<int:id_requerimiento>", methods=["GET"])
 @active_user_required
 def obtener_requerimiento(id_requerimiento):

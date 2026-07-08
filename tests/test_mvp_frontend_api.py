@@ -419,8 +419,11 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertIn("modal-permiso-detalle", permisos_template)
         self.assertIn("Estado actual del sistema", dashboard_template)
         self.assertIn('data-requirement-field="date"', requerimientos_template)
-        self.assertIn('data-requirement-filter="date"', requerimientos_template)
+        self.assertIn('data-requirement-filter="date_start"', requerimientos_template)
+        self.assertIn('data-requirement-filter="date_end"', requerimientos_template)
         self.assertIn("fecha: getValue(\"[data-requirement-field='date']\")", main_js)
+        self.assertIn("/api/requerimientos/resumen", main_js)
+        self.assertIn("/api/ia/guardar-borrador", main_js)
         self.assertNotIn("fecha: todayISO(),", main_js)
         self.assertNotIn("showPendingFeature", main_js)
         self.assertNotIn("Esta acción no está conectada", frontend_code)
@@ -437,7 +440,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         data = sin_requerimientos.get_json()["data"]
         self.assertIsNone(data["cobertura_actual"])
         self.assertEqual(data["cobertura_estado"], "sin_requerimientos")
-        self.assertEqual(data["turnos_hoy_mensaje"], "Sin horario generado para la fecha actual.")
+        self.assertEqual(data["turnos_hoy_mensaje"], "Sin horario generado para la fecha seleccionada.")
 
         requerimiento = RequerimientoTurno(
             fecha=hoy,
@@ -454,7 +457,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(sin_horario.status_code, 200, sin_horario.get_json())
         data = sin_horario.get_json()["data"]
         self.assertEqual(data["cobertura_estado"], "sin_horario")
-        self.assertEqual(data["cobertura_mensaje"], "No hay horario generado para la fecha actual.")
+        self.assertEqual(data["cobertura_mensaje"], "No hay horario generado para la fecha seleccionada.")
         self.assertEqual(data["conflictos"], 1)
 
         horario = Horario(
@@ -487,6 +490,8 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertEqual(data["cobertura_estado"], "completa")
         self.assertEqual(data["conflictos_estado"], "sin_conflictos")
         self.assertEqual(data["turnos_dia"], 1)
+        self.assertEqual(data["turnos_hoy"][0]["cantidad_asignada"], 1)
+        self.assertIn("Empleado MVP", data["turnos_hoy"][0]["empleados_resumen"])
         self.assertEqual(data["turnos_hoy"][0]["hora_inicio"], "07:00")
         self.assertEqual(data["turnos_hoy"][0]["hora_fin"], "15:00")
 

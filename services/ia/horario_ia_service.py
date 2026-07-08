@@ -51,6 +51,15 @@ class HorarioIaService:
         "elite_size",
         "semilla_random",
     }
+    CAMPOS_GUARDAR_PROPUESTA = {
+        "fecha_inicio",
+        "fecha_fin",
+        "id_area",
+        "nombre",
+        "asignaciones",
+        "metricas",
+        "conflictos",
+    }
     DEFAULTS = {
         "guardar_resultado": False,
         "nombre": None,
@@ -245,6 +254,70 @@ class HorarioIaService:
                 "La generación IA no existe", "GENERATION_NOT_FOUND", 404
             )
         return generacion.to_dict(incluir_resultado=True)
+
+    @classmethod
+    def guardar_propuesta_desde_request(cls, data, actor_id=None):
+        inicio = perf_counter()
+        service = None
+        try:
+            service = cls._servicio_para_guardar_propuesta(data, actor_id)
+            resultado = service.guardar_propuesta(data)
+            duracion_ms = cls._elapsed_ms(inicio)
+            resultado.setdefault("tiempos", {})
+            resultado["tiempos"]["guardado_ms"] = duracion_ms
+            estado = (
+                "CONFLICTOS"
+                if (resultado.get("metricas") or {}).get("conflictos_total", 0) > 0
+                else "EXITOSA"
+            )
+            service._registrar_generacion(
+                estado=estado,
+                tiempo_ejecucion_ms=duracion_ms,
+                resultado=resultado,
+                mensaje="Propuesta IA guardada como borrador.",
+            )
+            return resultado
+        except HorarioIaServiceError as exc:
+            duracion_ms = cls._elapsed_ms(inicio)
+            if service is not None:
+                service._registrar_generacion(
+                    estado=(
+                        "DUPLICADA"
+                        if exc.error_code == "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK"
+                        else "FALLIDA"
+                    ),
+                    tiempo_ejecucion_ms=duracion_ms,
+                    resultado=exc.data,
+                    mensaje=exc.message,
+                    error_code=exc.error_code,
+                )
+            raise
+
+    @classmethod
+    def _servicio_para_guardar_propuesta(cls, data, actor_id):
+        if not isinstance(data, dict):
+            raise HorarioIaServiceError(
+                "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
+            )
+        desconocidos = set(data) - cls.CAMPOS_GUARDAR_PROPUESTA
+        if desconocidos:
+            raise HorarioIaServiceError(
+                "Campos no permitidos: " + ", ".join(sorted(desconocidos)),
+                "INVALID_FIELDS",
+            )
+        for campo in ("fecha_inicio", "fecha_fin", "id_area", "asignaciones"):
+            if campo not in data:
+                raise HorarioIaServiceError(
+                    f"El campo {campo} es obligatorio", "MISSING_FIELDS"
+                )
+        return cls(
+            fecha_inicio=data["fecha_inicio"],
+            fecha_fin=data["fecha_fin"],
+            id_area=data["id_area"],
+            guardar_resultado=False,
+            nombre=data.get("nombre"),
+            actor_id=actor_id,
+        )
 
     @staticmethod
     def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
@@ -807,6 +880,80 @@ class HorarioIaService:
             respuesta["guardado"] = False
         return respuesta
 
+    def guardar_propuesta(self, data):
+        self.cargar_datos()
+        existente = self._horario_bloqueante(
+            self.id_area, self.fecha_inicio, self.fecha_fin
+        )
+        if existente:
+            raise HorarioIaServiceError(
+                "Ya existe un horario para esta área y semana. Ver horario existente o eliminarlo para generar uno nuevo.",
+                "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK",
+                409,
+                data={"id_horario": existente.id_horario, "horario": existente.to_dict()},
+            )
+        candidato = self._candidato_desde_propuesta(data.get("asignaciones"))
+        evaluacion = evaluar_horario(candidato, self.datos)
+        respuesta = self._formatear_respuesta(candidato, evaluacion)
+        respuesta["id_horario"] = self._guardar_resultado(
+            candidato,
+            evaluacion,
+            respuesta,
+        )
+        respuesta["guardado"] = True
+        return respuesta
+
+    def _candidato_desde_propuesta(self, asignaciones):
+        if not isinstance(asignaciones, list):
+            raise HorarioIaServiceError(
+                "Las asignaciones deben enviarse como lista",
+                "INVALID_ASSIGNMENTS",
+            )
+        empleados = {
+            obtener_valor(empleado, "id_empleado"): empleado
+            for empleado in self.datos.get("empleados", [])
+        }
+        requerimientos = {
+            obtener_valor(req, "id_requerimiento"): req
+            for req in self.datos.get("requerimientos", [])
+        }
+        requerimientos_por_clave = {
+            (
+                normalizar_fecha(obtener_valor(req, "fecha")),
+                obtener_valor(req, "id_turno"),
+                obtener_valor(req, "id_cargo"),
+                obtener_valor(req, "id_area"),
+            ): req
+            for req in self.datos.get("requerimientos", [])
+        }
+        candidato = []
+        for item in asignaciones:
+            if not isinstance(item, dict):
+                raise HorarioIaServiceError(
+                    "Cada asignación debe ser un objeto",
+                    "INVALID_ASSIGNMENTS",
+                )
+            id_empleado = self._entero_opcional(item.get("id_empleado"))
+            id_turno = self._entero_opcional(item.get("id_turno"))
+            id_cargo = self._entero_opcional(item.get("id_cargo"))
+            id_area = self._entero_opcional(item.get("id_area"))
+            fecha = self._parsear_fecha(item.get("fecha"), "fecha")
+            id_requerimiento = self._entero_opcional(item.get("id_requerimiento"))
+            requerimiento = requerimientos.get(id_requerimiento)
+            if requerimiento is None:
+                requerimiento = requerimientos_por_clave.get(
+                    (fecha, id_turno, id_cargo, id_area)
+                )
+            empleado = empleados.get(id_empleado)
+            if empleado is None or requerimiento is None:
+                raise HorarioIaServiceError(
+                    "La propuesta contiene asignaciones que ya no son válidas.",
+                    "INVALID_ASSIGNMENTS",
+                    400,
+                )
+            candidato.append(self._crear_asignacion(requerimiento, empleado))
+        return candidato
+
     def _generar_candidato_aleatorio(self):
         asignaciones = []
         requerimientos = list(self.datos["requerimientos"])
@@ -921,6 +1068,10 @@ class HorarioIaService:
                     "turno": obtener_valor(turno, "nombre"),
                     "id_cargo": obtener_valor(asignacion, "id_cargo"),
                     "id_area": obtener_valor(asignacion, "id_area"),
+                    "id_requerimiento": obtener_valor(
+                        asignacion,
+                        "id_requerimiento",
+                    ),
                     "area": self.area.nombre,
                     "fecha": obtener_valor(asignacion, "fecha"),
                     "hora_inicio": self._hora_iso(obtener_valor(turno, "hora_inicio")),
@@ -1201,9 +1352,8 @@ class HorarioIaService:
         db.session.add(horario)
         try:
             db.session.flush()
-            for asignacion in candidato:
-                db.session.add(
-                    HorarioDetalle(
+            detalles = [
+                HorarioDetalle(
                         id_horario=horario.id_horario,
                         fecha=normalizar_fecha(obtener_valor(asignacion, "fecha")),
                         id_turno=obtener_valor(asignacion, "id_turno"),
@@ -1215,7 +1365,10 @@ class HorarioIaService:
                         fecha_creacion=ahora,
                         fecha_actualizacion=ahora,
                     )
-                )
+                for asignacion in candidato
+            ]
+            if detalles:
+                db.session.bulk_save_objects(detalles)
             db.session.commit()
         except (SQLAlchemyError, ValueError) as exc:
             db.session.rollback()

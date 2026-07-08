@@ -1,6 +1,8 @@
 from collections import defaultdict
 from datetime import date
 
+from sqlalchemy.orm import joinedload
+
 from models.area import Area
 from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
@@ -17,13 +19,20 @@ class DashboardService:
     ESTADOS_HORARIO_VISIBLES = ("GENERADO", "APROBADO")
 
     @staticmethod
-    def resumen():
-        hoy = date.today()
+    def resumen(fecha=None):
+        hoy = DashboardService._parse_date(fecha) if fecha else date.today()
         empleados_activos = Empleado.query.filter_by(activo=True).count()
         turnos_activos = Turno.query.filter_by(activo=True).count()
 
         detalles_hoy = (
             HorarioDetalle.query.join(Horario)
+            .options(
+                joinedload(HorarioDetalle.empleado),
+                joinedload(HorarioDetalle.turno),
+                joinedload(HorarioDetalle.cargo),
+                joinedload(HorarioDetalle.area),
+                joinedload(HorarioDetalle.horario),
+            )
             .filter(
                 Horario.activo.is_(True),
                 Horario.estado.in_(DashboardService.ESTADOS_HORARIO_VISIBLES),
@@ -112,6 +121,7 @@ class DashboardService:
             "turnos_hoy": turnos_hoy,
             "turnos_hoy_estado": turnos_estado,
             "turnos_hoy_mensaje": turnos_mensaje,
+            "fecha_operativa": hoy.isoformat(),
             "alertas": alertas,
             "resumen_operativo": DashboardService._resumen_operativo(),
             "actividad_reciente": DashboardService._resumen_operativo(),
@@ -123,7 +133,7 @@ class DashboardService:
             ),
             "nota_calculo": (
                 "Cobertura y conflictos se calculan desde requerimientos y "
-                "asignaciones reales de la fecha actual."
+                "asignaciones reales de la fecha seleccionada."
             ),
         }
 
@@ -134,20 +144,19 @@ class DashboardService:
             for conflicto in conflictos_detalle
             if conflicto.get("id_detalle")
         }
-        turnos = []
-        for detalle in detalles[:8]:
-            empleado = detalle.empleado
+        grupos = {}
+        for detalle in detalles:
             turno = detalle.turno
-            estado = DashboardService._estado_detalle(detalle, detalles_con_conflicto)
-            turnos.append(
-                {
+            key = (
+                detalle.id_horario,
+                detalle.id_area,
+                detalle.id_turno,
+                detalle.horario.estado if detalle.horario else "GENERADO",
+            )
+            if key not in grupos:
+                grupos[key] = {
                     "id_horario": detalle.id_horario,
-                    "empleado": (
-                        f"{empleado.nombres} {empleado.apellidos}"
-                        if empleado
-                        else "Empleado no disponible"
-                    ),
-                    "cargo": detalle.cargo.nombre if detalle.cargo else "",
+                    "cargo": "",
                     "area": detalle.area.nombre if detalle.area else "",
                     "turno": turno.nombre if turno else "",
                     "hora_inicio": DashboardService._format_time(
@@ -156,15 +165,67 @@ class DashboardService:
                     "hora_fin": DashboardService._format_time(
                         turno.hora_fin if turno else None
                     ),
-                    "estado": estado,
-                    "horario": detalle.horario.nombre if detalle.horario else "",
-                    "observacion": DashboardService._observacion_detalle(
-                        detalle,
-                        estado,
+                    "estado": (
+                        detalle.horario.estado.capitalize()
+                        if detalle.horario
+                        else "Generado"
                     ),
+                    "estado_horario": detalle.horario.estado if detalle.horario else "",
+                    "horario": detalle.horario.nombre if detalle.horario else "",
+                    "cantidad_asignada": 0,
+                    "empleados": [],
+                    "cargos": {},
+                    "tiene_conflictos": False,
+                }
+            grupo = grupos[key]
+            empleado = detalle.empleado
+            estado = DashboardService._estado_detalle(detalle, detalles_con_conflicto)
+            grupo["cantidad_asignada"] += 1
+            if estado == "Conflicto":
+                grupo["estado"] = "Conflicto"
+                grupo["tiene_conflictos"] = True
+            if detalle.cargo:
+                grupo["cargos"][detalle.cargo.nombre] = (
+                    grupo["cargos"].get(detalle.cargo.nombre, 0) + 1
+                )
+            grupo["empleados"].append(
+                {
+                    "id_empleado": detalle.id_empleado,
+                    "nombre": (
+                        f"{empleado.nombres} {empleado.apellidos}"
+                        if empleado
+                        else "Empleado no disponible"
+                    ),
+                    "cargo": detalle.cargo.nombre if detalle.cargo else "",
+                    "estado": estado,
                 }
             )
-        return turnos
+
+        turnos = []
+        for grupo in grupos.values():
+            cargos = [
+                f"{nombre}: {cantidad}"
+                for nombre, cantidad in sorted(grupo.pop("cargos").items())
+            ]
+            empleados = grupo["empleados"]
+            grupo["cargo"] = ", ".join(cargos)
+            grupo["empleados_resumen"] = DashboardService._empleados_resumen(
+                empleados
+            )
+            grupo["observacion"] = (
+                "Revisar conflictos operativos en este turno."
+                if grupo["tiene_conflictos"]
+                else f"{grupo['cantidad_asignada']} asignación(es) registradas."
+            )
+            turnos.append(grupo)
+        return sorted(
+            turnos,
+            key=lambda item: (
+                item.get("hora_inicio") or "",
+                item.get("area") or "",
+                item.get("turno") or "",
+            ),
+        )[:12]
 
     @staticmethod
     def _conflictos_desde_detalles(detalles, requeridos_hoy, asignados_hoy, hoy):
@@ -288,13 +349,13 @@ class DashboardService:
     @staticmethod
     def _estado_cobertura(requeridos_hoy, asignados_hoy, horarios_hoy, cobertura_actual):
         if not requeridos_hoy:
-            return "sin_requerimientos", "No hay requerimientos configurados para hoy."
+            return "sin_requerimientos", "No hay requerimientos configurados para la fecha seleccionada."
         if not horarios_hoy:
-            return "sin_horario", "No hay horario generado para la fecha actual."
+            return "sin_horario", "No hay horario generado para la fecha seleccionada."
         if not asignados_hoy:
             return (
                 "sin_asignaciones",
-                "Hay horarios para hoy, pero no tienen asignaciones registradas.",
+                "Hay horarios para la fecha seleccionada, pero no tienen asignaciones registradas.",
             )
         if cobertura_actual < 100:
             return "parcial", "Cobertura parcial calculada desde asignaciones reales."
@@ -305,8 +366,8 @@ class DashboardService:
         if asignados_hoy:
             return "con_asignaciones", "Turnos asignados desde horarios reales."
         if horarios_hoy:
-            return "sin_asignaciones", "No hay turnos asignados para hoy."
-        return "sin_horario", "Sin horario generado para la fecha actual."
+            return "sin_asignaciones", "No hay turnos asignados para la fecha seleccionada."
+        return "sin_horario", "Sin horario generado para la fecha seleccionada."
 
     @staticmethod
     def _estado_conflictos(conflictos, requeridos_hoy, asignados_hoy):
@@ -335,11 +396,11 @@ class DashboardService:
     def _resumen_ia(cobertura_actual, conflictos, requeridos_hoy, asignados_hoy):
         if not requeridos_hoy:
             return (
-                "No hay requerimientos activos para hoy; la cobertura no se calcula sin datos base."
+                "No hay requerimientos activos para la fecha seleccionada; la cobertura no se calcula sin datos base."
             )
         if not asignados_hoy:
             return (
-                "Hay requerimientos activos para hoy, pero no existe un horario "
+                "Hay requerimientos activos para la fecha seleccionada, pero no existe un horario "
                 "con asignaciones reales para la fecha."
             )
         faltantes = max(0, int(requeridos_hoy) - asignados_hoy)
@@ -392,6 +453,21 @@ class DashboardService:
     @staticmethod
     def _format_time(value):
         return value.strftime("%H:%M") if value else ""
+
+    @staticmethod
+    def _empleados_resumen(empleados):
+        nombres = [item["nombre"] for item in empleados if item.get("nombre")]
+        if not nombres:
+            return "Sin empleados asignados"
+        if len(nombres) <= 3:
+            return ", ".join(nombres)
+        return f"{', '.join(nombres[:3])} y {len(nombres) - 3} más"
+
+    @staticmethod
+    def _parse_date(value):
+        if isinstance(value, date):
+            return value
+        return date.fromisoformat(str(value))
 
 
 class GeneradorIaService:

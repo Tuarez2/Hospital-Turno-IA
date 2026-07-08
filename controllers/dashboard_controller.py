@@ -1,3 +1,4 @@
+from flask import request
 from flask_login import current_user
 
 from services.dashboard_service import DashboardService, GeneradorIaService
@@ -11,8 +12,14 @@ class DashboardController:
         try:
             return success_response(
                 "Resumen obtenido correctamente",
-                DashboardService.resumen(),
+                DashboardService.resumen(request.args.get("fecha")),
                 200,
+            )
+        except ValueError:
+            return error_response(
+                "La fecha debe usar el formato YYYY-MM-DD",
+                "INVALID_DATE",
+                400,
             )
         except Exception:
             return error_response(

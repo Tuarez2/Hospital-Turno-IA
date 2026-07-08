@@ -1,5 +1,7 @@
-from datetime import date, datetime
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 
+from sqlalchemy.orm import joinedload
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
@@ -36,6 +38,12 @@ class RequerimientoService:
         "id_cargo",
         "id_area",
         "activo",
+    }
+    RESUMEN_FILTER_FIELDS = {
+        "fecha_inicio",
+        "fecha_fin",
+        "id_turno",
+        "id_area",
     }
 
     @staticmethod
@@ -98,6 +106,109 @@ class RequerimientoService:
             query = query.filter(RequerimientoTurno.activo.is_(activo))
 
         return query.order_by(RequerimientoTurno.id_requerimiento.asc()).all()
+
+    @staticmethod
+    def resumen_requerimientos(filtros=None):
+        filtros = filtros or {}
+        RequerimientoService._validate_fields(
+            filtros,
+            RequerimientoService.RESUMEN_FILTER_FIELDS,
+        )
+
+        id_area = None
+        id_turno = None
+        if filtros.get("id_area"):
+            id_area = RequerimientoService._validate_id(
+                filtros["id_area"],
+                "id_area",
+                "INVALID_AREA_FILTER",
+            )
+        if filtros.get("id_turno"):
+            id_turno = RequerimientoService._validate_id(
+                filtros["id_turno"],
+                "id_turno",
+                "INVALID_SHIFT_FILTER",
+            )
+
+        fecha_inicio, fecha_fin = RequerimientoService._rango_resumen(
+            filtros,
+            id_area,
+            id_turno,
+        )
+        query = (
+            RequerimientoTurno.query.options(
+                joinedload(RequerimientoTurno.area),
+                joinedload(RequerimientoTurno.turno),
+                joinedload(RequerimientoTurno.cargo),
+            )
+            .filter(
+                RequerimientoTurno.activo.is_(True),
+                RequerimientoTurno.fecha >= fecha_inicio,
+                RequerimientoTurno.fecha <= fecha_fin,
+            )
+        )
+        if id_area is not None:
+            query = query.filter(RequerimientoTurno.id_area == id_area)
+        if id_turno is not None:
+            query = query.filter(RequerimientoTurno.id_turno == id_turno)
+
+        requerimientos = query.order_by(
+            RequerimientoTurno.fecha.asc(),
+            RequerimientoTurno.id_area.asc(),
+            RequerimientoTurno.id_turno.asc(),
+            RequerimientoTurno.id_cargo.asc(),
+        ).all()
+        grupos = defaultdict(list)
+        for req in requerimientos:
+            grupos[(req.fecha, req.id_area, req.id_turno)].append(req)
+
+        resumen = []
+        for (fecha, area_id, turno_id), detalles in sorted(grupos.items()):
+            primero = detalles[0]
+            turno = primero.turno
+            area = primero.area
+            resumen.append(
+                {
+                    "fecha": fecha.isoformat(),
+                    "id_area": area_id,
+                    "area": area.nombre if area else "Todas",
+                    "id_turno": turno_id,
+                    "turno": turno.nombre if turno else "",
+                    "hora_inicio": RequerimientoService._format_time(
+                        turno.hora_inicio if turno else None
+                    ),
+                    "hora_fin": RequerimientoService._format_time(
+                        turno.hora_fin if turno else None
+                    ),
+                    "total_cargos": len({item.id_cargo for item in detalles}),
+                    "total_personal_requerido": sum(
+                        int(item.cantidad_requerida or 0) for item in detalles
+                    ),
+                    "activo": True,
+                    "estado": "Activo",
+                    "detalles": [
+                        {
+                            "id_requerimiento": item.id_requerimiento,
+                            "id_cargo": item.id_cargo,
+                            "cargo": item.cargo.nombre if item.cargo else "",
+                            "cantidad_requerida": item.cantidad_requerida,
+                            "activo": item.activo,
+                        }
+                        for item in detalles
+                    ],
+                }
+            )
+
+        return {
+            "fecha_inicio": fecha_inicio.isoformat(),
+            "fecha_fin": fecha_fin.isoformat(),
+            "resumen": resumen,
+            "total_grupos": len(resumen),
+            "total_registros": len(requerimientos),
+            "total_personal_requerido": sum(
+                item["total_personal_requerido"] for item in resumen
+            ),
+        }
 
     @staticmethod
     def obtener_requerimiento_por_id(id_requerimiento):
@@ -356,6 +467,59 @@ class RequerimientoService:
         )
 
     @staticmethod
+    def _rango_resumen(filtros, id_area=None, id_turno=None):
+        if filtros.get("fecha_inicio") or filtros.get("fecha_fin"):
+            if not filtros.get("fecha_inicio") or not filtros.get("fecha_fin"):
+                raise RequerimientoServiceError(
+                    "fecha_inicio y fecha_fin deben enviarse juntas",
+                    "INVALID_DATE_RANGE",
+                    400,
+                )
+            fecha_inicio = RequerimientoService._validate_date(
+                filtros["fecha_inicio"]
+            )
+            fecha_fin = RequerimientoService._validate_date(filtros["fecha_fin"])
+            if fecha_fin < fecha_inicio:
+                raise RequerimientoServiceError(
+                    "La fecha_fin no puede ser menor que la fecha_inicio",
+                    "INVALID_DATE_RANGE",
+                    400,
+                )
+            return fecha_inicio, fecha_fin
+
+        hoy = date.today()
+        inicio_semana = hoy - timedelta(days=hoy.weekday())
+        fin_semana = inicio_semana + timedelta(days=6)
+        query = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.fecha >= inicio_semana,
+            RequerimientoTurno.fecha <= fin_semana,
+        )
+        if id_area is not None:
+            query = query.filter(RequerimientoTurno.id_area == id_area)
+        if id_turno is not None:
+            query = query.filter(RequerimientoTurno.id_turno == id_turno)
+        if query.first() is not None:
+            return inicio_semana, fin_semana
+
+        fallback = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True)
+        )
+        if id_area is not None:
+            fallback = fallback.filter(RequerimientoTurno.id_area == id_area)
+        if id_turno is not None:
+            fallback = fallback.filter(RequerimientoTurno.id_turno == id_turno)
+        primer_requerimiento = fallback.order_by(
+            RequerimientoTurno.fecha.asc()
+        ).first()
+        if primer_requerimiento is None:
+            return inicio_semana, fin_semana
+        inicio = primer_requerimiento.fecha - timedelta(
+            days=primer_requerimiento.fecha.weekday()
+        )
+        return inicio, inicio + timedelta(days=6)
+
+    @staticmethod
     def _get_active_shift(id_turno):
         turno = db.session.get(Turno, id_turno)
         if turno is None:
@@ -371,6 +535,10 @@ class RequerimientoService:
                 400,
             )
         return turno
+
+    @staticmethod
+    def _format_time(value):
+        return value.strftime("%H:%M") if value else ""
 
     @staticmethod
     def _get_active_position(id_cargo):

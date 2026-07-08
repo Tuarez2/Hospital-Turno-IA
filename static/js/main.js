@@ -358,6 +358,7 @@ const apiState = {
   usuarios: [],
   horarioId: null,
   aiLastParams: null,
+  aiLastProposal: null,
   aiHorarioId: null,
   aiExistingHorarioId: null,
   scheduleAction: "draft",
@@ -521,6 +522,8 @@ function fillCatalogSelects() {
   fillSelect("[data-employee-field='cargo'], [data-requirement-field='cargo']", apiState.cargos, "id_cargo", "nombre");
   fillSelect("[data-employee-field='area'], [data-requirement-field='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-availability-field='shift'], [data-preference-field='shift'], [data-requirement-field='shift']", apiState.turnos, "id_turno", "nombre");
+  fillSelect("[data-requirement-filter='area']", apiState.areas, "id_area", "nombre", true);
+  fillSelect("[data-requirement-filter='shift']", apiState.turnos, "id_turno", "nombre", true);
   fillSelect("[data-availability-field='employee'], [data-preference-field='employee']", apiState.empleados, "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-permission-field='employee']", apiState.empleados.filter((item) => item.activo), "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-employee-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
@@ -572,7 +575,16 @@ async function handleLogin(form) {
 }
 
 async function initDashboard() {
-  const data = await apiGet("/api/dashboard/resumen");
+  const dateInput = qs("[data-dashboard-date]");
+  if (dateInput && !dateInput.value) dateInput.value = todayISO();
+  if (dateInput && dateInput.dataset.bound !== "true") {
+    dateInput.dataset.bound = "true";
+    dateInput.addEventListener("change", initDashboard);
+  }
+  const params = new URLSearchParams();
+  if (dateInput?.value) params.set("fecha", dateInput.value);
+  const data = await apiGet(`/api/dashboard/resumen${params.toString() ? `?${params.toString()}` : ""}`);
+  if (dateInput && data.fecha_operativa) dateInput.value = data.fecha_operativa;
   setKpis([
     data.empleados_activos,
     data.turnos_dia,
@@ -584,25 +596,25 @@ async function initDashboard() {
   const tbody = qs("tbody");
   if (tbody) {
     tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
-      const isConflict = normalizeText(item.estado).includes("conflicto");
+      const isConflict = Boolean(item.tiene_conflictos) || normalizeText(item.estado).includes("conflicto");
       const statusClassName = isConflict ? "status-danger" : normalizeText(item.estado).includes("aprobado") ? "status-active" : "status-warning";
       const scheduleHref = item.id_horario ? `/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}` : "/admin/horarios";
       return `
       <tr>
-        <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
+        <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.area)}</td>
         <td class="px-4 py-4 text-slate-600"><span class="block font-semibold text-slate-700">${escapeHtml(item.turno)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.hora_inicio || "")} - ${escapeHtml(item.hora_fin || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${Number(item.cantidad_asignada || 0)}</td>
+        <td class="px-4 py-4 text-slate-600"><span class="block">${escapeHtml(item.empleados_resumen || "")}</span><span class="block text-xs text-slate-500">${escapeHtml(item.cargo || "")}</span></td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.horario || "")}</td>
         <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
         <td class="px-4 py-4">
-          <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+          <button data-shift-view data-name="${escapeAttr(item.empleados_resumen || "")}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
           <a href="${scheduleHref}" class="table-action" aria-label="Ver horario"><span class="material-symbols-outlined text-[20px]">event_note</span></a>
-          ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleado)}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a un empleado disponible del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
+          ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleados_resumen || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a empleados disponibles del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
         </td>
       </tr>
     `;
-    }).join("") || emptyRow(7, data.turnos_hoy_mensaje || "No hay turnos asignados para hoy.");
+    }).join("") || emptyRow(7, data.turnos_hoy_mensaje || "No hay turnos asignados para la fecha seleccionada.");
   }
   const sideCards = qsa(".space-y-6 .soft-card");
   if (sideCards[0]) {
@@ -659,7 +671,7 @@ async function saveUser(button) {
     showToast("Completa usuario, correo, rol y contraseña.", "error");
     return;
   }
-  setLoading(button, true, "Guardando...");
+  setLoading(button, true, "Guardando borrador...");
   try {
     await apiPost("/api/usuarios", payload);
     closeModal(qs("#modal-usuario"));
@@ -1066,45 +1078,92 @@ async function savePreference(button) {
 
 async function initRequirements() {
   await loadCatalogs();
-  const params = new URLSearchParams({ activo: "all" });
-  const selectedDate = getValue("[data-requirement-filter='date']");
-  if (selectedDate) params.set("fecha", selectedDate);
-  const data = await apiGet(`/api/requerimientos?${params.toString()}`);
-  apiState.requerimientos = data.requerimientos || [];
-  renderRequirements(apiState.requerimientos, selectedDate);
+  const params = requirementSummaryParams();
+  const data = await apiGet(`/api/requerimientos/resumen?${params.toString()}`);
+  apiState.requerimientos = (data.resumen || []).flatMap((group) => (
+    (group.detalles || []).map((detail) => ({
+      ...detail,
+      fecha: group.fecha,
+      id_area: group.id_area,
+      area: group.area,
+      id_turno: group.id_turno,
+      turno: group.turno,
+    }))
+  ));
+  setValue("[data-requirement-filter='date_start']", data.fecha_inicio || "");
+  setValue("[data-requirement-filter='date_end']", data.fecha_fin || "");
+  renderRequirementsSummary(data);
 }
 
-function renderRequirements(items, selectedDate = "") {
-  const activeItems = items.filter((item) => item.activo);
+function requirementSummaryParams() {
+  const params = new URLSearchParams();
+  const start = getValue("[data-requirement-filter='date_start']");
+  const end = getValue("[data-requirement-filter='date_end']");
+  const area = getValue("[data-requirement-filter='area']");
+  const shift = getValue("[data-requirement-filter='shift']");
+  if (start && end) {
+    params.set("fecha_inicio", start);
+    params.set("fecha_fin", end);
+  }
+  if (area) params.set("id_area", area);
+  if (shift) params.set("id_turno", shift);
+  return params;
+}
+
+function renderRequirementsSummary(data) {
+  const groups = data.resumen || [];
+  const activeItems = apiState.requerimientos.filter((item) => item.activo);
   const incomplete = activeItems.filter((item) => requirementProblem(item));
   setKpis([
-    activeItems.length,
+    data.total_registros || activeItems.length,
     incomplete.length,
-    incomplete.length,
+    groups.filter((group) => group.total_personal_requerido > 0).length,
     incomplete.length ? "Revisar" : "Correcto",
   ]);
+  setText("[data-requirement-counter]", `${groups.length} grupo(s), ${data.total_registros || 0} cargo(s), ${data.total_personal_requerido || 0} persona(s) requeridas.`);
   const tbody = qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = items.map((item) => {
-    const area = byId(apiState.areas, "id_area", item.id_area);
-    const cargo = byId(apiState.cargos, "id_cargo", item.id_cargo);
-    const turno = byId(apiState.turnos, "id_turno", item.id_turno);
-    const problem = requirementProblem(item);
+  tbody.innerHTML = groups.map((group, index) => {
+    const groupId = `requirement-group-${index}`;
+    const detailRows = (group.detalles || []).map((detail) => {
+      const item = {
+        ...detail,
+        fecha: group.fecha,
+        id_area: group.id_area,
+        id_turno: group.id_turno,
+      };
+      const problem = requirementProblem(item);
+      return `
+        <div data-active="${detail.activo}" class="flex flex-col gap-2 rounded-lg bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="font-bold text-slate-900">${escapeHtml(detail.cargo || "")}: ${Number(detail.cantidad_requerida || 0)}</p>
+            <p class="text-xs font-semibold text-slate-500">${problem ? "Personal insuficiente según catálogo actual" : "Cobertura posible según catálogo actual"}</p>
+          </div>
+          <div class="flex gap-2">
+            <button data-requirement-view data-id="${detail.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${problem ? "report" : "visibility"}</span></button>
+            <button data-requirement-edit data-id="${detail.id_requerimiento}" data-date="${escapeAttr(dateShort(group.fecha))}" data-area="${group.id_area || ""}" data-cargo="${detail.id_cargo}" data-shift="${group.id_turno}" data-minimum="${detail.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status data-entity="requerimiento" data-id="${detail.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
+          </div>
+        </div>
+      `;
+    }).join("");
     return `
-      <tr data-entity="requerimiento" data-id="${item.id_requerimiento}" data-active="${item.activo}" class="${problem ? "bg-amber-50" : ""}">
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(dateShort(item.fecha))}</td>
-        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(area?.nombre || "Todas")}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(cargo?.nombre || "")}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(turno?.nombre || "")}</td>
-        <td class="px-4 py-4 text-slate-600">${item.cantidad_requerida}</td>
+      <tr data-requirement-group-row="${groupId}">
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(dateShort(group.fecha))}</td>
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(group.area || "Todas")}</td>
+        <td class="px-4 py-4 text-slate-600"><span class="block font-semibold">${escapeHtml(group.turno || "")}</span><span class="block text-xs text-slate-500">${escapeHtml(group.hora_inicio || "")} - ${escapeHtml(group.hora_fin || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${Number(group.total_cargos || 0)} cargos</td>
+        <td class="px-4 py-4 text-slate-600">${Number(group.total_personal_requerido || 0)} personas requeridas</td>
+        <td class="px-4 py-4"><span class="status-pill status-active">${escapeHtml(group.estado || "Activo")}</span></td>
         <td class="px-4 py-4">
-          <button data-requirement-view data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${problem ? "report" : "visibility"}</span></button>
-          <button data-requirement-edit data-id="${item.id_requerimiento}" data-date="${escapeAttr(dateShort(item.fecha))}" data-area="${item.id_area || ""}" data-cargo="${item.id_cargo}" data-shift="${item.id_turno}" data-minimum="${item.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-          <button data-toggle-status data-entity="requerimiento" data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
+          <button data-requirement-view data-requirement-group="${groupId}" class="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700" type="button">Ver detalle</button>
         </td>
       </tr>
+      <tr data-requirement-detail="${groupId}" class="hidden bg-slate-50">
+        <td colspan="7" class="px-4 py-4"><div class="grid gap-3 md:grid-cols-2">${detailRows}</div></td>
+      </tr>
     `;
-  }).join("") || emptyRow(6, selectedDate ? `No existen requerimientos configurados para la fecha ${selectedDate}.` : "No existen requerimientos registrados.");
+  }).join("") || emptyRow(7, "No hay requerimientos configurados para el rango seleccionado.");
 }
 
 async function applyRequirementDateFilter() {
@@ -1112,12 +1171,15 @@ async function applyRequirementDateFilter() {
 }
 
 async function clearRequirementDateFilter() {
-  setValue("[data-requirement-filter='date']", "");
+  setValue("[data-requirement-filter='date_start']", "");
+  setValue("[data-requirement-filter='date_end']", "");
+  setValue("[data-requirement-filter='area']", "");
+  setValue("[data-requirement-filter='shift']", "");
   await initRequirements();
 }
 
 async function saveRequirement(button) {
-  setLoading(button, true, "Guardando...");
+  setLoading(button, true, "Guardando borrador...");
   const payload = {
     fecha: getValue("[data-requirement-field='date']"),
     id_area: numberValue("[data-requirement-field='area']") || null,
@@ -1268,6 +1330,7 @@ async function handleAiGeneration(form, triggerButton = null) {
   setLoading(button, true, "Generando...");
   try {
     apiState.aiLastParams = params;
+    apiState.aiLastProposal = null;
     apiState.aiHorarioId = null;
     const data = await apiPost("/api/ia/generar-horario", params, { timeoutMs: 120000 });
     if (placeholder) placeholder.classList.add("hidden");
@@ -1276,6 +1339,7 @@ async function handleAiGeneration(form, triggerButton = null) {
     showToast("Propuesta IA generada correctamente.");
   } catch (error) {
     apiState.aiLastParams = null;
+    apiState.aiLastProposal = null;
     apiState.aiHorarioId = null;
     if (error?.payload?.data?.horario) updateAiExistingNotice(error.payload.data.horario);
     if (result) result.classList.add("hidden");
@@ -1361,7 +1425,12 @@ function renderAiResult(data) {
   const cuposCubiertos = metricas.cupos_cubiertos ?? asignaciones.length;
   const cuposRequeridos = metricas.cupos_requeridos ?? cuposCubiertos;
   const isSaved = Boolean(data.guardado && data.id_horario);
-  if (isSaved) apiState.aiHorarioId = data.id_horario;
+  if (isSaved) {
+    apiState.aiHorarioId = data.id_horario;
+    apiState.aiLastProposal = null;
+  } else {
+    apiState.aiLastProposal = data;
+  }
   if (data.horario_existente?.id_horario) {
     updateAiExistingNotice(data.horario_existente);
   }
@@ -1403,7 +1472,7 @@ function renderAiResult(data) {
 }
 
 async function saveAiProposal(button) {
-  if (!apiState.aiLastParams) {
+  if (!apiState.aiLastParams || !apiState.aiLastProposal) {
     const message = "Primero genera una propuesta IA para poder guardarla.";
     showAiError(message);
     showToast(message);
@@ -1412,13 +1481,17 @@ async function saveAiProposal(button) {
   showAiError("");
   setLoading(button, true, "Guardando...");
   try {
-    const data = await apiPost("/api/ia/generar-horario", {
-      ...apiState.aiLastParams,
-      guardar_resultado: true,
+    const data = await apiPost("/api/ia/guardar-borrador", {
+      fecha_inicio: apiState.aiLastProposal.fecha_inicio,
+      fecha_fin: apiState.aiLastProposal.fecha_fin,
+      id_area: apiState.aiLastProposal.id_area,
+      asignaciones: apiState.aiLastProposal.asignaciones || [],
+      metricas: apiState.aiLastProposal.metricas || {},
+      conflictos: apiState.aiLastProposal.conflictos || [],
     }, { timeoutMs: 120000 });
     renderAiResult(data);
     await loadAiGenerations();
-    showToast("Horario generado y guardado correctamente.");
+    showToast("Borrador guardado correctamente.");
   } catch (error) {
     if (error?.payload?.data?.horario) updateAiExistingNotice(error.payload.data.horario);
     showAiError(aiErrorMessage(error));
@@ -2259,6 +2332,10 @@ function showConflictDetail(button) {
 }
 
 function showRequirementDetail(button) {
+  if (button.dataset.requirementGroup) {
+    toggleRequirementGroupDetail(button);
+    return;
+  }
   const item = byId(apiState.requerimientos || [], "id_requerimiento", Number(button.dataset.id));
   if (!item) return;
   const area = byId(apiState.areas, "id_area", item.id_area);
@@ -2279,6 +2356,14 @@ function showRequirementDetail(button) {
   );
   setText("[data-requirement-detail='recommendation']", "Revisar empleados activos, cargo, área o cantidad mínima antes de generar el horario.");
   openPanel("panel-requerimiento-problema");
+}
+
+function toggleRequirementGroupDetail(button) {
+  const id = button.dataset.requirementGroup;
+  const row = qs(`[data-requirement-detail='${CSS.escape(id)}']`);
+  if (!row) return;
+  const hidden = row.classList.toggle("hidden");
+  button.textContent = hidden ? "Ver detalle" : "Ocultar detalle";
 }
 
 function initPasswordToggle() {

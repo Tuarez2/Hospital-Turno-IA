@@ -40,6 +40,16 @@ def generar_horario():
     return IaController.generar_horario(data)
 
 
+@ia_bp.route("/guardar-borrador", methods=["POST"])
+@active_user_required
+@admin_required
+def guardar_borrador():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return IaController.guardar_borrador(data)
+
+
 @ia_bp.route("/estado", methods=["GET"])
 @active_user_required
 @admin_required

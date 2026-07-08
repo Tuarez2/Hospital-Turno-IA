@@ -4,6 +4,7 @@ import unittest
 import json
 from datetime import date, time
 from decimal import Decimal
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -603,6 +604,54 @@ class IaHorariosApiTestCase(unittest.TestCase):
             "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK",
         )
         self.assertIn("id_horario", segundo.get_json()["data"])
+
+    def test_guardar_borrador_usa_propuesta_sin_regenerar_y_registra_trazabilidad(self):
+        self._requerimiento()
+        preview = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=False),
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        propuesta = preview.get_json()["data"]
+
+        with patch.object(
+            HorarioIaService,
+            "generar_poblacion_inicial",
+            side_effect=AssertionError("No debe regenerar al guardar"),
+        ):
+            response = self.client.post(
+                "/api/ia/guardar-borrador",
+                json={
+                    "fecha_inicio": propuesta["fecha_inicio"],
+                    "fecha_fin": propuesta["fecha_fin"],
+                    "id_area": propuesta["id_area"],
+                    "asignaciones": propuesta["asignaciones"],
+                    "metricas": propuesta["metricas"],
+                    "conflictos": propuesta["conflictos"],
+                },
+            )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+        data = response.get_json()["data"]
+        self.assertTrue(data["guardado"])
+        self.assertIn("guardado_ms", data["tiempos"])
+        self.assertEqual(Horario.query.count(), 1)
+        self.assertEqual(
+            HorarioDetalle.query.filter_by(id_horario=data["id_horario"]).count(),
+            len(propuesta["asignaciones"]),
+        )
+        self.assertEqual(GeneracionIA.query.count(), 2)
+
+        duplicado = self.client.post(
+            "/api/ia/guardar-borrador",
+            json={
+                "fecha_inicio": propuesta["fecha_inicio"],
+                "fecha_fin": propuesta["fecha_fin"],
+                "id_area": propuesta["id_area"],
+                "asignaciones": propuesta["asignaciones"],
+            },
+        )
+        self.assertEqual(duplicado.status_code, 409)
 
     def test_misma_semana_en_area_diferente_no_bloquea(self):
         self._requerimiento()
