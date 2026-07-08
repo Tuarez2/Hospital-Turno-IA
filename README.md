@@ -269,7 +269,8 @@ python scripts/create_admin.py
 Cargar datos iniciales realistas para desarrollo académico:
 
 ```bash
-python scripts/seed_initial_data.py
+python scripts/seed_initial_data.py --fecha-inicio 2026-07-07
+python scripts/check_seed_coverage.py --fecha-inicio 2026-07-07
 ```
 
 Por defecto, `scripts/seed_initial_data.py` carga requerimientos académicos
@@ -286,8 +287,11 @@ Si existe una base local con registros simulados antiguos, limpiarlos antes de
 cargar los datos iniciales:
 
 ```bash
+python scripts/create_admin.py
 python scripts/clean_demo_data.py
-python scripts/seed_initial_data.py
+python scripts/seed_initial_data.py --fecha-inicio 2026-07-07
+python scripts/check_seed_coverage.py --fecha-inicio 2026-07-07
+python app.py
 ```
 
 `database/schema.sql` queda como referencia SQL del esquema vigente. Para la
@@ -304,9 +308,16 @@ aplicación Flask, el flujo recomendado para crear o actualizar la estructura es
 - Turnos base: Mañana, Tarde, Noche.
 
 `scripts/seed_initial_data.py` crea datos ficticios y realistas para entorno
-local/académico: empleados, usuarios asociados, requerimientos,
-disponibilidades, preferencias y permisos. Estos datos no son un modo demo y no
-se cargan automáticamente; sólo se insertan al ejecutar el script.
+local/académico: 100 empleados con usuario asociado, 357 requerimientos para
+una semana completa, pocas disponibilidades/preferencias y 2 permisos aprobados
+intencionales para validar restricciones. Estos datos no son un modo demo y no
+se cargan automáticamente; sólo se insertan al ejecutar el script. El script es
+idempotente: usa correo, cédula, nombres de catálogo y la combinación fecha +
+área + turno + cargo para actualizar sin duplicar.
+
+`scripts/check_seed_coverage.py` revisa el escenario sin modificar datos y
+clasifica la semana como `APTO PARA GENERACIÓN`,
+`RIESGO DE COBERTURA PARCIAL` o `INSUFICIENTE`.
 
 La documentación técnica del algoritmo principal está en
 `docs/ia_algoritmo_genetico.md`. El flujo principal de exposición usa

@@ -1,5 +1,7 @@
 import json
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
@@ -48,64 +50,66 @@ class GeneracionIA(db.Model):
     def _json_or_none(value):
         if not value:
             return None
+        if isinstance(value, (dict, list, int, float, bool)):
+            return value
         try:
             return json.loads(value)
         except (TypeError, ValueError):
             return value
+
+    @staticmethod
+    def _decimal_or_none(value):
+        try:
+            return float(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _iso_or_none(value):
+        if value is None:
+            return None
+        return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+    def _relation_attr(self, relation_name, attr_name):
+        try:
+            relation = getattr(self, relation_name, None)
+            return getattr(relation, attr_name, None) if relation else None
+        except (AttributeError, SQLAlchemyError, Exception):
+            return None
 
     def to_dict(self, incluir_resultado=True):
         data = {
             "id_generacion": self.id_generacion,
             "id_usuario": self.id_usuario,
             "id_area": self.id_area,
-            "area_nombre": self.area.nombre if self.area else None,
+            "area_nombre": self._relation_attr("area", "nombre"),
             "id_horario": self.id_horario,
+            "horario_nombre": self._relation_attr("horario", "nombre"),
+            "usuario_nombre": self._relation_attr("usuario", "nombre_usuario"),
             "algoritmo": self.algoritmo,
-            "fecha_inicio": (
-                self.fecha_inicio.isoformat() if self.fecha_inicio else None
-            ),
-            "fecha_fin": self.fecha_fin.isoformat() if self.fecha_fin else None,
+            "fecha_inicio": self._iso_or_none(self.fecha_inicio),
+            "fecha_fin": self._iso_or_none(self.fecha_fin),
             "estado": self.estado,
-            "fitness": (
-                float(self.fitness) if self.fitness is not None else None
-            ),
-            "fitness_final": (
-                float(self.fitness_final)
-                if self.fitness_final is not None
-                else None
-            ),
-            "cobertura_porcentaje": (
-                float(self.cobertura_porcentaje)
-                if self.cobertura_porcentaje is not None
-                else None
+            "fitness": self._decimal_or_none(self.fitness),
+            "fitness_final": self._decimal_or_none(self.fitness_final),
+            "cobertura_porcentaje": self._decimal_or_none(
+                self.cobertura_porcentaje
             ),
             "total_empleados": self.total_empleados,
             "total_turnos": self.total_turnos,
             "total_requerimientos": self.total_requerimientos,
             "total_asignaciones": self.total_asignaciones,
             "total_conflictos": self.total_conflictos,
-            "tiempo_ejecucion_seg": (
-                float(self.tiempo_ejecucion_seg)
-                if self.tiempo_ejecucion_seg is not None
-                else None
+            "tiempo_ejecucion_seg": self._decimal_or_none(
+                self.tiempo_ejecucion_seg
             ),
             "tiempo_ejecucion_ms": self.tiempo_ejecucion_ms,
-            "fecha_generacion": (
-                self.fecha_generacion.isoformat()
-                if self.fecha_generacion
-                else None
-            ),
+            "fecha_generacion": self._iso_or_none(self.fecha_generacion),
             "mensaje": self.mensaje,
             "observaciones": self.observaciones,
             "parametros": self._json_or_none(self.parametros),
-            "fecha_creacion": (
-                self.fecha_creacion.isoformat() if self.fecha_creacion else None
-            ),
-            "fecha_actualizacion": (
-                self.fecha_actualizacion.isoformat()
-                if self.fecha_actualizacion
-                else None
-            ),
+            "fecha_creacion": self._iso_or_none(self.fecha_creacion),
+            "fecha_actualizacion": self._iso_or_none(self.fecha_actualizacion),
         }
         if incluir_resultado:
             data["resultado"] = self._json_or_none(self.resultado)

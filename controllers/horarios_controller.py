@@ -103,7 +103,7 @@ class HorariosController:
                 id_horario, current_user.id_usuario
             )
             return success_response(
-                "Horario eliminado/cancelado correctamente",
+                "Horario anulado correctamente",
                 horario.to_dict(),
                 200,
             )

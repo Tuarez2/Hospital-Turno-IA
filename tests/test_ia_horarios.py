@@ -301,6 +301,42 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertNotIn("password", json.dumps(parametros).lower())
         self.assertFalse(resultado["guardado"])
 
+    def test_historial_generaciones_vacio_devuelve_lista_sin_error(self):
+        response = self.client.get("/api/ia/generaciones")
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["generaciones"], [])
+        self.assertEqual(data["total"], 0)
+
+    def test_historial_generaciones_serializa_nulos_y_json_antiguo(self):
+        generacion = GeneracionIA(
+            id_usuario=None,
+            id_area=None,
+            id_horario=None,
+            algoritmo="LegacyScheduler",
+            fecha_inicio=None,
+            fecha_fin=None,
+            parametros="{json invalido",
+            resultado="resultado plano antiguo",
+            fecha_generacion=date(2026, 7, 1),
+            estado="FALLIDA",
+            mensaje=None,
+        )
+        db.session.add(generacion)
+        db.session.commit()
+
+        response = self.client.get("/api/ia/generaciones")
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        item = response.get_json()["data"]["generaciones"][0]
+        self.assertIsNone(item["id_usuario"])
+        self.assertIsNone(item["id_area"])
+        self.assertIsNone(item["id_horario"])
+        self.assertIsNone(item["area_nombre"])
+        self.assertEqual(item["parametros"], "{json invalido")
+        self.assertNotIn("resultado", item)
+
     def test_registra_generacion_fallida_por_falta_de_requerimientos(self):
         response = self.client.post("/api/ia/generar-horario", json=self._body())
 

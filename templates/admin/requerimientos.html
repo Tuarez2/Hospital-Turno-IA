@@ -7,7 +7,7 @@
 {% extends "layouts/base_admin.html" %}
 {% block content %}
 <section class="mb-6 grid gap-4 md:grid-cols-4">
-  {% for label, value, icon in [("Requerimientos activos", "0", "local_hospital"), ("Incompletos", "0", "rule"), ("Turnos críticos", "0", "warning"), ("Estado", "Sin datos", "verified")] %}
+  {% for label, value, icon in [("Grupos de cobertura", "0", "local_hospital"), ("Cargos configurados", "0", "rule"), ("Personal requerido", "0", "groups"), ("Pendientes de revisión", "0", "verified")] %}
   <article class="soft-card rounded-xl p-4">
     <div class="flex items-center justify-between"><p class="text-sm font-bold text-slate-500">{{ label }}</p><span class="material-symbols-outlined text-blue-600">{{ icon }}</span></div>
     <p class="mt-3 text-2xl font-extrabold text-slate-950">{{ value }}</p>
@@ -48,6 +48,9 @@
         <tr><td class="px-4 py-4 text-center text-sm font-semibold text-slate-500" colspan="7">No hay requerimientos configurados para el rango seleccionado.</td></tr>
       </tbody>
     </table>
+  </div>
+  <div data-requirement-more-wrap class="mt-4 hidden justify-center">
+    <button data-requirement-show-more class="rounded-lg border border-blue-200 px-4 py-2 text-sm font-bold text-blue-700" type="button">Ver más</button>
   </div>
 </article>
 <div id="modal-requerimiento" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">

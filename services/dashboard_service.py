@@ -374,7 +374,10 @@ class DashboardService:
         if not requeridos_hoy and not asignados_hoy:
             return "sin_datos", "No hay datos suficientes para evaluar conflictos."
         if conflictos:
-            return "detectados", f"Se detectaron {conflictos} conflicto(s) con los datos actuales."
+            faltantes = max(0, int(requeridos_hoy or 0) - int(asignados_hoy or 0))
+            if faltantes:
+                return "detectados", f"{faltantes} cupos pendientes por cubrir con los datos actuales."
+            return "detectados", f"{conflictos} situaciones operativas pendientes de revisión."
         return "sin_conflictos", "Sin conflictos detectados con los datos actuales."
 
     @staticmethod
@@ -389,7 +392,7 @@ class DashboardService:
         if cobertura_mensaje:
             alertas.append(cobertura_mensaje)
         if not alertas:
-            alertas.append("Operación sin alertas críticas registradas.")
+            alertas.append("Operación sin pendientes relevantes registrados.")
         return alertas
 
     @staticmethod
@@ -411,8 +414,8 @@ class DashboardService:
             )
         if conflictos:
             return (
-                f"La cobertura actual es {cobertura_actual}% y se detectaron "
-                f"{conflictos} conflicto(s) operativos."
+                f"La cobertura actual es {cobertura_actual}% y hay "
+                f"{conflictos} situación(es) operativas pendientes de revisión."
             )
         return "Los requerimientos de hoy están cubiertos con asignaciones reales."
 

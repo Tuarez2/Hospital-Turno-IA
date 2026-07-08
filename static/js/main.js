@@ -364,6 +364,10 @@ const apiState = {
   scheduleAction: "draft",
   conflictResolution: null,
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
+  usersFilter: { search: "", role: "", status: "" },
+  requirementsVisible: 10,
+  requirementsLastData: null,
+  scheduleFilters: { area: "", status: "", week: "" },
 };
 
 document.addEventListener("submit", (event) => {
@@ -377,7 +381,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-requirement-show-more], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -416,6 +420,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-requirement-save]")) saveRequirement(button);
   if (button.matches("[data-requirement-filter-apply]")) applyRequirementDateFilter();
   if (button.matches("[data-requirement-filter-clear]")) clearRequirementDateFilter();
+  if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
   if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
   if (button.matches("[data-permission-save]")) savePermission(button);
   if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
@@ -530,6 +535,8 @@ function fillCatalogSelects() {
   fillSelect("[data-employee-filter='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-ai-area]", aiCatalogAreas(), "id_area", "nombre");
   fillSelect("[data-user-field='role']", apiState.roles.filter((item) => item.activo && item.nombre !== "Empleado"), "id_rol", "nombre");
+  fillSelect("[data-user-filter='role']", apiState.roles, "id_rol", "nombre", true);
+  fillSelect("[data-schedule-filter='area']", apiState.areas, "id_area", "nombre", true);
 }
 
 function aiCatalogAreas() {
@@ -593,29 +600,7 @@ async function initDashboard() {
       : `${data.cobertura_actual}%`,
     data.conflictos,
   ]);
-  const tbody = qs("tbody");
-  if (tbody) {
-    tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
-      const isConflict = Boolean(item.tiene_conflictos) || normalizeText(item.estado).includes("conflicto");
-      const statusClassName = isConflict ? "status-danger" : normalizeText(item.estado).includes("aprobado") ? "status-active" : "status-warning";
-      const scheduleHref = item.id_horario ? `/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}` : "/admin/horarios";
-      return `
-      <tr>
-        <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.area)}</td>
-        <td class="px-4 py-4 text-slate-600"><span class="block font-semibold text-slate-700">${escapeHtml(item.turno)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.hora_inicio || "")} - ${escapeHtml(item.hora_fin || "")}</span></td>
-        <td class="px-4 py-4 text-slate-600">${Number(item.cantidad_asignada || 0)}</td>
-        <td class="px-4 py-4 text-slate-600"><span class="block">${escapeHtml(item.empleados_resumen || "")}</span><span class="block text-xs text-slate-500">${escapeHtml(item.cargo || "")}</span></td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.horario || "")}</td>
-        <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
-        <td class="px-4 py-4">
-          <button data-shift-view data-name="${escapeAttr(item.empleados_resumen || "")}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
-          <a href="${scheduleHref}" class="table-action" aria-label="Ver horario"><span class="material-symbols-outlined text-[20px]">event_note</span></a>
-          ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleados_resumen || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a empleados disponibles del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
-        </td>
-      </tr>
-    `;
-    }).join("") || emptyRow(7, data.turnos_hoy_mensaje || "No hay turnos asignados para la fecha seleccionada.");
-  }
+  renderDashboardShifts(data.turnos_hoy || [], data.turnos_hoy_mensaje || "No hay turnos asignados para la fecha seleccionada.");
   const sideCards = qsa(".space-y-6 .soft-card");
   if (sideCards[0]) {
     const summary = qs("p.mt-3", sideCards[0]);
@@ -625,14 +610,62 @@ async function initDashboard() {
   if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.resumen_operativo || []).map((item) => `<p><strong>${escapeHtml(item.etiqueta || item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay indicadores operativos disponibles.");
 }
 
+function renderDashboardShifts(items, emptyMessage) {
+  const container = qs("[data-dashboard-shifts]");
+  if (!container) return;
+  if (!items.length) {
+    container.innerHTML = emptyState(emptyMessage || "No hay turnos asignados para la fecha seleccionada.");
+    return;
+  }
+  container.innerHTML = items.map((item) => {
+    const isConflict = Boolean(item.tiene_conflictos) || normalizeText(item.estado).includes("conflicto");
+    const statusClassName = isConflict ? "status-danger" : normalizeText(item.estado).includes("aprobado") ? "status-active" : "status-warning";
+    const scheduleHref = item.id_horario ? `/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}` : "/admin/horarios";
+    const empleados = dashboardVisibleEmployees(item);
+    return `
+      <article class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p class="text-base font-extrabold text-slate-950">${escapeHtml(item.area || "Sin área")} · ${escapeHtml(item.turno || "Sin turno")} · ${escapeHtml(item.hora_inicio || "")} - ${escapeHtml(item.hora_fin || "")}</p>
+            <p class="mt-1 text-sm font-bold text-slate-700">${Number(item.cantidad_asignada || 0)} asignados</p>
+            <p class="mt-1 text-sm text-slate-600">${escapeHtml(empleados)}</p>
+            <p class="mt-1 text-xs font-semibold text-slate-500">Cargos: ${escapeHtml(formatCargoSummary(item.cargo || ""))}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span data-shift-status class="status-pill ${statusClassName}">Estado: ${escapeHtml(item.estado || "Sin estado")}</span>
+            <button data-shift-view data-name="${escapeAttr(empleados)}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button" title="Ver resumen"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+            <a href="${scheduleHref}" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" aria-label="Ver horario"><span class="material-symbols-outlined text-[18px]">event_note</span>Ver horario</a>
+            ${isConflict ? `<button data-conflict-open data-conflict="Revisión pendiente en ${escapeAttr(item.area)}" data-employee="${escapeAttr(empleados || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de aprobar el horario.")}" data-suggestion="Revisar disponibilidad y requerimientos del área ${escapeAttr(item.area)}." class="table-action" type="button" title="Revisar"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function dashboardVisibleEmployees(item) {
+  const empleados = Array.isArray(item.empleados)
+    ? item.empleados.map((empleado) => empleado.nombre).filter(Boolean)
+    : [];
+  if (!empleados.length) return item.empleados_resumen || "Sin empleados asignados";
+  if (empleados.length <= 3) return empleados.join(", ");
+  return `${empleados.slice(0, 3).join(", ")} y ${empleados.length - 3} más`;
+}
+
+function formatCargoSummary(value) {
+  return String(value || "Sin cargos registrados").replaceAll(":", "");
+}
+
 async function initUsers() {
   await loadCatalogs();
+  initUserFilters();
   const data = await apiGet("/api/usuarios");
   apiState.usuarios = data.usuarios || [];
   renderUsers();
 }
 
 function renderUsers() {
+  const usuarios = filteredUsers();
   setKpis([
     apiState.usuarios.filter((item) => item.activo).length,
     apiState.usuarios.filter((item) => item.rol?.nombre === "Administrador").length,
@@ -641,22 +674,59 @@ function renderUsers() {
   ]);
   const tbody = qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = apiState.usuarios.map((usuario) => {
-    const employeeText = usuario.empleado?.nombre_completo || "Sin ficha asociada";
+  tbody.innerHTML = usuarios.map((usuario) => {
+    const employeeText = usuario.empleado?.nombre_completo || "";
+    const isSystemAccount = !usuario.empleado && usuario.rol?.nombre === "Administrador";
     return `
       <tr data-id="${usuario.id_usuario}" data-active="${usuario.activo}">
         <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(usuario.nombre_usuario)}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(usuario.correo)}</td>
         <td class="px-4 py-4"><span class="status-pill status-info">${escapeHtml(usuario.rol?.nombre || "")}</span></td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(employeeText)}</td>
+        <td class="px-4 py-4 text-slate-600">${employeeText ? escapeHtml(employeeText) : `<span class="status-pill ${isSystemAccount ? "status-info" : "status-warning"}">${isSystemAccount ? "Cuenta del sistema" : "Sin ficha asociada"}</span>`}</td>
         <td class="px-4 py-4">${statusPill(usuario.activo)}</td>
         <td class="px-4 py-4">
-          <button data-user-reset-open data-id="${usuario.id_usuario}" data-name="${escapeAttr(usuario.nombre_usuario)}" class="table-action" type="button" aria-label="Resetear contraseña"><span class="material-symbols-outlined text-[20px]">key</span></button>
-          <button data-user-toggle data-id="${usuario.id_usuario}" data-active="${usuario.activo}" class="table-action" type="button" aria-label="${usuario.activo ? "Desactivar" : "Activar"} usuario"><span class="material-symbols-outlined text-[20px]">${usuario.activo ? "toggle_on" : "toggle_off"}</span></button>
+          <button data-user-reset-open data-id="${usuario.id_usuario}" data-name="${escapeAttr(usuario.nombre_usuario)}" class="table-action" type="button" title="Resetear contraseña" aria-label="Resetear contraseña"><span class="material-symbols-outlined text-[20px]">key</span></button>
+          <button data-user-toggle data-id="${usuario.id_usuario}" data-active="${usuario.activo}" class="table-action" type="button" title="${usuario.activo ? "Desactivar usuario" : "Activar usuario"}" aria-label="${usuario.activo ? "Desactivar" : "Activar"} usuario"><span class="material-symbols-outlined text-[20px]">${usuario.activo ? "toggle_on" : "toggle_off"}</span></button>
         </td>
       </tr>
     `;
-  }).join("") || emptyRow(6, "No hay usuarios registrados.");
+  }).join("") || emptyRow(6, "No hay usuarios para los filtros seleccionados.");
+}
+
+function initUserFilters() {
+  const search = qs("[data-user-search]");
+  if (search && search.dataset.bound !== "true") {
+    search.dataset.bound = "true";
+    search.addEventListener("input", () => {
+      apiState.usersFilter.search = search.value;
+      renderUsers();
+    });
+  }
+  qsa("[data-user-filter]").forEach((select) => {
+    if (select.dataset.bound === "true") return;
+    select.dataset.bound = "true";
+    select.addEventListener("change", () => {
+      apiState.usersFilter[select.dataset.userFilter] = select.value;
+      renderUsers();
+    });
+  });
+}
+
+function filteredUsers() {
+  const search = normalizeText(apiState.usersFilter.search || "");
+  return apiState.usuarios.filter((usuario) => {
+    const empleado = usuario.empleado?.nombre_completo || "";
+    const text = normalizeText([
+      usuario.nombre_usuario,
+      usuario.correo,
+      usuario.rol?.nombre,
+      empleado,
+    ].join(" "));
+    const matchesSearch = !search || text.includes(search);
+    const matchesRole = !apiState.usersFilter.role || Number(usuario.id_rol) === Number(apiState.usersFilter.role);
+    const matchesStatus = !apiState.usersFilter.status || (apiState.usersFilter.status === "activo" ? usuario.activo : !usuario.activo);
+    return matchesSearch && matchesRole && matchesStatus;
+  });
 }
 
 async function saveUser(button) {
@@ -834,6 +904,7 @@ async function saveCargo(button) {
 async function initTurnos() {
   await loadCatalogs();
   renderTurnos();
+  renderTurnosCycle();
 }
 
 function renderTurnos() {
@@ -859,6 +930,28 @@ function renderTurnos() {
       </div>
     </article>
   `).join("") || emptyState("No hay registros disponibles");
+}
+
+function renderTurnosCycle() {
+  const cycle = qs("[data-turno-cycle]");
+  if (!cycle) return;
+  const activos = apiState.turnos
+    .filter((turno) => turno.activo)
+    .sort((a, b) => timeShort(a.hora_inicio).localeCompare(timeShort(b.hora_inicio)));
+  if (!activos.length) {
+    cycle.innerHTML = `<p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500 sm:col-span-3">No hay turnos activos configurados.</p>`;
+    return;
+  }
+  cycle.innerHTML = activos.map((turno, index) => `
+    <div class="rounded-xl border border-slate-100 bg-white p-4">
+      <div class="flex items-center justify-between gap-3">
+        <span class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-sm font-extrabold text-blue-700">${index + 1}</span>
+        ${turno.cruza_medianoche ? `<span class="status-pill status-warning">Cruza medianoche</span>` : `<span class="status-pill status-active">Activo</span>`}
+      </div>
+      <p class="mt-3 text-base font-extrabold text-slate-950">${escapeHtml(turno.nombre)}</p>
+      <p class="mt-1 text-sm font-semibold text-slate-600">${timeShort(turno.hora_inicio)} - ${timeShort(turno.hora_fin)}</p>
+    </div>
+  `).join("");
 }
 
 async function saveTurno(button) {
@@ -1112,18 +1205,25 @@ function requirementSummaryParams() {
 
 function renderRequirementsSummary(data) {
   const groups = data.resumen || [];
+  apiState.requirementsLastData = data;
   const activeItems = apiState.requerimientos.filter((item) => item.activo);
   const incomplete = activeItems.filter((item) => requirementProblem(item));
   setKpis([
-    data.total_registros || activeItems.length,
-    incomplete.length,
     groups.filter((group) => group.total_personal_requerido > 0).length,
-    incomplete.length ? "Revisar" : "Correcto",
+    data.total_registros || activeItems.length,
+    data.total_personal_requerido || 0,
+    incomplete.length,
   ]);
-  setText("[data-requirement-counter]", `${groups.length} grupo(s), ${data.total_registros || 0} cargo(s), ${data.total_personal_requerido || 0} persona(s) requeridas.`);
+  const visibleGroups = groups.slice(0, apiState.requirementsVisible);
+  setText("[data-requirement-counter]", `${groups.length} grupo(s) de cobertura, ${data.total_registros || 0} cargo(s), ${data.total_personal_requerido || 0} persona(s) requeridas.`);
+  const moreWrap = qs("[data-requirement-more-wrap]");
+  const moreButton = qs("[data-requirement-show-more]");
+  if (moreWrap) moreWrap.classList.toggle("hidden", groups.length <= apiState.requirementsVisible);
+  if (moreWrap) moreWrap.classList.toggle("flex", groups.length > apiState.requirementsVisible);
+  if (moreButton) moreButton.textContent = `Ver más (${Math.max(0, groups.length - apiState.requirementsVisible)} restantes)`;
   const tbody = qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = groups.map((group, index) => {
+  tbody.innerHTML = visibleGroups.map((group, index) => {
     const groupId = `requirement-group-${index}`;
     const detailRows = (group.detalles || []).map((detail) => {
       const item = {
@@ -1166,11 +1266,18 @@ function renderRequirementsSummary(data) {
   }).join("") || emptyRow(7, "No hay requerimientos configurados para el rango seleccionado.");
 }
 
+function showMoreRequirements() {
+  apiState.requirementsVisible += 10;
+  if (apiState.requirementsLastData) renderRequirementsSummary(apiState.requirementsLastData);
+}
+
 async function applyRequirementDateFilter() {
+  apiState.requirementsVisible = 10;
   await initRequirements();
 }
 
 async function clearRequirementDateFilter() {
+  apiState.requirementsVisible = 10;
   setValue("[data-requirement-filter='date_start']", "");
   setValue("[data-requirement-filter='date_end']", "");
   setValue("[data-requirement-filter='area']", "");
@@ -1309,11 +1416,6 @@ async function refreshAiStatus() {
   try {
     const data = await apiGet(`/api/ia/estado${query}`);
     updateAiExistingNotice(data.horario_existente);
-    const placeholder = qs("[data-ai-placeholder]");
-    if (placeholder) {
-      const detail = qs("p.mt-1", placeholder);
-      if (detail) detail.textContent = aiStatusMessage(data);
-    }
   } catch (error) {
     showAiError(aiErrorMessage(error));
   }
@@ -1322,12 +1424,18 @@ async function refreshAiStatus() {
 async function handleAiGeneration(form, triggerButton = null) {
   if (!form) return;
   const button = triggerButton || qs("[data-ai-button]", form) || qs("[data-ai-run]");
+  if (button?.disabled) return;
   const result = qs("[data-ai-result]");
   const placeholder = qs("[data-ai-placeholder]");
+  const progress = qs("[data-ai-progress]");
   const params = buildAiParams(form, false);
   if (!params) return;
   showAiError("");
   setLoading(button, true, "Generando...");
+  if (progress) {
+    progress.textContent = "Generando propuesta, esto puede tardar unos segundos...";
+    progress.classList.remove("hidden");
+  }
   try {
     apiState.aiLastParams = params;
     apiState.aiLastProposal = null;
@@ -1336,7 +1444,7 @@ async function handleAiGeneration(form, triggerButton = null) {
     if (placeholder) placeholder.classList.add("hidden");
     renderAiResult(data);
     await loadAiGenerations();
-    showToast("Propuesta IA generada correctamente.");
+    showToast(data.mensaje || "Propuesta IA generada correctamente.");
   } catch (error) {
     apiState.aiLastParams = null;
     apiState.aiLastProposal = null;
@@ -1346,6 +1454,7 @@ async function handleAiGeneration(form, triggerButton = null) {
     if (placeholder) placeholder.classList.remove("hidden");
     showAiError(aiErrorMessage(error));
   } finally {
+    if (progress) progress.classList.add("hidden");
     setLoading(button, false);
   }
 }
@@ -1374,6 +1483,8 @@ function buildAiParams(form, guardarResultado) {
     generaciones: 15,
     probabilidad_mutacion: 0.1,
     elite_size: 2,
+    max_runtime_seconds: 25,
+    early_stop_generations: 8,
     semilla_random: Math.floor(Math.random() * 1000000),
   };
 }
@@ -1447,7 +1558,10 @@ function renderAiResult(data) {
 
   const message = qs("[data-ai-message]", result);
   if (message) {
-    message.textContent = isSaved
+    const stateText = data.estado ? `Estado: ${data.estado}. ` : "";
+    message.textContent = data.mensaje
+      ? `${stateText}${data.mensaje}`
+      : isSaved
       ? `Horario guardado correctamente. ID ${data.id_horario}.`
       : conflictosTotal === 0
         ? "La IA generó una propuesta sin conflictos críticos detectados. Revisa las métricas y guarda el horario cuando estés conforme."
@@ -1515,13 +1629,13 @@ function viewExistingAiSchedule() {
 
 async function cancelExistingAiSchedule(button) {
   if (!apiState.aiExistingHorarioId) return;
-  if (!window.confirm("¿Deseas eliminar/cancelar este horario existente?")) return;
+  if (!window.confirm("¿Confirmas que deseas anular este horario existente?")) return;
   setLoading(button, true, "Cancelando...");
   try {
     await apiPatch(`/api/horarios/${apiState.aiExistingHorarioId}/cancelar`, {});
     apiState.aiExistingHorarioId = null;
     updateAiExistingNotice(null);
-    showToast("Horario eliminado/cancelado correctamente.");
+    showToast("Horario anulado correctamente.");
     await refreshAiStatus();
   } finally {
     setLoading(button, false);
@@ -1535,7 +1649,7 @@ function updateAiExistingNotice(horario) {
   box.classList.toggle("hidden", !apiState.aiExistingHorarioId);
   const text = qs("[data-ai-existing-text]", box);
   if (text && horario) {
-    text.textContent = "Ya existe un horario para esta área y semana. Ver horario existente o eliminarlo para generar uno nuevo.";
+    text.textContent = "Ya existe un horario para esta área y semana. Puedes verlo o anularlo para generar uno nuevo.";
   }
   const cancelButton = qs("[data-ai-existing-cancel]", box);
   if (cancelButton) {
@@ -1687,7 +1801,7 @@ function renderAiGenerations(items) {
   const tbody = qs("[data-ai-history-body]");
   if (!tbody) return;
   if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No existen generaciones registradas.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No existen generaciones IA registradas todavía.</td></tr>`;
     return;
   }
   tbody.innerHTML = items.map((item) => `
@@ -1743,6 +1857,8 @@ function formatDurationMs(value) {
 }
 
 async function initSchedules() {
+  await loadCatalogs();
+  initScheduleFilters();
   const idHorario = scheduleIdFromQuery();
   if (idHorario) {
     const data = await apiGet(`/api/horarios/${idHorario}`);
@@ -1751,9 +1867,36 @@ async function initSchedules() {
     return;
   }
 
-  const data = await apiGet("/api/horarios?activo=all");
+  const query = scheduleListQuery();
+  const data = await apiGet(`/api/horarios?${query.toString()}`);
   apiState.horarioId = null;
   renderSchedulesList(data.horarios || []);
+}
+
+function initScheduleFilters() {
+  qsa("[data-schedule-filter]").forEach((input) => {
+    if (input.dataset.bound === "true") return;
+    input.dataset.bound = "true";
+    input.addEventListener("change", async () => {
+      apiState.scheduleFilters[input.dataset.scheduleFilter] = input.value;
+      await initSchedules();
+    });
+  });
+}
+
+function scheduleListQuery() {
+  const params = new URLSearchParams({ activo: "all" });
+  const area = getValue("[data-schedule-filter='area']");
+  const status = getValue("[data-schedule-filter='status']");
+  const week = getValue("[data-schedule-filter='week']");
+  if (area) params.set("id_area", area);
+  if (status) params.set("estado", status);
+  const range = weekToDateRange(week);
+  if (range) {
+    params.set("fecha_inicio", range.fecha_inicio);
+    params.set("fecha_fin", range.fecha_fin);
+  }
+  return params;
 }
 
 function renderStoredSchedule(data) {
@@ -1778,6 +1921,7 @@ function renderStoredSchedule(data) {
   const cancelButton = qs("[data-cancel-schedule]:not([data-id])");
   if (cancelButton) {
     const canCancel = ["GENERADO", "APROBADO"].includes(data.estado);
+    cancelButton.dataset.status = data.estado || "";
     cancelButton.disabled = !canCancel;
     cancelButton.classList.toggle("hidden", !canCancel);
   }
@@ -1816,7 +1960,7 @@ function renderSchedulesList(items) {
             <span class="material-symbols-outlined text-[18px]">visibility</span>
             Ver detalle
           </a>
-          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">delete</span>Eliminar</button>` : ""}
+          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
         </td>
       </tr>
     `;
@@ -1859,9 +2003,13 @@ function renderScheduleConflicts(conflictos) {
 async function cancelSchedule(button) {
   const id = button.dataset.id || apiState.horarioId;
   if (!id) return;
-  if (!window.confirm("¿Deseas eliminar/cancelar este horario?")) return;
+  const status = button.dataset.status || "";
+  const message = status === "APROBADO"
+    ? "Este horario aprobado ya puede estar visible para empleados. ¿Confirmas que deseas anularlo?"
+    : "¿Confirmas que deseas anular este horario?";
+  if (!window.confirm(message)) return;
   await apiPatch(`/api/horarios/${id}/cancelar`, {});
-  showToast("Horario eliminado/cancelado correctamente.");
+  showToast("Horario anulado correctamente.");
   await initSchedules();
 }
 
@@ -1994,11 +2142,13 @@ function configureScheduleActions(mode) {
   if (discardButton) {
     discardButton.disabled = mode !== "draft";
     discardButton.title = mode === "draft" ? "" : "Solo aplica al borrador actual";
+    discardButton.classList.toggle("hidden", mode !== "draft");
   }
   if (cancelButton) {
     const canCancel = mode === "approve" || mode === "readonly";
     cancelButton.disabled = !canCancel;
     cancelButton.classList.toggle("hidden", mode === "list");
+    cancelButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">block</span>Anular horario`;
   }
   if (bannerText) {
     bannerText.textContent = mode === "list"

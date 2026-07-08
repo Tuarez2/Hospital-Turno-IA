@@ -22,7 +22,7 @@ class IaController:
                 actor_id=getattr(user, "id_usuario", None),
             )
             return success_response(
-                "Horario generado correctamente",
+                resultado.get("mensaje") or "Horario generado correctamente",
                 resultado,
                 200,
             )

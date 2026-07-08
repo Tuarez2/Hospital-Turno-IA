@@ -33,25 +33,8 @@
         <input data-dashboard-date class="mt-2 w-full rounded-lg border-slate-200 text-sm sm:w-44" type="date"/>
       </label>
     </div>
-    <div class="mt-5 overflow-x-auto">
-      <table class="responsive-table w-full text-left text-sm">
-        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-          <tr>
-            <th class="px-4 py-3">Área</th>
-            <th class="px-4 py-3">Turno</th>
-            <th class="px-4 py-3">Asignados</th>
-            <th class="px-4 py-3">Empleados</th>
-            <th class="px-4 py-3">Horario</th>
-            <th class="px-4 py-3">Estado</th>
-            <th class="px-4 py-3">Acción</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          <tr>
-            <td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No hay turnos asignados para la fecha seleccionada.</td>
-          </tr>
-        </tbody>
-      </table>
+    <div data-dashboard-shifts class="mt-5 grid gap-3">
+      <p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-center text-sm font-semibold text-slate-500">No hay turnos asignados para la fecha seleccionada.</p>
     </div>
   </article>
 

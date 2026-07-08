@@ -1,10 +1,11 @@
-"""Load realistic academic initial data for local development."""
+"""Load a realistic academic scheduling scenario for local development."""
 
 import argparse
 import os
 import sys
 import unicodedata
-from datetime import date, timedelta, time
+from collections import defaultdict
+from datetime import date, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app import app
+from app import create_app
 from database.connection import db
 from models.area import Area
 from models.cargo import Cargo
@@ -34,6 +35,7 @@ from utils.datetime_utils import utc_now
 ACADEMIC_WEEK_START = date(2026, 7, 7)
 ACADEMIC_WEEK_START_ENV = "OPTISHIFT_SEED_FECHA_INICIO"
 EMPLOYEE_PASSWORD = "Empleado123!"
+ACADEMIC_CONTRACTED_HOURS = Decimal("48.00")
 
 ROLES = {
     "Administrador": "Acceso administrativo al sistema",
@@ -65,27 +67,237 @@ TURNOS = {
     "Noche": (time(23, 0), time(7, 0)),
 }
 
-EMPLOYEES = [
-    ("ana.zambrano", "ana.zambrano@optishift.local", "Ana Belen", "Zambrano Vera", "1714382956", "0984627351", "Enfermero/a", "Emergencia"),
-    ("luis.cedeno", "luis.cedeno@optishift.local", "Luis Fernando", "Cedeno Moreira", "0927461853", "0995832146", "Médico General", "Emergencia"),
-    ("maria.intriago", "maria.intriago@optishift.local", "Maria Jose", "Intriago Santos", "1306829471", "0987153624", "Auxiliar de Enfermería", "Hospitalización"),
-    ("carlos.mendoza", "carlos.mendoza@optishift.local", "Carlos Andres", "Mendoza Ruiz", "0915738624", "0992468135", "Médico Intensivista", "UCI"),
-    ("valeria.molina", "valeria.molina@optishift.local", "Valeria Estefania", "Molina Castro", "1723958610", "0986392751", "Enfermero/a", "UCI"),
-    ("jorge.paredes", "jorge.paredes@optishift.local", "Jorge Luis", "Paredes Velez", "1319246875", "0993275846", "Camillero", "Cirugía"),
-    ("daniela.vera", "daniela.vera@optishift.local", "Daniela Carolina", "Vera Solorzano", "0926381745", "0985247193", "Enfermero/a", "Pediatría"),
-    ("kevin.quiroz", "kevin.quiroz@optishift.local", "Kevin Alexander", "Quiroz Macias", "1718624509", "0996814275", "Técnico de Laboratorio", "Laboratorio"),
-    ("andrea.delgado", "andrea.delgado@optishift.local", "Andrea Monserrate", "Delgado Choez", "1307592468", "0983746251", "Auxiliar de Enfermería", "Pediatría"),
-    ("miguel.alcivar", "miguel.alcivar@optishift.local", "Miguel Angel", "Alcivar Zamora", "0918462735", "0997183642", "Médico General", "Hospitalización"),
-    ("paola.macias", "paola.macias@optishift.local", "Paola Alejandra", "Macias Loor", "1726849130", "0982317645", "Enfermero/a", "Hospitalización"),
-    ("ricardo.vera", "ricardo.vera@optishift.local", "Ricardo Javier", "Vera Andrade", "1304869275", "0994627183", "Médico General", "Pediatría"),
-    ("sofia.castro", "sofia.castro@optishift.local", "Sofia Gabriela", "Castro Ponce", "0927153846", "0986972415", "Auxiliar de Enfermería", "Emergencia"),
-    ("esteban.reyes", "esteban.reyes@optishift.local", "Esteban Daniel", "Reyes Palacios", "1715938462", "0998542631", "Médico Intensivista", "UCI"),
-    ("camila.lopez", "camila.lopez@optishift.local", "Camila Fernanda", "Lopez Cevallos", "1309275846", "0985167429", "Técnico de Laboratorio", "Laboratorio"),
-    ("gabriel.santos", "gabriel.santos@optishift.local", "Gabriel Eduardo", "Santos Zamora", "0924817365", "0996251748", "Camillero", "Emergencia"),
-    ("natalia.mora", "natalia.mora@optishift.local", "Natalia Isabel", "Mora Cedeño", "1712468395", "0987426135", "Enfermero/a", "Cirugía"),
-    ("oscar.bravo", "oscar.bravo@optishift.local", "Oscar Alejandro", "Bravo Mieles", "1306952847", "0993718526", "Médico General", "Cirugía"),
-    ("karla.romero", "karla.romero@optishift.local", "Karla Michelle", "Romero Zambrano", "0928374615", "0982637194", "Auxiliar de Enfermería", "Hospitalización"),
-    ("diego.mendoza", "diego.mendoza@optishift.local", "Diego Armando", "Mendoza Paredes", "1717846293", "0995362817", "Enfermero/a", "Emergencia"),
+STAFFING_PLAN = {
+    "Emergencia": {
+        "Médico General": 6,
+        "Enfermero/a": 10,
+        "Auxiliar de Enfermería": 6,
+        "Camillero": 4,
+    },
+    "UCI": {
+        "Médico Intensivista": 4,
+        "Enfermero/a": 9,
+        "Auxiliar de Enfermería": 6,
+    },
+    "Hospitalización": {
+        "Médico General": 3,
+        "Enfermero/a": 9,
+        "Auxiliar de Enfermería": 6,
+        "Camillero": 3,
+    },
+    "Pediatría": {
+        "Médico General": 3,
+        "Enfermero/a": 6,
+        "Auxiliar de Enfermería": 4,
+    },
+    "Cirugía": {
+        "Médico General": 3,
+        "Enfermero/a": 6,
+        "Auxiliar de Enfermería": 4,
+        "Camillero": 2,
+    },
+    "Laboratorio": {
+        "Técnico de Laboratorio": 6,
+    },
+}
+
+REQUIREMENT_TEMPLATE = {
+    "Emergencia": {
+        "Mañana": {
+            "Médico General": 2,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+            "Camillero": 1,
+        },
+        "Tarde": {
+            "Médico General": 2,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+            "Camillero": 1,
+        },
+        "Noche": {
+            "Médico General": 1,
+            "Enfermero/a": 2,
+            "Auxiliar de Enfermería": 1,
+            "Camillero": 1,
+        },
+    },
+    "UCI": {
+        "Mañana": {
+            "Médico Intensivista": 1,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+        },
+        "Tarde": {
+            "Médico Intensivista": 1,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+        },
+        "Noche": {
+            "Médico Intensivista": 1,
+            "Enfermero/a": 1,
+            "Auxiliar de Enfermería": 1,
+        },
+    },
+    "Hospitalización": {
+        "Mañana": {
+            "Médico General": 1,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+            "Camillero": 1,
+        },
+        "Tarde": {
+            "Médico General": 1,
+            "Enfermero/a": 3,
+            "Auxiliar de Enfermería": 2,
+            "Camillero": 1,
+        },
+        "Noche": {
+            "Enfermero/a": 1,
+            "Auxiliar de Enfermería": 1,
+        },
+    },
+    "Pediatría": {
+        "Mañana": {
+            "Médico General": 1,
+            "Enfermero/a": 2,
+            "Auxiliar de Enfermería": 1,
+        },
+        "Tarde": {
+            "Médico General": 1,
+            "Enfermero/a": 2,
+            "Auxiliar de Enfermería": 1,
+        },
+        "Noche": {
+            "Enfermero/a": 1,
+            "Auxiliar de Enfermería": 1,
+        },
+    },
+    "Cirugía": {
+        "Mañana": {
+            "Médico General": 1,
+            "Enfermero/a": 2,
+            "Auxiliar de Enfermería": 1,
+            "Camillero": 1,
+        },
+        "Tarde": {
+            "Médico General": 1,
+            "Enfermero/a": 2,
+            "Auxiliar de Enfermería": 1,
+        },
+        "Noche": {
+            "Enfermero/a": 1,
+            "Auxiliar de Enfermería": 1,
+        },
+    },
+    "Laboratorio": {
+        "Mañana": {"Técnico de Laboratorio": 2},
+        "Tarde": {"Técnico de Laboratorio": 2},
+        "Noche": {"Técnico de Laboratorio": 1},
+    },
+}
+
+NAME_POOL = [
+    ("Ana Belen", "Zambrano Vera"),
+    ("Luis Fernando", "Cedeno Moreira"),
+    ("Maria Jose", "Intriago Santos"),
+    ("Carlos Andres", "Mendoza Ruiz"),
+    ("Valeria Estefania", "Molina Castro"),
+    ("Jorge Luis", "Paredes Velez"),
+    ("Daniela Carolina", "Vera Solorzano"),
+    ("Kevin Alexander", "Quiroz Macias"),
+    ("Andrea Monserrate", "Delgado Choez"),
+    ("Miguel Angel", "Alcivar Zamora"),
+    ("Paola Alejandra", "Macias Loor"),
+    ("Ricardo Javier", "Vera Andrade"),
+    ("Sofia Gabriela", "Castro Ponce"),
+    ("Esteban Daniel", "Reyes Palacios"),
+    ("Camila Fernanda", "Lopez Cevallos"),
+    ("Gabriel Eduardo", "Santos Zamora"),
+    ("Natalia Isabel", "Mora Cedeno"),
+    ("Oscar Alejandro", "Bravo Mieles"),
+    ("Karla Michelle", "Romero Zambrano"),
+    ("Diego Armando", "Mendoza Paredes"),
+    ("Lorena Patricia", "Viteri Andrade"),
+    ("Julio Cesar", "Espinoza Mera"),
+    ("Marcia Elena", "Cedeño Parrales"),
+    ("Fabricio Ivan", "Ortega Salinas"),
+    ("Adriana Lucia", "Cabrera Pino"),
+    ("Sebastian Ignacio", "Rivas Chica"),
+    ("Monica Abigail", "Navarrete Burgos"),
+    ("Patricio David", "Guerrero Lema"),
+    ("Fernanda Alejandra", "Salazar Jaramillo"),
+    ("Raul Santiago", "Benitez Castro"),
+    ("Gabriela Victoria", "Montalvo Rios"),
+    ("Ivan Mauricio", "Valencia Cordero"),
+    ("Silvana Maribel", "Vargas Hidalgo"),
+    ("Cristian Xavier", "Cevallos Roldan"),
+    ("Elena Beatriz", "Pacheco Molina"),
+    ("Ruben Dario", "Palma Zamora"),
+    ("Priscila Daniela", "Morales Vinueza"),
+    ("Mario Alberto", "Tobar Almeida"),
+    ("Veronica Paola", "Cantos Ayala"),
+    ("Juan Pablo", "Naranjo Vera"),
+    ("Diana Carolina", "Lara Benavides"),
+    ("Hector Manuel", "Figueroa Cedeño"),
+    ("Rocio Alexandra", "Mejia Quintero"),
+    ("Alvaro Nicolas", "Velasco Bravo"),
+    ("Marcela Alejandra", "Cornejo Tapia"),
+    ("Byron Andres", "Pazmiño Delgado"),
+    ("Cecilia Maritza", "Galarza Mora"),
+    ("Gustavo Adolfo", "Andrade Viteri"),
+    ("Jessenia Pilar", "Rendon Chavez"),
+    ("Nicolas Eduardo", "Garcia Ponce"),
+    ("Tamara Lizbeth", "Sanchez Loor"),
+    ("Victor Hugo", "Menendez Ruiz"),
+    ("Lissette Anahi", "Velez Castro"),
+    ("Andres Felipe", "Pino Cevallos"),
+    ("Mayra Alejandra", "Ponce Solis"),
+    ("Franklin Roberto", "Mora Intriago"),
+    ("Erika Marisol", "Cedeño Santos"),
+    ("Leonardo Javier", "Macas Romero"),
+    ("Pamela Cristina", "Recalde Flores"),
+    ("Milton Patricio", "Rosales Mero"),
+    ("Viviana Estefania", "Chavez Aguilar"),
+    ("Eduardo Sebastian", "Cueva Molina"),
+    ("Claudia Vanessa", "Hurtado Quimis"),
+    ("Nelson Enrique", "Baque Vera"),
+    ("Tatiana Elizabeth", "Suarez Moreira"),
+    ("Santiago Ariel", "Mera Alvarado"),
+    ("Martha Cecilia", "Palacios Castro"),
+    ("Jonathan Ariel", "Barcia Zambrano"),
+    ("Angie Nicole", "Loor Cedeño"),
+    ("Pablo Emilio", "Rivadeneira Torres"),
+    ("Alejandra Noemi", "Saltos Paredes"),
+    ("Marcos Vinicio", "Cantos Velez"),
+    ("Johana Maricela", "Cevallos Reyes"),
+    ("Henry Alexander", "Quijije Pinargote"),
+    ("Belinda Raquel", "Mendoza Alcivar"),
+    ("Rodrigo Daniel", "Zapata Villacis"),
+    ("Irene Tatiana", "Villacres Cordero"),
+    ("Cristina Fernanda", "Arroyo Delgado"),
+    ("Mauricio Javier", "Burgos Arteaga"),
+    ("Norma Patricia", "Zuniga Carrillo"),
+    ("Alexis Daniel", "Ramos Paredes"),
+    ("Gina Lourdes", "Cedeño Farias"),
+    ("Fausto Enrique", "Cordero Silva"),
+    ("Carolina Abigail", "Valarezo Ponce"),
+    ("Omar Vicente", "Espinel Calderon"),
+    ("Lucia Mercedes", "Villamar Cevallos"),
+    ("Mateo Sebastian", "Ordonez Hidalgo"),
+    ("Noemi Abigail", "Robles Mera"),
+    ("Ernesto Gabriel", "Zamora Almeida"),
+    ("Katherine Julissa", "Solis Garces"),
+    ("Wilson Javier", "Tigua Vera"),
+    ("Melanie Stefania", "Lema Quishpe"),
+    ("Hugo Marcelo", "Riera Bravo"),
+    ("Yadira Isabel", "Vera Jaramillo"),
+    ("Joel Matias", "Valverde Pino"),
+    ("Silvia Janeth", "Cantos Mendoza"),
+    ("Bryan Alejandro", "Paz Cevallos"),
+    ("Ariana Lisbeth", "Mora Franco"),
+    ("Edwin Rolando", "Cabrera Solorzano"),
+    ("Nathaly Valeria", "Paredes Quimis"),
 ]
 
 
@@ -105,7 +317,7 @@ def new_stats():
         "turnos": {"creados": 0, "actualizados": 0, "existentes": 0},
         "usuarios_empleado": {"creados": 0, "actualizados": 0, "existentes": 0},
         "empleados": {"creados": 0, "actualizados": 0, "existentes": 0},
-        "requerimientos": {"creados": 0, "actualizados": 0, "existentes": 0},
+        "requerimientos": {"creados": 0, "actualizados": 0, "existentes": 0, "desactivados": 0},
         "preferencias": {"creados": 0, "actualizados": 0, "existentes": 0},
         "disponibilidades": {"creados": 0, "actualizados": 0, "existentes": 0},
         "permisos": {"creados": 0, "actualizados": 0, "existentes": 0},
@@ -121,12 +333,84 @@ def _normalized_name(value):
     return " ".join(without_accents.lower().split())
 
 
+def _slug(value):
+    text = _normalized_name(value)
+    return ".".join(part for part in text.replace("-", " ").split() if part)
+
+
 def _same_values(item, values):
     return all(getattr(item, key) == value for key, value in values.items())
 
 
 def _bump(stats, section, action):
     stats[section][action] += 1
+
+
+def _cedula_checksum(first_nine_digits):
+    coefficients = (2, 1, 2, 1, 2, 1, 2, 1, 2)
+    total = 0
+    for digit, coefficient in zip(first_nine_digits, coefficients):
+        value = int(digit) * coefficient
+        total += value - 9 if value > 9 else value
+    return (10 - (total % 10)) % 10
+
+
+def _fake_ec_cedula(index):
+    provinces = (17, 9, 13, 1, 2, 6, 7, 8, 10, 11, 12, 18, 23, 24)
+    province = provinces[(index - 1) % len(provinces)]
+    first_nine = f"{province:02d}{index % 6}{120000 + index:06d}"
+    return f"{first_nine}{_cedula_checksum(first_nine)}"
+
+
+def _fake_phone(index):
+    number = (81234567 + index * 35791) % 100000000
+    return f"09{number:08d}"
+
+
+def build_academic_employees():
+    total_needed = sum(sum(cargos.values()) for cargos in STAFFING_PLAN.values())
+    if len(NAME_POOL) < total_needed:
+        raise RuntimeError("NAME_POOL no tiene suficientes empleados ficticios.")
+
+    employees = []
+    used_usernames = set()
+    index = 0
+    for area_name, cargos in STAFFING_PLAN.items():
+        for cargo_name, amount in cargos.items():
+            for _ in range(amount):
+                index += 1
+                names, last_names = NAME_POOL[index - 1]
+                first_name = names.split()[0]
+                first_last_name = last_names.split()[0]
+                username = _slug(f"{first_name}.{first_last_name}")[:50]
+                if username in used_usernames:
+                    username = _slug(f"{first_name}.{first_last_name}.{index}")[:50]
+                used_usernames.add(username)
+                employees.append(
+                    (
+                        username,
+                        f"{username}@optishift.local",
+                        names,
+                        last_names,
+                        _fake_ec_cedula(index),
+                        _fake_phone(index),
+                        cargo_name,
+                        area_name,
+                        ACADEMIC_CONTRACTED_HOURS,
+                    )
+                )
+    return employees
+
+
+EMPLOYEES = build_academic_employees()
+
+
+def expected_weekly_requirements():
+    per_day = 0
+    for shifts in REQUIREMENT_TEMPLATE.values():
+        for cargos in shifts.values():
+            per_day += len(cargos)
+    return per_day * 7
 
 
 def _merge_requirement_for_area(requirement, target_area_id):
@@ -200,7 +484,13 @@ def upsert_role(name, description, stats):
     role = Rol.query.filter_by(nombre=name).first()
     now = utc_now()
     if role is None:
-        role = Rol(nombre=name, descripcion=description, activo=True, fecha_creacion=now, fecha_actualizacion=now)
+        role = Rol(
+            nombre=name,
+            descripcion=description,
+            activo=True,
+            fecha_creacion=now,
+            fecha_actualizacion=now,
+        )
         db.session.add(role)
         db.session.flush()
         _bump(stats, "roles", "creados")
@@ -293,7 +583,17 @@ def upsert_turno(name, start, end, actor_id, stats):
 
 
 def upsert_employee(data, roles, cargos, areas, actor_id, stats):
-    username, email, names, last_names, cedula, phone, cargo_name, area_name = data
+    (
+        username,
+        email,
+        names,
+        last_names,
+        cedula,
+        phone,
+        cargo_name,
+        area_name,
+        contracted_hours,
+    ) = data
     now = utc_now()
     user = Usuario.query.filter_by(correo=email).first()
     if user is None:
@@ -312,27 +612,25 @@ def upsert_employee(data, roles, cargos, areas, actor_id, stats):
         db.session.flush()
         _bump(stats, "usuarios_empleado", "creados")
     else:
-        password_ok = user.check_password(EMPLOYEE_PASSWORD)
-        action = (
-            "existentes"
-            if user.nombre_usuario == username
-            and user.correo == email
-            and user.id_rol == roles["Empleado"].id_rol
-            and user.activo is True
-            and password_ok
-            else "actualizados"
-        )
-        user.nombre_usuario = username
-        user.correo = email
-        user.id_rol = roles["Empleado"].id_rol
-        user.activo = True
+        values = {
+            "nombre_usuario": username,
+            "correo": email,
+            "id_rol": roles["Empleado"].id_rol,
+            "activo": True,
+        }
+        action = "existentes" if _same_values(user, values) else "actualizados"
+        for key, value in values.items():
+            setattr(user, key, value)
+        if not user.password_hash:
+            user.set_password(EMPLOYEE_PASSWORD)
+            action = "actualizados"
         if action != "existentes":
             user.fecha_actualizacion = now
-        if not password_ok:
-            user.set_password(EMPLOYEE_PASSWORD)
         _bump(stats, "usuarios_empleado", action)
 
     employee = Empleado.query.filter_by(cedula=cedula).first()
+    if employee is None and user.id_usuario is not None:
+        employee = Empleado.query.filter_by(id_usuario=user.id_usuario).first()
     values = {
         "id_usuario": user.id_usuario,
         "id_cargo": cargos[cargo_name].id_cargo,
@@ -340,8 +638,8 @@ def upsert_employee(data, roles, cargos, areas, actor_id, stats):
         "nombres": names,
         "apellidos": last_names,
         "telefono": phone,
-        "horas_contratadas": Decimal("40.00"),
-        "horas_maximas_semana": Decimal("48.00"),
+        "horas_contratadas": Decimal(contracted_hours).quantize(Decimal("0.01")),
+        "horas_maximas_semana": Decimal(contracted_hours).quantize(Decimal("0.01")),
         "fecha_ingreso": date(2026, 1, 15),
         "activo": True,
         "actualizado_por": actor_id,
@@ -401,29 +699,54 @@ def get_or_create_requirement(fecha, turno, cargo, area, amount, actor_id, stats
 
 
 def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
-    plan = {
-        "Emergencia": ["Médico General", "Enfermero/a", "Auxiliar de Enfermería"],
-        "UCI": ["Médico Intensivista", "Enfermero/a"],
-        "Hospitalización": ["Médico General", "Enfermero/a", "Auxiliar de Enfermería"],
-        "Pediatría": ["Médico General", "Enfermero/a"],
-        "Cirugía": ["Médico General", "Enfermero/a", "Camillero"],
-        "Laboratorio": ["Técnico de Laboratorio"],
-    }
+    expected_keys = set()
     for offset in range(7):
         fecha = fecha_inicio + timedelta(days=offset)
-        for area_name, cargo_names in plan.items():
-            for turno in turnos.values():
-                for cargo_name in cargo_names:
-                    amount = 2 if cargo_name == "Enfermero/a" and turno.nombre != "Noche" else 1
+        for area_name, shifts in REQUIREMENT_TEMPLATE.items():
+            for turno_name, cargo_amounts in shifts.items():
+                for cargo_name, amount in cargo_amounts.items():
+                    expected_keys.add(
+                        (
+                            fecha,
+                            areas[area_name].id_area,
+                            turnos[turno_name].id_turno,
+                            cargos[cargo_name].id_cargo,
+                        )
+                    )
                     get_or_create_requirement(
                         fecha,
-                        turno,
+                        turnos[turno_name],
                         cargos[cargo_name],
                         areas[area_name],
                         amount,
                         actor_id,
                         stats,
                     )
+    fecha_fin = fecha_inicio + timedelta(days=6)
+    seeded_area_ids = [area.id_area for area in areas.values()]
+    seeded_turno_ids = [turno.id_turno for turno in turnos.values()]
+    seeded_cargo_ids = [cargo.id_cargo for cargo in cargos.values()]
+    stale_requirements = RequerimientoTurno.query.filter(
+        RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.fecha >= fecha_inicio,
+        RequerimientoTurno.fecha <= fecha_fin,
+        RequerimientoTurno.id_area.in_(seeded_area_ids),
+        RequerimientoTurno.id_turno.in_(seeded_turno_ids),
+        RequerimientoTurno.id_cargo.in_(seeded_cargo_ids),
+    ).all()
+    for requirement in stale_requirements:
+        key = (
+            requirement.fecha,
+            requirement.id_area,
+            requirement.id_turno,
+            requirement.id_cargo,
+        )
+        if key in expected_keys:
+            continue
+        requirement.activo = False
+        requirement.actualizado_por = actor_id
+        requirement.fecha_actualizacion = utc_now()
+        _bump(stats, "requerimientos", "desactivados")
 
 
 def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_inicio):
@@ -503,8 +826,9 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_in
             _bump(stats, "disponibilidades", action)
 
     permission_rows = [
-        ("ana.zambrano", "Permiso medico", fecha_inicio + timedelta(days=4), fecha_inicio + timedelta(days=4), "PENDIENTE"),
-        ("esteban.reyes", "Capacitacion", fecha_inicio + timedelta(days=2), fecha_inicio + timedelta(days=3), "APROBADO"),
+        ("esteban.reyes", "Capacitacion academica", fecha_inicio + timedelta(days=2), fecha_inicio + timedelta(days=3), "APROBADO"),
+        ("valeria.molina", "Permiso familiar", fecha_inicio + timedelta(days=5), fecha_inicio + timedelta(days=5), "APROBADO"),
+        ("paola.macias", "Control medico", fecha_inicio + timedelta(days=4), fecha_inicio + timedelta(days=4), "PENDIENTE"),
     ]
     now = utc_now()
     for username, permit_type, start, end, status in permission_rows:
@@ -516,7 +840,7 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_in
             fecha_fin=end,
         ).first()
         stable_values = {
-            "motivo": "Registro academico de prueba local",
+            "motivo": "Registro academico ficticio para validar restricciones",
             "estado": status,
             "aprobado_por": actor_id if status == "APROBADO" else None,
             "observaciones": "Aprobado para validar restricciones de IA" if status == "APROBADO" else None,
@@ -555,17 +879,122 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_in
             _bump(stats, "permisos", action)
 
 
-def print_summary(stats, fecha_inicio):
-    print("Datos iniciales academicos ficticios procesados correctamente.")
-    print(f"Semana base cargada: {fecha_inicio.isoformat()}")
-    print("Resumen:")
-    for section, values in stats.items():
-        details = ", ".join(
-            f"{label}: {total}"
-            for label, total in values.items()
-            if total
+def calcular_cobertura_seed(fecha_inicio, dias=7):
+    fecha_fin = fecha_inicio + timedelta(days=dias - 1)
+    rows = defaultdict(
+        lambda: {
+            "area": None,
+            "cargo": None,
+            "empleados": 0,
+            "horas_disponibles": 0.0,
+            "horas_requeridas": 0.0,
+            "cupos_requeridos": 0,
+        }
+    )
+
+    empleados = Empleado.query.filter(Empleado.activo.is_(True)).all()
+    for employee in empleados:
+        area_name = employee.area.nombre if employee.area else "Sin area"
+        cargo_name = employee.cargo.nombre if employee.cargo else "Sin cargo"
+        key = (area_name, cargo_name)
+        rows[key]["area"] = area_name
+        rows[key]["cargo"] = cargo_name
+        rows[key]["empleados"] += 1
+        rows[key]["horas_disponibles"] += float(employee.horas_contratadas or 0)
+
+    requirements = RequerimientoTurno.query.filter(
+        RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.fecha >= fecha_inicio,
+        RequerimientoTurno.fecha <= fecha_fin,
+    ).all()
+    for requirement in requirements:
+        area_name = requirement.area.nombre if requirement.area else "Sin area"
+        cargo_name = requirement.cargo.nombre if requirement.cargo else "Sin cargo"
+        key = (area_name, cargo_name)
+        turno_hours = float(requirement.turno.duracion_horas or 0)
+        rows[key]["area"] = area_name
+        rows[key]["cargo"] = cargo_name
+        rows[key]["horas_requeridas"] += requirement.cantidad_requerida * turno_hours
+        rows[key]["cupos_requeridos"] += requirement.cantidad_requerida
+
+    result = []
+    for data in rows.values():
+        deficit = data["horas_requeridas"] - data["horas_disponibles"]
+        data["deficit_horas"] = round(max(0.0, deficit), 2)
+        data["superavit_horas"] = round(max(0.0, -deficit), 2)
+        data["horas_disponibles"] = round(data["horas_disponibles"], 2)
+        data["horas_requeridas"] = round(data["horas_requeridas"], 2)
+        result.append(data)
+    return sorted(result, key=lambda item: (item["area"] or "", item["cargo"] or ""))
+
+
+def clasificar_cobertura(rows):
+    demanded = [row for row in rows if row["horas_requeridas"] > 0]
+    if not demanded:
+        return "INSUFICIENTE"
+    if all(row["horas_disponibles"] >= row["horas_requeridas"] for row in demanded):
+        return "APTO PARA GENERACIÓN"
+    if all(row["horas_disponibles"] >= row["horas_requeridas"] * 0.95 for row in demanded):
+        return "RIESGO DE COBERTURA PARCIAL"
+    return "INSUFICIENTE"
+
+
+def print_capacity_warnings(rows):
+    for row in rows:
+        if row["horas_requeridas"] > row["horas_disponibles"]:
+            print(
+                "Advertencia: "
+                f"{row['area']} / {row['cargo']} requiere "
+                f"{row['horas_requeridas']:.0f} horas semanales y sólo existen "
+                f"{row['horas_disponibles']:.0f} horas disponibles."
+            )
+
+
+def print_summary(stats, fecha_inicio, capacity_rows):
+    fecha_fin = fecha_inicio + timedelta(days=6)
+    role_empleado = Rol.query.filter_by(nombre="Empleado").first()
+    empleados_activos = Empleado.query.filter(Empleado.activo.is_(True)).count()
+    usuarios_empleados = (
+        Usuario.query.filter(
+            Usuario.id_rol == role_empleado.id_rol,
+            Usuario.activo.is_(True),
+        ).count()
+        if role_empleado
+        else 0
+    )
+    requerimientos_semana = RequerimientoTurno.query.filter(
+        RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.fecha >= fecha_inicio,
+        RequerimientoTurno.fecha <= fecha_fin,
+    ).count()
+    req_touched = (
+        stats["requerimientos"]["creados"]
+        + stats["requerimientos"]["actualizados"]
+        + stats["requerimientos"]["existentes"]
+    )
+
+    print("Seed académico completado.")
+    print("")
+    print(f"Áreas: {Area.query.filter(Area.activo.is_(True)).count()}")
+    print(f"Cargos: {Cargo.query.filter(Cargo.activo.is_(True)).count()}")
+    print(f"Turnos: {Turno.query.filter(Turno.activo.is_(True)).count()}")
+    print(f"Empleados activos: {empleados_activos}")
+    print(f"Usuarios empleados: {usuarios_empleados}")
+    print(f"Requerimientos creados/actualizados: {req_touched}")
+    print(f"Requerimientos activos en semana: {requerimientos_semana}")
+    print(f"Semana base: {fecha_inicio.isoformat()}")
+    print("")
+    print("Capacidad vs demanda:")
+    for row in capacity_rows:
+        if row["horas_requeridas"] <= 0:
+            continue
+        print(
+            f"{row['area']} / {row['cargo']}: "
+            f"{row['horas_disponibles']:.0f}h disponibles / "
+            f"{row['horas_requeridas']:.0f}h requeridas"
         )
-        print(f"- {section}: {details or 'sin cambios'}")
+    print("")
+    print(f"Diagnóstico: {clasificar_cobertura(capacity_rows)}")
     print("Administrador disponible: admin@optishift.local / Admin123!")
     print("Contraseña por defecto de empleados ficticios: Empleado123!")
 
@@ -602,8 +1031,11 @@ def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
         stats,
         fecha_inicio,
     )
+    db.session.flush()
+    capacity_rows = calcular_cobertura_seed(fecha_inicio)
+    print_capacity_warnings(capacity_rows)
     db.session.commit()
-    print_summary(stats, fecha_inicio)
+    print_summary(stats, fecha_inicio, capacity_rows)
 
 
 def parse_fecha_inicio(value):
@@ -637,6 +1069,7 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
+    app = create_app()
     with app.app_context():
         try:
             seed_initial_data(args.fecha_inicio)

@@ -66,7 +66,8 @@ Si existen datos antiguos de prueba, limpiar y volver a cargar:
 
 ```bash
 python scripts/clean_demo_data.py
-python scripts/seed_initial_data.py
+python scripts/seed_initial_data.py --fecha-inicio 2026-07-07
+python scripts/check_seed_coverage.py --fecha-inicio 2026-07-07
 ```
 
 Por defecto, el seed académico carga requerimientos para la semana base
@@ -74,6 +75,7 @@ Por defecto, el seed académico carga requerimientos para la semana base
 
 ```bash
 python scripts/seed_initial_data.py --fecha-inicio 2026-07-13
+python scripts/check_seed_coverage.py --fecha-inicio 2026-07-13
 ```
 
 También puede definirse con:
@@ -81,6 +83,24 @@ También puede definirse con:
 ```bash
 set OPTISHIFT_SEED_FECHA_INICIO=2026-07-13
 python scripts/seed_initial_data.py
+```
+
+El escenario académico crea 100 empleados ficticios con correos
+`@optishift.local`, jornada contratada de 48h semanales y rol Empleado. Los
+requerimientos se cargan para 7 días completos desde la fecha indicada: 357
+registros semanales distribuidos por área, turno y cargo. Los datos son
+ficticios y sólo deben usarse en entorno académico/local.
+
+Antes de generar horarios con IA, revisar cobertura:
+
+```bash
+python scripts/check_seed_coverage.py --fecha-inicio 2026-07-07
+```
+
+El diagnóstico esperado para el seed balanceado es:
+
+```text
+APTO PARA GENERACIÓN
 ```
 
 ## 4. Ejecutar servidor
@@ -104,6 +124,7 @@ http://127.0.0.1:5000
 5. Aprobar o crear una solicitud de permiso.
 6. Ir a Generador IA.
 7. Seleccionar área y semana que incluya los requerimientos cargados.
+   Ejemplo: `2026-07-07` a `2026-07-13`.
 8. Generar horario con IA desde `/api/ia/generar-horario`.
 9. Revisar métricas, cobertura, conflictos e historial de generación IA.
 10. Guardar horario.
