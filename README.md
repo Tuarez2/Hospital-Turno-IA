@@ -71,6 +71,7 @@ apoyo de IA/algoritmo genético.
 - Gestión de disponibilidades y preferencias.
 - Gestión de requerimientos de turno.
 - Generación automática de horarios.
+- Registro de ejecuciones IA e historial técnico de generaciones.
 - Detección de conflictos y cupos no cubiertos.
 - Dashboard administrativo con indicadores reales.
 - Listado y detalle de horarios.
@@ -92,8 +93,8 @@ apoyo de IA/algoritmo genético.
   área.
 - **Permisos:** registro, aprobación y rechazo de solicitudes.
 - **Horarios:** creación, consulta, cancelación y publicación de propuestas.
-- **IA / algoritmo genético:** generación de asignaciones considerando
-  restricciones duras y blandas.
+- **IA / algoritmo genético:** optimización de asignaciones mediante reglas,
+  restricciones duras/blandas y registro de ejecuciones en historial IA.
 - **Dashboard:** resumen de empleados activos, turnos del día, cobertura y
   conflictos calculados desde datos reales.
 
@@ -279,6 +280,10 @@ aplicación Flask, el flujo recomendado para crear o actualizar la estructura es
 local/académico: empleados, usuarios asociados, requerimientos,
 disponibilidades, preferencias y permisos. Estos datos no son un modo demo y no
 se cargan automáticamente; sólo se insertan al ejecutar el script.
+
+La documentación técnica del algoritmo principal está en
+`docs/ia_algoritmo_genetico.md`. El sistema usa optimización mediante algoritmo
+genético y reglas; no realiza entrenamiento automático de machine learning.
 
 ---
 

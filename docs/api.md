@@ -183,6 +183,8 @@ son `guardar_resultado`, `nombre`, `tamano_poblacion`, `generaciones`,
 
 La generación no aplica reglas especiales por usuario autenticado. El rango,
 área y datos almacenados en base de datos son la fuente de verdad.
+Cada ejecución queda registrada en `generaciones_ia` con parámetros
+principales, resultado resumido, estado, métricas y tiempo de ejecución.
 
 Si ya existe un horario activo en estado `GENERADO`, `APROBADO` o `PUBLICADO`
 para la misma area y semana, el preview puede generarse con advertencia, pero
@@ -309,6 +311,21 @@ misma combinacion.
   }
 }
 ```
+
+### `GET /api/ia/generaciones`
+
+Lista las últimas ejecuciones registradas de IA. Requiere rol `Administrador`
+o `Planificador`. Acepta filtros opcionales `id_area`, `estado` y `limite`
+(máximo 100).
+
+```text
+GET /api/ia/generaciones?id_area=1&estado=EXITOSA&limite=10
+```
+
+### `GET /api/ia/generaciones/<id_generacion>`
+
+Obtiene el detalle de una ejecución, incluyendo `parametros` y `resultado`
+resumido. No incluye contraseñas ni datos sensibles.
 
 ### `GET /api/horarios/borrador-actual`
 

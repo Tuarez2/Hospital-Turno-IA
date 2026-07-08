@@ -366,7 +366,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-ai-history-refresh], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
@@ -410,6 +410,7 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-ai-view]")) viewAiSchedule();
   if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
   if (button.matches("[data-ai-existing-cancel]")) cancelExistingAiSchedule(button);
+  if (button.matches("[data-ai-history-refresh]")) loadAiGenerations(button);
   if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
   if (button.matches("[data-cargo-view]")) showCargoDetail(button);
   if (button.matches("[data-area-view]")) showAreaDetail(button);
@@ -1075,6 +1076,7 @@ async function initAiPage() {
   }
   updateAiActionButtons(false);
   await refreshAiStatus();
+  await loadAiGenerations();
 }
 
 async function refreshAiStatus() {
@@ -1113,6 +1115,7 @@ async function handleAiGeneration(form, triggerButton = null) {
     const data = await apiPost("/api/ia/generar-horario", params, { timeoutMs: 120000 });
     if (placeholder) placeholder.classList.add("hidden");
     renderAiResult(data);
+    await loadAiGenerations();
     showToast("Propuesta IA generada correctamente.");
   } catch (error) {
     apiState.aiLastParams = null;
@@ -1257,6 +1260,7 @@ async function saveAiProposal(button) {
       guardar_resultado: true,
     }, { timeoutMs: 120000 });
     renderAiResult(data);
+    await loadAiGenerations();
     showToast("Horario generado y guardado correctamente.");
   } catch (error) {
     if (error?.payload?.data?.horario) updateAiExistingNotice(error.payload.data.horario);
@@ -1433,6 +1437,79 @@ function aiErrorMessage(error) {
     return `${message} Revisa el servidor o intenta nuevamente con un rango que tenga datos cargados.`;
   }
   return message;
+}
+
+async function loadAiGenerations(button = null) {
+  const tbody = qs("[data-ai-history-body]");
+  if (!tbody) return;
+  if (button) setLoading(button, true, "Actualizando...");
+  try {
+    const data = await apiGet("/api/ia/generaciones?limite=10");
+    renderAiGenerations(data.generaciones || []);
+  } catch (error) {
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-rose-600">${escapeHtml(aiErrorMessage(error))}</td></tr>`;
+  } finally {
+    if (button) setLoading(button, false);
+  }
+}
+
+function renderAiGenerations(items) {
+  const tbody = qs("[data-ai-history-body]");
+  if (!tbody) return;
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No existen generaciones registradas.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = items.map((item) => `
+    <tr class="hover:bg-slate-50">
+      <td class="px-4 py-3 font-semibold text-slate-700">${escapeHtml(formatDateTime(item.fecha_generacion))}</td>
+      <td class="px-4 py-3 text-slate-600">${escapeHtml(item.area_nombre || "Sin área")}</td>
+      <td class="px-4 py-3 text-slate-600">${escapeHtml(formatDateRange(item.fecha_inicio, item.fecha_fin))}</td>
+      <td class="px-4 py-3">${aiGenerationStatusBadge(item.estado)}</td>
+      <td class="px-4 py-3 font-semibold text-slate-700">${formatMetricPercent(item.cobertura_porcentaje)}</td>
+      <td class="px-4 py-3 text-slate-600">${item.total_conflictos ?? 0}</td>
+      <td class="px-4 py-3 text-slate-600">${formatDurationMs(item.tiempo_ejecucion_ms)}</td>
+    </tr>
+  `).join("");
+}
+
+function aiGenerationStatusBadge(status) {
+  const value = status || "SIN_ESTADO";
+  const styles = {
+    EXITOSA: "bg-emerald-50 text-emerald-700",
+    CONFLICTOS: "bg-amber-50 text-amber-700",
+    FALLIDA: "bg-rose-50 text-rose-700",
+    DUPLICADA: "bg-slate-100 text-slate-700",
+    PENDIENTE: "bg-blue-50 text-blue-700",
+  };
+  const style = styles[value] || "bg-slate-100 text-slate-700";
+  return `<span class="inline-flex rounded-full px-2 py-1 text-xs font-extrabold ${style}">${escapeHtml(value)}</span>`;
+}
+
+function formatDateTime(value) {
+  if (!value) return "Sin fecha";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("es-EC", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDateRange(start, end) {
+  if (!start && !end) return "Sin rango";
+  if (start === end) return start || end;
+  return `${start || "?"} a ${end || "?"}`;
+}
+
+function formatDurationMs(value) {
+  const ms = Number(value || 0);
+  if (!ms) return "0 ms";
+  if (ms < 1000) return `${ms} ms`;
+  return `${(ms / 1000).toFixed(2)} s`;
 }
 
 async function initSchedules() {

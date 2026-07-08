@@ -74,4 +74,33 @@
     </div>
   </article>
 </section>
+<section class="mt-6">
+  <article class="soft-card rounded-xl p-5">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-950">Últimas generaciones IA</h2>
+        <p class="text-sm text-slate-500">Historial técnico de ejecuciones recientes.</p>
+      </div>
+      <button data-ai-history-refresh class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700" type="button">Actualizar</button>
+    </div>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-100 text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Fecha</th>
+            <th class="px-4 py-3">Área</th>
+            <th class="px-4 py-3">Rango</th>
+            <th class="px-4 py-3">Estado</th>
+            <th class="px-4 py-3">Cobertura</th>
+            <th class="px-4 py-3">Conflictos</th>
+            <th class="px-4 py-3">Tiempo</th>
+          </tr>
+        </thead>
+        <tbody data-ai-history-body class="divide-y divide-slate-100 bg-white">
+          <tr><td colspan="7" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No existen generaciones registradas.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+</section>
 {% endblock %}

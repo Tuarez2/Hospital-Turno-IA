@@ -10,6 +10,10 @@ metricas y conflictos explicables para revision administrativa.
 El generador visible en `/admin/generador-ia` usa el contrato defendible del
 MVP en `/api/ia/generar-horario`.
 
+Cada ejecución del flujo principal se registra en `generaciones_ia` para dejar
+trazabilidad académica: usuario solicitante, área, rango, estado, parámetros,
+resultado resumido, métricas, conflictos y tiempo de ejecución.
+
 La interpretacion oficial para el MVP es hospitalaria: el empleado no decide
 libremente si trabaja cada turno. La IA parte de empleados activos,
 contratos/horas, cargo, area, turnos activos, requerimientos de cobertura,
@@ -62,3 +66,11 @@ requiere revision.
   si se decide que administración puede cambiar esos pesos.
 - Modelar reemplazos entre cargos equivalentes y reglas sindicales/locales más
   detalladas.
+
+## Compatibilidad legacy
+
+La generación activa del MVP se realiza desde
+`services/ia/horario_ia_service.py`. `services/algoritmo_service.py` y
+`algorithms/` se conservan porque el endpoint histórico
+`POST /api/horarios/generar` todavía los usa y hay pruebas asociadas. Su
+eliminación o consolidación queda para un bloque posterior.

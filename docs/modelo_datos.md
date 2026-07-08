@@ -49,3 +49,22 @@ El catálogo de áreas está disponible en:
 - `PUT /api/areas/<id_area>`
 - `PATCH /api/areas/<id_area>/desactivar`
 - `PATCH /api/areas/<id_area>/activar`
+
+## Generaciones IA
+
+`generaciones_ia` registra la trazabilidad del endpoint principal
+`POST /api/ia/generar-horario`. Guarda usuario solicitante, área, horario
+creado si aplica, rango, estado, parámetros JSON, resultado resumido, fitness,
+cobertura, totales operativos, conflictos y tiempo de ejecución.
+
+Estados vigentes:
+
+- `EXITOSA`
+- `CONFLICTOS`
+- `FALLIDA`
+- `DUPLICADA`
+
+El historial se consulta desde:
+
+- `GET /api/ia/generaciones`
+- `GET /api/ia/generaciones/<id_generacion>`

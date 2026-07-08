@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+import json
 from datetime import date, time
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ from models.area import Area
 from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
+from models.generacion_ia import GeneracionIA
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.preferencia_turno import PreferenciaTurno
@@ -270,6 +272,108 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(data["asignaciones"][0]["estado"], "propuesto")
         self.assertFalse(data["guardado"])
         self.assertNotIn("id_horario", data)
+
+    def test_registra_generacion_exitosa_con_metricas_y_tiempo(self):
+        self._requerimiento()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        generacion = GeneracionIA.query.one()
+        self.assertEqual(generacion.estado, "EXITOSA")
+        self.assertEqual(generacion.id_usuario, self.admin.id_usuario)
+        self.assertEqual(generacion.id_area, self.area.id_area)
+        self.assertIsNone(generacion.id_horario)
+        self.assertIsNotNone(generacion.fecha_generacion)
+        self.assertIsNotNone(generacion.tiempo_ejecucion_ms)
+        self.assertGreaterEqual(generacion.tiempo_ejecucion_ms, 0)
+        self.assertEqual(generacion.total_empleados, 2)
+        self.assertEqual(generacion.total_turnos, 2)
+        self.assertEqual(generacion.total_requerimientos, 1)
+        self.assertEqual(generacion.total_asignaciones, 1)
+        self.assertEqual(generacion.total_conflictos, 0)
+        self.assertEqual(float(generacion.cobertura_porcentaje), 100.0)
+        parametros = json.loads(generacion.parametros)
+        resultado = json.loads(generacion.resultado)
+        self.assertEqual(parametros["id_area"], self.area.id_area)
+        self.assertIn("pesos_fitness", parametros)
+        self.assertNotIn("password", json.dumps(parametros).lower())
+        self.assertFalse(resultado["guardado"])
+
+    def test_registra_generacion_fallida_por_falta_de_requerimientos(self):
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 400, response.get_json())
+        generacion = GeneracionIA.query.one()
+        self.assertEqual(generacion.estado, "FALLIDA")
+        self.assertEqual(generacion.id_area, self.area.id_area)
+        self.assertEqual(generacion.total_asignaciones, 0)
+        resultado = json.loads(generacion.resultado)
+        self.assertEqual(resultado["error_code"], "NO_ACTIVE_REQUIREMENTS_FOR_AREA")
+        self.assertFalse(resultado["guardado"])
+
+    def test_registra_generacion_con_conflictos(self):
+        self._requerimiento(cantidad=3)
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        generacion = GeneracionIA.query.one()
+        self.assertEqual(generacion.estado, "CONFLICTOS")
+        self.assertGreater(generacion.total_conflictos, 0)
+        self.assertLess(float(generacion.cobertura_porcentaje), 100.0)
+        resultado = json.loads(generacion.resultado)
+        self.assertTrue(resultado["requerimientos_no_cubiertos"])
+
+    def test_registra_generacion_duplicada_bloqueada(self):
+        self._requerimiento()
+        primero = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True),
+        )
+        segundo = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True),
+        )
+
+        self.assertEqual(primero.status_code, 200, primero.get_json())
+        self.assertEqual(segundo.status_code, 409, segundo.get_json())
+        estados = [item.estado for item in GeneracionIA.query.order_by(GeneracionIA.id_generacion).all()]
+        self.assertEqual(estados, ["EXITOSA", "DUPLICADA"])
+        duplicada = GeneracionIA.query.filter_by(estado="DUPLICADA").one()
+        self.assertEqual(duplicada.id_horario, primero.get_json()["data"]["id_horario"])
+
+    def test_endpoint_historial_generaciones_responde_y_esta_protegido(self):
+        self._requerimiento()
+        self.client.post("/api/ia/generar-horario", json=self._body())
+
+        listado = self.client.get("/api/ia/generaciones")
+        self.assertEqual(listado.status_code, 200, listado.get_json())
+        generaciones = listado.get_json()["data"]["generaciones"]
+        self.assertEqual(len(generaciones), 1)
+        self.assertNotIn("resultado", generaciones[0])
+        id_generacion = generaciones[0]["id_generacion"]
+
+        detalle = self.client.get(f"/api/ia/generaciones/{id_generacion}")
+        self.assertEqual(detalle.status_code, 200, detalle.get_json())
+        self.assertIn("resultado", detalle.get_json()["data"])
+
+        rol_empleado = Rol(nombre="Empleado", activo=True)
+        empleado_user = Usuario(
+            nombre_usuario="empleado_historial",
+            correo="empleado.historial@example.com",
+            rol=rol_empleado,
+            activo=True,
+        )
+        empleado_user.set_password("EmpleadoPass123")
+        db.session.add_all([rol_empleado, empleado_user])
+        db.session.commit()
+        with self.client.session_transaction() as session:
+            session["_user_id"] = empleado_user.get_id()
+            session["_fresh"] = True
+
+        protegido = self.client.get("/api/ia/generaciones")
+        self.assertEqual(protegido.status_code, 403)
 
     def test_generacion_filtra_requerimientos_por_area(self):
         self._requerimiento()

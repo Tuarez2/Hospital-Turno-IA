@@ -17,11 +17,10 @@ class IaController:
     def generar_horario(data):
         try:
             user = IaController._current_user_object()
-            service = HorarioIaService.desde_request(
+            resultado = HorarioIaService.ejecutar_desde_request(
                 data,
                 actor_id=getattr(user, "id_usuario", None),
             )
-            resultado = service.ejecutar()
             return success_response(
                 "Horario generado correctamente",
                 resultado,
@@ -55,6 +54,40 @@ class IaController:
         except Exception:
             return error_response(
                 "Error interno al consultar el estado de IA",
+                "INTERNAL_ERROR",
+                500,
+            )
+
+    @staticmethod
+    def listar_generaciones(filtros=None):
+        try:
+            return success_response(
+                "Generaciones IA obtenidas correctamente",
+                HorarioIaService.listar_generaciones(filtros or {}),
+                200,
+            )
+        except HorarioIaServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
+        except Exception:
+            return error_response(
+                "Error interno al consultar generaciones IA",
+                "INTERNAL_ERROR",
+                500,
+            )
+
+    @staticmethod
+    def obtener_generacion(id_generacion):
+        try:
+            return success_response(
+                "Generación IA obtenida correctamente",
+                HorarioIaService.obtener_generacion(id_generacion),
+                200,
+            )
+        except HorarioIaServiceError as exc:
+            return error_response(exc.message, exc.error_code, exc.status_code)
+        except Exception:
+            return error_response(
+                "Error interno al consultar generación IA",
                 "INTERNAL_ERROR",
                 500,
             )

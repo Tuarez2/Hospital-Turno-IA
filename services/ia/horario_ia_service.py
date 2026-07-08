@@ -8,6 +8,7 @@ import json
 import random
 from copy import deepcopy
 from datetime import date, datetime
+from time import perf_counter
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -16,6 +17,7 @@ from models.area import Area
 from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
+from models.generacion_ia import GeneracionIA
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.preferencia_turno import PreferenciaTurno
@@ -23,7 +25,7 @@ from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from services.ia.constraints import normalizar_fecha, obtener_valor
-from services.ia.fitness import evaluar_horario
+from services.ia.fitness import PESOS, evaluar_horario
 from utils.datetime_utils import utc_now
 
 
@@ -126,6 +128,123 @@ class HorarioIaService:
             actor_id=actor_id,
             **parametros,
         )
+
+    @classmethod
+    def ejecutar_desde_request(cls, data, actor_id=None):
+        inicio = perf_counter()
+        service = None
+        try:
+            service = cls.desde_request(data, actor_id=actor_id)
+            resultado = service.ejecutar()
+            duracion_ms = cls._elapsed_ms(inicio)
+            estado = (
+                "CONFLICTOS"
+                if (resultado.get("metricas") or {}).get("conflictos_total", 0) > 0
+                else "EXITOSA"
+            )
+            mensaje = (
+                "Generación completada con conflictos pendientes."
+                if estado == "CONFLICTOS"
+                else "Generación completada correctamente."
+            )
+            service._registrar_generacion(
+                estado=estado,
+                tiempo_ejecucion_ms=duracion_ms,
+                resultado=resultado,
+                mensaje=mensaje,
+            )
+            return resultado
+        except HorarioIaServiceError as exc:
+            duracion_ms = cls._elapsed_ms(inicio)
+            estado = (
+                "DUPLICADA"
+                if exc.error_code == "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK"
+                else "FALLIDA"
+            )
+            if service is not None:
+                service._registrar_generacion(
+                    estado=estado,
+                    tiempo_ejecucion_ms=duracion_ms,
+                    resultado=exc.data,
+                    mensaje=exc.message,
+                    error_code=exc.error_code,
+                )
+            else:
+                cls._registrar_generacion_desde_request(
+                    data,
+                    actor_id,
+                    estado,
+                    duracion_ms,
+                    exc.message,
+                    exc.error_code,
+                )
+            raise
+        except Exception:
+            duracion_ms = cls._elapsed_ms(inicio)
+            mensaje = "Error interno al generar horario con IA."
+            if service is not None:
+                service._registrar_generacion(
+                    estado="FALLIDA",
+                    tiempo_ejecucion_ms=duracion_ms,
+                    mensaje=mensaje,
+                    error_code="INTERNAL_ERROR",
+                )
+            else:
+                cls._registrar_generacion_desde_request(
+                    data,
+                    actor_id,
+                    "FALLIDA",
+                    duracion_ms,
+                    mensaje,
+                    "INTERNAL_ERROR",
+                )
+            raise
+
+    @staticmethod
+    def listar_generaciones(filtros=None):
+        filtros = filtros or {}
+        query = GeneracionIA.query
+        if filtros.get("id_area"):
+            try:
+                id_area = int(filtros["id_area"])
+            except (TypeError, ValueError):
+                raise HorarioIaServiceError(
+                    "id_area debe ser un entero", "INVALID_PARAMETERS"
+                )
+            query = query.filter(GeneracionIA.id_area == id_area)
+        if filtros.get("estado"):
+            query = query.filter(GeneracionIA.estado == filtros["estado"].upper())
+        try:
+            limite = int(filtros.get("limite") or filtros.get("limit") or 20)
+        except (TypeError, ValueError):
+            raise HorarioIaServiceError(
+                "limite debe ser un entero", "INVALID_PARAMETERS"
+            )
+        limite = max(1, min(limite, 100))
+        generaciones = (
+            query.order_by(
+                GeneracionIA.fecha_generacion.desc(),
+                GeneracionIA.id_generacion.desc(),
+            )
+            .limit(limite)
+            .all()
+        )
+        return {
+            "generaciones": [
+                generacion.to_dict(incluir_resultado=False)
+                for generacion in generaciones
+            ],
+            "total": len(generaciones),
+        }
+
+    @staticmethod
+    def obtener_generacion(id_generacion):
+        generacion = db.session.get(GeneracionIA, id_generacion)
+        if generacion is None:
+            raise HorarioIaServiceError(
+                "La generación IA no existe", "GENERATION_NOT_FOUND", 404
+            )
+        return generacion.to_dict(incluir_resultado=True)
 
     @staticmethod
     def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
@@ -240,6 +359,241 @@ class HorarioIaService:
             "recomendaciones": recomendaciones,
         }
 
+    @staticmethod
+    def _elapsed_ms(start):
+        return max(0, int(round((perf_counter() - start) * 1000)))
+
+    @staticmethod
+    def _json_text(payload):
+        if payload is None:
+            return None
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+
+    @staticmethod
+    def _parsear_fecha_opcional(valor):
+        try:
+            return HorarioIaService._parsear_fecha(valor, "fecha")
+        except HorarioIaServiceError:
+            return None
+
+    @staticmethod
+    def _entero_opcional(valor):
+        try:
+            return int(valor)
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _registrar_generacion_desde_request(
+        cls,
+        data,
+        actor_id,
+        estado,
+        tiempo_ejecucion_ms,
+        mensaje,
+        error_code,
+    ):
+        data = data if isinstance(data, dict) else {}
+        fecha_inicio = cls._parsear_fecha_opcional(data.get("fecha_inicio"))
+        fecha_fin = cls._parsear_fecha_opcional(data.get("fecha_fin"))
+        id_area = cls._entero_opcional(data.get("id_area"))
+        parametros = {
+            "fecha_inicio": data.get("fecha_inicio"),
+            "fecha_fin": data.get("fecha_fin"),
+            "id_area": id_area,
+            "guardar_resultado": data.get("guardar_resultado"),
+            "tamano_poblacion": data.get("tamano_poblacion"),
+            "generaciones": data.get("generaciones"),
+            "probabilidad_mutacion": data.get("probabilidad_mutacion"),
+            "elite_size": data.get("elite_size"),
+            "semilla_random": data.get("semilla_random"),
+            "usuario_solicitante": actor_id,
+        }
+        resultado = {
+            "guardado": False,
+            "error_code": error_code,
+            "mensaje": mensaje,
+        }
+        cls._guardar_generacion_ia(
+            id_usuario=actor_id,
+            id_area=id_area,
+            id_horario=None,
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            estado=estado,
+            parametros=parametros,
+            resultado=resultado,
+            fitness_final=None,
+            cobertura_porcentaje=None,
+            total_empleados=None,
+            total_turnos=None,
+            total_requerimientos=None,
+            total_asignaciones=0,
+            total_conflictos=1,
+            tiempo_ejecucion_ms=tiempo_ejecucion_ms,
+            mensaje=mensaje,
+        )
+
+    def _parametros_trazabilidad(self):
+        return {
+            "fecha_inicio": self.fecha_inicio.isoformat(),
+            "fecha_fin": self.fecha_fin.isoformat(),
+            "id_area": self.id_area,
+            "guardar_resultado": self.guardar_resultado,
+            "tamano_poblacion": self.tamano_poblacion,
+            "generaciones": self.generaciones,
+            "probabilidad_mutacion": self.probabilidad_mutacion,
+            "elite_size": self.elite_size,
+            "semilla_random": None,
+            "usuario_solicitante": self.actor_id,
+            "pesos_fitness": PESOS,
+            "restricciones_consideradas": [
+                "empleado_activo",
+                "turno_activo",
+                "empleado_compatible_con_requerimiento",
+                "no_solapamiento_turnos",
+                "no_doble_turno_mismo_dia",
+                "respetar_disponibilidad",
+                "respetar_permisos_aprobados",
+                "cubrir_requerimientos_por_cargo",
+                "no_exceder_horas_maximas",
+                "validar_descanso_minimo",
+                "preferencias",
+                "equidad_carga",
+            ],
+        }
+
+    def _resumen_resultado(self, resultado=None, mensaje=None, error_code=None):
+        resultado = resultado or {}
+        metricas = resultado.get("metricas") or {}
+        conflictos = resultado.get("conflictos") or []
+        asignaciones = resultado.get("asignaciones") or []
+        conflictos_por_tipo = {}
+        for conflicto in conflictos:
+            tipo = conflicto.get("tipo") or conflicto.get("codigo") or "SIN_TIPO"
+            conflictos_por_tipo[tipo] = conflictos_por_tipo.get(tipo, 0) + 1
+        requerimientos_no_cubiertos = [
+            conflicto.get("detalle")
+            for conflicto in conflictos
+            if conflicto.get("codigo") == "REQUIREMENT_UNCOVERED"
+            or conflicto.get("tipo") == "turno_sin_cubrir"
+        ]
+        resumen = {
+            "guardado": bool(resultado.get("guardado")),
+            "id_horario": resultado.get("id_horario")
+            or (resultado.get("horario") or {}).get("id_horario"),
+            "asignaciones_generadas": len(asignaciones),
+            "conflictos_detectados": len(conflictos),
+            "conflictos_por_tipo": conflictos_por_tipo,
+            "requerimientos_no_cubiertos": requerimientos_no_cubiertos[:20],
+            "cobertura_porcentaje": metricas.get("cobertura_porcentaje"),
+            "fitness_final": metricas.get("fitness"),
+            "advertencias": [
+                value
+                for value in (
+                    resultado.get("advertencia"),
+                    mensaje if error_code else None,
+                )
+                if value
+            ],
+        }
+        if error_code:
+            resumen["error_code"] = error_code
+        return resumen
+
+    def _registrar_generacion(
+        self,
+        estado,
+        tiempo_ejecucion_ms,
+        resultado=None,
+        mensaje=None,
+        error_code=None,
+    ):
+        resultado = resultado or {}
+        metricas = resultado.get("metricas") or {}
+        resumen = self._resumen_resultado(resultado, mensaje, error_code)
+        id_horario = resumen.get("id_horario")
+        self._guardar_generacion_ia(
+            id_usuario=self.actor_id,
+            id_area=self.id_area,
+            id_horario=id_horario,
+            fecha_inicio=self.fecha_inicio,
+            fecha_fin=self.fecha_fin,
+            estado=estado,
+            parametros=self._parametros_trazabilidad(),
+            resultado=resumen,
+            fitness_final=metricas.get("fitness"),
+            cobertura_porcentaje=metricas.get("cobertura_porcentaje"),
+            total_empleados=len((self.datos or {}).get("empleados", []) or []),
+            total_turnos=len((self.datos or {}).get("turnos", []) or []),
+            total_requerimientos=len(
+                (self.datos or {}).get("requerimientos", []) or []
+            ),
+            total_asignaciones=resumen.get("asignaciones_generadas", 0),
+            total_conflictos=resumen.get("conflictos_detectados", 0),
+            tiempo_ejecucion_ms=tiempo_ejecucion_ms,
+            mensaje=mensaje,
+        )
+
+    @classmethod
+    def _guardar_generacion_ia(
+        cls,
+        *,
+        id_usuario,
+        id_area,
+        id_horario,
+        fecha_inicio,
+        fecha_fin,
+        estado,
+        parametros,
+        resultado,
+        fitness_final,
+        cobertura_porcentaje,
+        total_empleados,
+        total_turnos,
+        total_requerimientos,
+        total_asignaciones,
+        total_conflictos,
+        tiempo_ejecucion_ms,
+        mensaje,
+    ):
+        ahora = utc_now()
+        try:
+            generacion = GeneracionIA(
+                id_usuario=id_usuario,
+                id_area=id_area,
+                id_horario=id_horario,
+                algoritmo="HorarioIaService.GeneticScheduler",
+                fecha_inicio=fecha_inicio,
+                fecha_fin=fecha_fin,
+                parametros=cls._json_text(parametros),
+                resultado=cls._json_text(resultado),
+                fitness=fitness_final,
+                fitness_final=fitness_final,
+                cobertura_porcentaje=cobertura_porcentaje,
+                total_empleados=total_empleados,
+                total_turnos=total_turnos,
+                total_requerimientos=total_requerimientos,
+                total_asignaciones=total_asignaciones,
+                total_conflictos=total_conflictos,
+                tiempo_ejecucion_seg=(
+                    round(tiempo_ejecucion_ms / 1000, 2)
+                    if tiempo_ejecucion_ms is not None
+                    else None
+                ),
+                tiempo_ejecucion_ms=tiempo_ejecucion_ms,
+                fecha_generacion=ahora,
+                estado=estado,
+                mensaje=mensaje,
+                observaciones=mensaje,
+                fecha_creacion=ahora,
+                fecha_actualizacion=ahora,
+            )
+            db.session.add(generacion)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+
     def cargar_datos(self):
         """Carga datos activos y relacionados; no modifica registros."""
 
@@ -273,6 +627,17 @@ class HorarioIaService:
             if req.id_turno in ids_turnos_activos
         ]
         if not requerimientos:
+            self.datos = {
+                "fecha_inicio": self.fecha_inicio,
+                "fecha_fin": self.fecha_fin,
+                "empleados": empleados,
+                "turnos": turnos,
+                "disponibilidades": [],
+                "preferencias": [],
+                "permisos_aprobados": [],
+                "requerimientos": [],
+                "descanso_minimo_horas": 12,
+            }
             raise HorarioIaServiceError(
                 "No hay requerimientos activos para esta área y semana.",
                 "NO_ACTIVE_REQUIREMENTS_FOR_AREA",

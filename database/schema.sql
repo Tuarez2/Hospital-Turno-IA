@@ -311,14 +311,37 @@ CREATE TABLE IF NOT EXISTS configuracion (
 
 CREATE TABLE IF NOT EXISTS generaciones_ia (
     id_generacion INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NULL,
+    id_area INT NULL,
+    id_horario INT NULL,
     algoritmo VARCHAR(100) NOT NULL,
-    fecha_inicio DATE NOT NULL,
-    fecha_fin DATE NOT NULL,
+    fecha_inicio DATE NULL,
+    fecha_fin DATE NULL,
+    parametros TEXT NULL,
+    resultado TEXT NULL,
     fitness DECIMAL(10, 4) NULL,
+    fitness_final DECIMAL(10, 4) NULL,
+    cobertura_porcentaje DECIMAL(5, 2) NULL,
+    total_empleados INT NULL,
+    total_turnos INT NULL,
+    total_requerimientos INT NULL,
+    total_asignaciones INT NULL,
+    total_conflictos INT NULL,
     tiempo_ejecucion_seg DECIMAL(10, 2) NULL,
+    tiempo_ejecucion_ms INT NULL,
     fecha_generacion DATETIME NOT NULL,
     estado VARCHAR(30) NOT NULL,
+    mensaje TEXT NULL,
     observaciones TEXT NULL,
     fecha_creacion DATETIME NULL,
-    fecha_actualizacion DATETIME NULL
+    fecha_actualizacion DATETIME NULL,
+    KEY ix_generaciones_ia_area_estado_fecha (id_area, estado, fecha_generacion),
+    KEY ix_generaciones_ia_id_usuario (id_usuario),
+    KEY ix_generaciones_ia_id_horario (id_horario),
+    CONSTRAINT fk_generaciones_ia_usuario
+        FOREIGN KEY (id_usuario) REFERENCES usuarios (id_usuario),
+    CONSTRAINT fk_generaciones_ia_area
+        FOREIGN KEY (id_area) REFERENCES areas (id_area),
+    CONSTRAINT fk_generaciones_ia_horario
+        FOREIGN KEY (id_horario) REFERENCES horarios (id_horario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

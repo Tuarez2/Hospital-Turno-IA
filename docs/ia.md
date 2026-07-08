@@ -42,6 +42,20 @@ La API responde con error controlado si faltan datos mínimos:
 Si `guardar_resultado=true` y ya existe un horario activo para la misma área y
 semana, responde `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK`.
 
+Cada intento de generación se registra en `generaciones_ia` con estado,
+parámetros principales, resultado resumido, métricas, conflictos y tiempo de
+ejecución.
+
+## Historial
+
+```text
+GET /api/ia/generaciones
+GET /api/ia/generaciones/<id_generacion>
+```
+
+Los endpoints requieren rol `Administrador` o `Planificador`. El listado acepta
+filtros simples como `id_area`, `estado` y `limite`.
+
 ## Estado
 
 ```text
@@ -50,3 +64,8 @@ GET /api/ia/estado?fecha_inicio=YYYY-MM-DD&fecha_fin=YYYY-MM-DD&id_area=1
 
 Devuelve totales reales de empleados, turnos, requerimientos y empleados
 compatibles, además de recomendaciones para completar datos faltantes.
+
+## Documentación ampliada
+
+La explicación académica del algoritmo, fitness, restricciones y trazabilidad
+está en `docs/ia_algoritmo_genetico.md`.

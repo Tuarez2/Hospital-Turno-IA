@@ -49,5 +49,17 @@ def estado():
     )
 
 
+@ia_bp.route("/generaciones", methods=["GET"])
+@active_user_required
+def listar_generaciones():
+    return IaController.listar_generaciones(request.args.to_dict(flat=True))
+
+
+@ia_bp.route("/generaciones/<int:id_generacion>", methods=["GET"])
+@active_user_required
+def obtener_generacion(id_generacion):
+    return IaController.obtener_generacion(id_generacion)
+
+
 # El guardado opcional se controla desde POST /api/ia/generar-horario con
 # guardar_resultado=true.
