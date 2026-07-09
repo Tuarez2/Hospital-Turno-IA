@@ -151,11 +151,13 @@ CREATE TABLE IF NOT EXISTS disponibilidades (
 
 CREATE TABLE IF NOT EXISTS requerimientos_turno (
     id_requerimiento INT AUTO_INCREMENT PRIMARY KEY,
-    fecha DATE NOT NULL,
+    fecha DATE NULL,
     id_turno INT NOT NULL,
     id_cargo INT NOT NULL,
     id_area INT NULL,
     cantidad_requerida INT NOT NULL,
+    tipo_requerimiento VARCHAR(20) NOT NULL DEFAULT 'GLOBAL',
+    dia_semana INT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     activo_unico TINYINT GENERATED ALWAYS AS (
         CASE WHEN activo = 1 THEN 1 ELSE NULL END
@@ -164,13 +166,15 @@ CREATE TABLE IF NOT EXISTS requerimientos_turno (
     actualizado_por INT NULL,
     fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_requerimientos_activos (fecha, id_turno, id_cargo, id_area, activo_unico),
+    UNIQUE KEY uq_requerimientos_activos (tipo_requerimiento, fecha, id_turno, id_cargo, id_area, activo_unico),
     KEY ix_requerimientos_id_turno (id_turno),
     KEY ix_requerimientos_id_cargo (id_cargo),
     KEY ix_requerimientos_id_area (id_area),
     KEY ix_requerimientos_creado_por (creado_por),
     KEY ix_requerimientos_actualizado_por (actualizado_por),
     CONSTRAINT ck_requerimientos_cantidad_positiva CHECK (cantidad_requerida > 0),
+    CONSTRAINT ck_requerimientos_tipo CHECK (tipo_requerimiento IN ('GLOBAL', 'FECHA')),
+    CONSTRAINT ck_requerimientos_dia_semana CHECK (dia_semana IS NULL OR (dia_semana BETWEEN 1 AND 7)),
     CONSTRAINT fk_requerimientos_turnos
         FOREIGN KEY (id_turno) REFERENCES turnos (id_turno),
     CONSTRAINT fk_requerimientos_cargos

@@ -127,17 +127,20 @@ class RequerimientoApiTestCase(unittest.TestCase):
         self.assertEqual(data["creado_por"], int(self.user_id))
         self.assertEqual(data["actualizado_por"], int(self.user_id))
 
-    def test_rechaza_requerimiento_sin_fecha(self):
+    def test_crea_requerimiento_global_sin_fecha(self):
         response = self.client.post(
             "/api/requerimientos",
             json={
                 "id_turno": self.turno_activo.id_turno,
                 "id_cargo": self.cargo_activo.id_cargo,
+                "id_area": self.area.id_area,
                 "cantidad_requerida": 3,
             },
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        data = response.get_json()["data"]
+        self.assertIsNone(data["fecha"])
+        self.assertEqual(data["tipo_requerimiento"], "GLOBAL")
 
     def test_rechaza_requerimiento_sin_id_turno(self):
         response = self.client.post(

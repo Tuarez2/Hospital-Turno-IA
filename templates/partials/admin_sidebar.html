@@ -1,14 +1,13 @@
 {% set admin_items = [
   ("dashboard", "Dashboard", "dashboard", url_for("frontend.dashboard")),
   ("empleados", "Empleados", "groups", url_for("frontend.empleados")),
-  ("usuarios", "Usuarios", "manage_accounts", url_for("frontend.usuarios")) if current_user.rol and current_user.rol.nombre == "Administrador" else none,
   ("cargos", "Cargos", "badge", url_for("frontend.cargos")),
   ("turnos", "Turnos", "schedule", url_for("frontend.turnos")),
   ("disponibilidad", "Disponibilidad", "event_available", url_for("frontend.disponibilidad")),
   ("preferencias", "Preferencias", "tune", url_for("frontend.preferencias")),
   ("requerimientos", "Requerimientos", "rule", url_for("frontend.requerimientos")),
   ("permisos", "Permisos", "approval_delegation", url_for("frontend.permisos")),
-  ("generador_ia", "Generador IA", "auto_awesome", url_for("frontend.generador_ia")),
+  ("generador_ia", "Generar horarios", "auto_awesome", url_for("frontend.generador_ia")),
   ("horarios", "Horarios", "calendar_month", url_for("frontend.horarios"))
 ] %}
 <aside class="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-white/95 border-r border-slate-200">

@@ -48,15 +48,39 @@ class DashboardService:
                 Horario.fecha_fin >= hoy,
             ).count()
         )
-        requerimientos_hoy = (
+        requerimientos_globales_hoy = (
             RequerimientoTurno.query.join(Turno)
             .filter(
                 RequerimientoTurno.activo.is_(True),
+                RequerimientoTurno.tipo_requerimiento == "GLOBAL",
+                Turno.activo.is_(True),
+            )
+            .all()
+        )
+        requerimientos_globales_hoy = [
+            req
+            for req in requerimientos_globales_hoy
+            if not req.dia_semana or req.dia_semana == hoy.isoweekday()
+        ]
+        claves_globales = {
+            (req.id_area, req.id_turno, req.id_cargo)
+            for req in requerimientos_globales_hoy
+        }
+        requerimientos_fecha_hoy = (
+            RequerimientoTurno.query.join(Turno)
+            .filter(
+                RequerimientoTurno.activo.is_(True),
+                RequerimientoTurno.tipo_requerimiento == "FECHA",
                 RequerimientoTurno.fecha == hoy,
                 Turno.activo.is_(True),
             )
             .all()
         )
+        requerimientos_hoy = requerimientos_globales_hoy + [
+            req
+            for req in requerimientos_fecha_hoy
+            if (req.id_area, req.id_turno, req.id_cargo) not in claves_globales
+        ]
         requeridos_hoy = sum(
             int(requerimiento.cantidad_requerida or 0)
             for requerimiento in requerimientos_hoy
@@ -435,7 +459,10 @@ class DashboardService:
             {
                 "etiqueta": "Requerimientos",
                 "hora": "Requerimientos",
-                "texto": f"{RequerimientoTurno.query.filter_by(activo=True).count()} requerimientos activos.",
+                "texto": (
+                    f"{RequerimientoTurno.query.filter_by(activo=True, tipo_requerimiento='GLOBAL').count()} "
+                    "plantillas globales activas."
+                ),
             },
         ]
 

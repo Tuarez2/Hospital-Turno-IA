@@ -70,8 +70,9 @@ python scripts/seed_initial_data.py --fecha-inicio 2026-07-07
 python scripts/check_seed_coverage.py --fecha-inicio 2026-07-07
 ```
 
-Por defecto, el seed académico carga requerimientos para la semana base
-`2026-07-07`. Para usar otra semana:
+Por defecto, el seed académico carga plantillas globales de requerimientos.
+La fecha base se usa para disponibilidades, permisos y para diagnosticar la
+semana que se mostrará en la demo. Para usar otra semana:
 
 ```bash
 python scripts/seed_initial_data.py --fecha-inicio 2026-07-13
@@ -87,8 +88,9 @@ python scripts/seed_initial_data.py
 
 El escenario académico crea 100 empleados ficticios con correos
 `@optishift.local`, jornada contratada de 48h semanales y rol Empleado. Los
-requerimientos se cargan para 7 días completos desde la fecha indicada: 357
-registros semanales distribuidos por área, turno y cargo. Los datos son
+requerimientos se cargan como plantillas globales distribuidas por área, turno
+y cargo. La IA las expande para cualquier semana seleccionada sin crear
+registros fechados duplicados. Los datos son
 ficticios y sólo deben usarse en entorno académico/local.
 
 Antes de generar horarios con IA, revisar cobertura:
@@ -120,14 +122,14 @@ http://127.0.0.1:5000
 1. Iniciar sesión como administrador.
 2. Mostrar dashboard administrativo y KPIs.
 3. Mostrar empleados, cargos, áreas y turnos.
-4. Mostrar requerimientos y crear uno con fecha seleccionada.
+4. Mostrar requerimientos globales y crear una plantilla sin fecha.
 5. Aprobar o crear una solicitud de permiso.
-6. Ir a Generador IA.
-7. Seleccionar área y semana que incluya los requerimientos cargados.
+6. Ir a Generar horarios.
+7. Seleccionar área y una semana futura.
    Ejemplo: `2026-07-07` a `2026-07-13`.
 8. Generar horario con IA desde `/api/ia/generar-horario`.
-9. Revisar métricas, cobertura, conflictos e historial de generación IA.
-10. Guardar horario.
+9. Revisar métricas, cobertura y conflictos.
+10. Guardar borrador y revisarlo en Horarios.
 11. Aprobar/publicar horario desde el módulo de horarios.
 12. Entrar como empleado y verificar el horario publicado.
 
@@ -135,7 +137,7 @@ Si la IA no encuentra datos para el área y rango seleccionados, el sistema debe
 mostrar:
 
 ```text
-No existen requerimientos configurados para el área y rango seleccionado.
+No existen requerimientos globales activos para el área seleccionada.
 ```
 
 ## 6. IA principal vs compatibilidad

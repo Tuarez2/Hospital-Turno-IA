@@ -27,9 +27,12 @@ class RequerimientoService:
         "id_area",
         "cantidad_requerida",
         "cantidad_minima",
+        "tipo_requerimiento",
+        "dia_semana",
+        "activo",
     }
     UPDATE_FIELDS = CREATE_FIELDS
-    REQUIRED_FIELDS = {"fecha", "id_turno", "id_cargo"}
+    REQUIRED_FIELDS = {"id_turno", "id_cargo"}
     FILTER_FIELDS = {
         "fecha",
         "fecha_inicio",
@@ -37,13 +40,17 @@ class RequerimientoService:
         "id_turno",
         "id_cargo",
         "id_area",
+        "tipo_requerimiento",
+        "dia_semana",
         "activo",
     }
     RESUMEN_FILTER_FIELDS = {
         "fecha_inicio",
         "fecha_fin",
         "id_turno",
+        "id_cargo",
         "id_area",
+        "tipo_requerimiento",
     }
 
     @staticmethod
@@ -58,7 +65,7 @@ class RequerimientoService:
         if "fecha" in filtros:
             fecha = RequerimientoService._validate_date(filtros["fecha"])
             query = query.filter(RequerimientoTurno.fecha == fecha)
-        else:
+        elif filtros.get("fecha_inicio") or filtros.get("fecha_fin"):
             fecha_inicio = None
             fecha_fin = None
             if "fecha_inicio" in filtros:
@@ -77,6 +84,13 @@ class RequerimientoService:
                     "INVALID_DATE_RANGE",
                     400,
                 )
+        if "tipo_requerimiento" in filtros:
+            query = query.filter(
+                RequerimientoTurno.tipo_requerimiento
+                == RequerimientoService._validate_tipo(
+                    filtros["tipo_requerimiento"]
+                )
+            )
         if "id_turno" in filtros:
             id_turno = RequerimientoService._validate_id(
                 filtros["id_turno"],
@@ -98,6 +112,13 @@ class RequerimientoService:
                 "INVALID_AREA_FILTER",
             )
             query = query.filter(RequerimientoTurno.id_area == id_area)
+        if "dia_semana" in filtros:
+            query = query.filter(
+                RequerimientoTurno.dia_semana
+                == RequerimientoService._validate_dia_semana(
+                    filtros["dia_semana"]
+                )
+            )
 
         activo = RequerimientoService._validate_active_filter(
             filtros.get("activo", "true")
@@ -130,11 +151,22 @@ class RequerimientoService:
                 "INVALID_SHIFT_FILTER",
             )
 
-        fecha_inicio, fecha_fin = RequerimientoService._rango_resumen(
-            filtros,
-            id_area,
-            id_turno,
+        id_cargo = None
+        if filtros.get("id_cargo"):
+            id_cargo = RequerimientoService._validate_id(
+                filtros["id_cargo"],
+                "id_cargo",
+                "INVALID_POSITION_FILTER",
+            )
+        tipo_default = (
+            "FECHA"
+            if filtros.get("fecha_inicio") or filtros.get("fecha_fin")
+            else "GLOBAL"
         )
+        tipo_requerimiento = RequerimientoService._validate_tipo(
+            filtros.get("tipo_requerimiento", tipo_default)
+        )
+        fecha_inicio, fecha_fin = RequerimientoService._rango_resumen(filtros)
         query = (
             RequerimientoTurno.query.options(
                 joinedload(RequerimientoTurno.area),
@@ -143,33 +175,48 @@ class RequerimientoService:
             )
             .filter(
                 RequerimientoTurno.activo.is_(True),
+                RequerimientoTurno.tipo_requerimiento == tipo_requerimiento,
+            )
+        )
+        if tipo_requerimiento == "FECHA":
+            query = query.filter(
                 RequerimientoTurno.fecha >= fecha_inicio,
                 RequerimientoTurno.fecha <= fecha_fin,
             )
-        )
         if id_area is not None:
             query = query.filter(RequerimientoTurno.id_area == id_area)
         if id_turno is not None:
             query = query.filter(RequerimientoTurno.id_turno == id_turno)
+        if id_cargo is not None:
+            query = query.filter(RequerimientoTurno.id_cargo == id_cargo)
 
         requerimientos = query.order_by(
-            RequerimientoTurno.fecha.asc(),
             RequerimientoTurno.id_area.asc(),
             RequerimientoTurno.id_turno.asc(),
             RequerimientoTurno.id_cargo.asc(),
         ).all()
         grupos = defaultdict(list)
         for req in requerimientos:
-            grupos[(req.fecha, req.id_area, req.id_turno)].append(req)
+            grupos[
+                (req.fecha, req.tipo_requerimiento, req.id_area, req.id_turno)
+            ].append(req)
 
         resumen = []
-        for (fecha, area_id, turno_id), detalles in sorted(grupos.items()):
+        for (fecha, tipo, area_id, turno_id), detalles in sorted(
+            grupos.items(),
+            key=lambda item: (
+                item[0][2] or 0,
+                item[0][3] or 0,
+                item[0][0] or date.min,
+            ),
+        ):
             primero = detalles[0]
             turno = primero.turno
             area = primero.area
             resumen.append(
                 {
-                    "fecha": fecha.isoformat(),
+                    "fecha": fecha.isoformat() if fecha else None,
+                    "tipo_requerimiento": tipo,
                     "id_area": area_id,
                     "area": area.nombre if area else "Todas",
                     "id_turno": turno_id,
@@ -192,6 +239,8 @@ class RequerimientoService:
                             "id_cargo": item.id_cargo,
                             "cargo": item.cargo.nombre if item.cargo else "",
                             "cantidad_requerida": item.cantidad_requerida,
+                            "tipo_requerimiento": item.tipo_requerimiento,
+                            "dia_semana": item.dia_semana,
                             "activo": item.activo,
                         }
                         for item in detalles
@@ -238,7 +287,23 @@ class RequerimientoService:
                 400,
             )
 
-        fecha = RequerimientoService._validate_date(data["fecha"])
+        tipo_requerimiento = RequerimientoService._tipo_desde_data(data)
+        fecha = (
+            RequerimientoService._validate_date(data["fecha"])
+            if data.get("fecha")
+            else None
+        )
+        if tipo_requerimiento == "FECHA" and fecha is None:
+            missing_fields.add("fecha")
+        if tipo_requerimiento == "GLOBAL":
+            fecha = None
+        if missing_fields:
+            raise RequerimientoServiceError(
+                "Campos obligatorios faltantes: "
+                + ", ".join(sorted(missing_fields)),
+                "MISSING_FIELDS",
+                400,
+            )
         id_turno = RequerimientoService._validate_id(
             data["id_turno"],
             "id_turno",
@@ -255,6 +320,16 @@ class RequerimientoService:
         cantidad = RequerimientoService._validate_quantity(
             data.get("cantidad_requerida", data.get("cantidad_minima"))
         )
+        dia_semana = RequerimientoService._validate_optional_dia_semana(
+            data.get("dia_semana")
+        )
+        activo = data.get("activo", True)
+        if not isinstance(activo, bool):
+            raise RequerimientoServiceError(
+                "El campo activo debe ser booleano",
+                "INVALID_ACTIVE_STATUS",
+                400,
+            )
         RequerimientoService._get_active_shift(id_turno)
         RequerimientoService._get_active_position(id_cargo)
         if id_area is not None:
@@ -264,6 +339,8 @@ class RequerimientoService:
             id_turno,
             id_cargo,
             id_area,
+            tipo_requerimiento,
+            dia_semana,
         )
 
         now = utc_now()
@@ -273,7 +350,9 @@ class RequerimientoService:
             id_cargo=id_cargo,
             id_area=id_area,
             cantidad_requerida=cantidad,
-            activo=True,
+            tipo_requerimiento=tipo_requerimiento,
+            dia_semana=dia_semana,
+            activo=activo,
             creado_por=actor_id,
             actualizado_por=actor_id,
             fecha_creacion=now,
@@ -304,9 +383,27 @@ class RequerimientoService:
         id_cargo = requerimiento.id_cargo
         id_area = requerimiento.id_area
         cantidad = requerimiento.cantidad_requerida
+        tipo_requerimiento = requerimiento.tipo_requerimiento
+        dia_semana = requerimiento.dia_semana
 
         if "fecha" in data:
-            fecha = RequerimientoService._validate_date(data["fecha"])
+            fecha = (
+                RequerimientoService._validate_date(data["fecha"])
+                if data.get("fecha")
+                else None
+            )
+        if "tipo_requerimiento" in data:
+            tipo_requerimiento = RequerimientoService._validate_tipo(
+                data["tipo_requerimiento"]
+            )
+        if tipo_requerimiento == "GLOBAL":
+            fecha = None
+        elif fecha is None:
+            raise RequerimientoServiceError(
+                "La fecha es obligatoria para requerimientos por fecha",
+                "MISSING_FIELDS",
+                400,
+            )
         if "id_turno" in data:
             id_turno = RequerimientoService._validate_id(
                 data["id_turno"],
@@ -327,6 +424,18 @@ class RequerimientoService:
             cantidad = RequerimientoService._validate_quantity(
                 data.get("cantidad_requerida", data.get("cantidad_minima"))
             )
+        if "dia_semana" in data:
+            dia_semana = RequerimientoService._validate_optional_dia_semana(
+                data["dia_semana"]
+            )
+        if "activo" in data:
+            if not isinstance(data["activo"], bool):
+                raise RequerimientoServiceError(
+                    "El campo activo debe ser booleano",
+                    "INVALID_ACTIVE_STATUS",
+                    400,
+                )
+            requerimiento.activo = data["activo"]
 
         RequerimientoService._get_active_shift(id_turno)
         RequerimientoService._get_active_position(id_cargo)
@@ -338,6 +447,8 @@ class RequerimientoService:
                 id_turno,
                 id_cargo,
                 id_area,
+                tipo_requerimiento,
+                dia_semana,
                 exclude_id=id_requerimiento,
             )
 
@@ -346,6 +457,8 @@ class RequerimientoService:
         requerimiento.id_cargo = id_cargo
         requerimiento.id_area = id_area
         requerimiento.cantidad_requerida = cantidad
+        requerimiento.tipo_requerimiento = tipo_requerimiento
+        requerimiento.dia_semana = dia_semana
         requerimiento.actualizado_por = actor_id
         requerimiento.fecha_actualizacion = utc_now()
         RequerimientoService._commit()
@@ -376,6 +489,8 @@ class RequerimientoService:
             requerimiento.id_turno,
             requerimiento.id_cargo,
             requerimiento.id_area,
+            requerimiento.tipo_requerimiento,
+            requerimiento.dia_semana,
             exclude_id=id_requerimiento,
         )
         requerimiento.activo = True
@@ -449,6 +564,47 @@ class RequerimientoService:
         return value
 
     @staticmethod
+    def _validate_tipo(value):
+        tipo = (value or "").strip().upper() if isinstance(value, str) else None
+        if tipo not in {"GLOBAL", "FECHA"}:
+            raise RequerimientoServiceError(
+                "El tipo_requerimiento debe ser GLOBAL o FECHA",
+                "INVALID_REQUIREMENT_TYPE",
+                400,
+            )
+        return tipo
+
+    @staticmethod
+    def _tipo_desde_data(data):
+        if "tipo_requerimiento" in data:
+            return RequerimientoService._validate_tipo(data["tipo_requerimiento"])
+        return "FECHA" if data.get("fecha") else "GLOBAL"
+
+    @staticmethod
+    def _validate_optional_dia_semana(value):
+        if value in (None, ""):
+            return None
+        return RequerimientoService._validate_dia_semana(value)
+
+    @staticmethod
+    def _validate_dia_semana(value):
+        if isinstance(value, bool):
+            valid = None
+        elif isinstance(value, int):
+            valid = value
+        elif isinstance(value, str) and value.isdigit():
+            valid = int(value)
+        else:
+            valid = None
+        if valid is None or valid < 1 or valid > 7:
+            raise RequerimientoServiceError(
+                "El campo dia_semana debe ser un entero entre 1 y 7",
+                "INVALID_WEEKDAY",
+                400,
+            )
+        return valid
+
+    @staticmethod
     def _validate_active_filter(value):
         if isinstance(value, bool):
             return value
@@ -467,7 +623,7 @@ class RequerimientoService:
         )
 
     @staticmethod
-    def _rango_resumen(filtros, id_area=None, id_turno=None):
+    def _rango_resumen(filtros):
         if filtros.get("fecha_inicio") or filtros.get("fecha_fin"):
             if not filtros.get("fecha_inicio") or not filtros.get("fecha_fin"):
                 raise RequerimientoServiceError(
@@ -490,34 +646,7 @@ class RequerimientoService:
         hoy = date.today()
         inicio_semana = hoy - timedelta(days=hoy.weekday())
         fin_semana = inicio_semana + timedelta(days=6)
-        query = RequerimientoTurno.query.filter(
-            RequerimientoTurno.activo.is_(True),
-            RequerimientoTurno.fecha >= inicio_semana,
-            RequerimientoTurno.fecha <= fin_semana,
-        )
-        if id_area is not None:
-            query = query.filter(RequerimientoTurno.id_area == id_area)
-        if id_turno is not None:
-            query = query.filter(RequerimientoTurno.id_turno == id_turno)
-        if query.first() is not None:
-            return inicio_semana, fin_semana
-
-        fallback = RequerimientoTurno.query.filter(
-            RequerimientoTurno.activo.is_(True)
-        )
-        if id_area is not None:
-            fallback = fallback.filter(RequerimientoTurno.id_area == id_area)
-        if id_turno is not None:
-            fallback = fallback.filter(RequerimientoTurno.id_turno == id_turno)
-        primer_requerimiento = fallback.order_by(
-            RequerimientoTurno.fecha.asc()
-        ).first()
-        if primer_requerimiento is None:
-            return inicio_semana, fin_semana
-        inicio = primer_requerimiento.fecha - timedelta(
-            days=primer_requerimiento.fecha.weekday()
-        )
-        return inicio, inicio + timedelta(days=6)
+        return inicio_semana, fin_semana
 
     @staticmethod
     def _get_active_shift(id_turno):
@@ -585,13 +714,29 @@ class RequerimientoService:
         return area
 
     @staticmethod
-    def _ensure_unique_active(fecha, id_turno, id_cargo, id_area, exclude_id=None):
+    def _ensure_unique_active(
+        fecha,
+        id_turno,
+        id_cargo,
+        id_area,
+        tipo_requerimiento,
+        dia_semana=None,
+        exclude_id=None,
+    ):
         query = RequerimientoTurno.query.filter_by(
-            fecha=fecha,
             id_turno=id_turno,
             id_cargo=id_cargo,
+            tipo_requerimiento=tipo_requerimiento,
             activo=True,
         )
+        if tipo_requerimiento == "GLOBAL":
+            query = query.filter(RequerimientoTurno.fecha.is_(None))
+        else:
+            query = query.filter(RequerimientoTurno.fecha == fecha)
+        if dia_semana is None:
+            query = query.filter(RequerimientoTurno.dia_semana.is_(None))
+        else:
+            query = query.filter(RequerimientoTurno.dia_semana == dia_semana)
         if id_area is None:
             query = query.filter(RequerimientoTurno.id_area.is_(None))
         else:

@@ -406,11 +406,11 @@ EMPLOYEES = build_academic_employees()
 
 
 def expected_weekly_requirements():
-    per_day = 0
+    total = 0
     for shifts in REQUIREMENT_TEMPLATE.values():
         for cargos in shifts.values():
-            per_day += len(cargos)
-    return per_day * 7
+            total += len(cargos)
+    return total
 
 
 def _merge_requirement_for_area(requirement, target_area_id):
@@ -419,6 +419,7 @@ def _merge_requirement_for_area(requirement, target_area_id):
         id_turno=requirement.id_turno,
         id_cargo=requirement.id_cargo,
         id_area=target_area_id,
+        tipo_requerimiento=requirement.tipo_requerimiento,
         activo=requirement.activo,
     ).first()
     if duplicate and duplicate.id_requerimiento != requirement.id_requerimiento:
@@ -437,6 +438,7 @@ def _merge_requirement_for_cargo(requirement, target_cargo_id):
         id_turno=requirement.id_turno,
         id_cargo=target_cargo_id,
         id_area=requirement.id_area,
+        tipo_requerimiento=requirement.tipo_requerimiento,
         activo=requirement.activo,
     ).first()
     if duplicate and duplicate.id_requerimiento != requirement.id_requerimiento:
@@ -665,21 +667,23 @@ def upsert_employee(data, roles, cargos, areas, actor_id, stats):
     return employee
 
 
-def get_or_create_requirement(fecha, turno, cargo, area, amount, actor_id, stats):
+def get_or_create_requirement(turno, cargo, area, amount, actor_id, stats):
     req = RequerimientoTurno.query.filter_by(
-        fecha=fecha,
+        fecha=None,
         id_turno=turno.id_turno,
         id_cargo=cargo.id_cargo,
         id_area=area.id_area,
+        tipo_requerimiento="GLOBAL",
         activo=True,
     ).first()
     if req is None:
         req = RequerimientoTurno(
-            fecha=fecha,
+            fecha=None,
             id_turno=turno.id_turno,
             id_cargo=cargo.id_cargo,
             id_area=area.id_area,
             cantidad_requerida=amount,
+            tipo_requerimiento="GLOBAL",
             activo=True,
             creado_por=actor_id,
             actualizado_por=actor_id,
@@ -700,48 +704,66 @@ def get_or_create_requirement(fecha, turno, cargo, area, amount, actor_id, stats
 
 def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
     expected_keys = set()
-    for offset in range(7):
-        fecha = fecha_inicio + timedelta(days=offset)
-        for area_name, shifts in REQUIREMENT_TEMPLATE.items():
-            for turno_name, cargo_amounts in shifts.items():
-                for cargo_name, amount in cargo_amounts.items():
-                    expected_keys.add(
-                        (
-                            fecha,
-                            areas[area_name].id_area,
-                            turnos[turno_name].id_turno,
-                            cargos[cargo_name].id_cargo,
-                        )
+    expected_week_dates = {
+        fecha_inicio + timedelta(days=offset)
+        for offset in range(7)
+    }
+    for area_name, shifts in REQUIREMENT_TEMPLATE.items():
+        for turno_name, cargo_amounts in shifts.items():
+            for cargo_name, amount in cargo_amounts.items():
+                expected_keys.add(
+                    (
+                        areas[area_name].id_area,
+                        turnos[turno_name].id_turno,
+                        cargos[cargo_name].id_cargo,
                     )
-                    get_or_create_requirement(
-                        fecha,
-                        turnos[turno_name],
-                        cargos[cargo_name],
-                        areas[area_name],
-                        amount,
-                        actor_id,
-                        stats,
-                    )
-    fecha_fin = fecha_inicio + timedelta(days=6)
+                )
+                get_or_create_requirement(
+                    turnos[turno_name],
+                    cargos[cargo_name],
+                    areas[area_name],
+                    amount,
+                    actor_id,
+                    stats,
+                )
     seeded_area_ids = [area.id_area for area in areas.values()]
     seeded_turno_ids = [turno.id_turno for turno in turnos.values()]
     seeded_cargo_ids = [cargo.id_cargo for cargo in cargos.values()]
     stale_requirements = RequerimientoTurno.query.filter(
         RequerimientoTurno.activo.is_(True),
-        RequerimientoTurno.fecha >= fecha_inicio,
-        RequerimientoTurno.fecha <= fecha_fin,
+        RequerimientoTurno.tipo_requerimiento == "GLOBAL",
         RequerimientoTurno.id_area.in_(seeded_area_ids),
         RequerimientoTurno.id_turno.in_(seeded_turno_ids),
         RequerimientoTurno.id_cargo.in_(seeded_cargo_ids),
     ).all()
     for requirement in stale_requirements:
         key = (
-            requirement.fecha,
             requirement.id_area,
             requirement.id_turno,
             requirement.id_cargo,
         )
         if key in expected_keys:
+            continue
+        requirement.activo = False
+        requirement.actualizado_por = actor_id
+        requirement.fecha_actualizacion = utc_now()
+        _bump(stats, "requerimientos", "desactivados")
+
+    legacy_requirements = RequerimientoTurno.query.filter(
+        RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.tipo_requerimiento == "FECHA",
+        RequerimientoTurno.fecha.in_(expected_week_dates),
+        RequerimientoTurno.id_area.in_(seeded_area_ids),
+        RequerimientoTurno.id_turno.in_(seeded_turno_ids),
+        RequerimientoTurno.id_cargo.in_(seeded_cargo_ids),
+    ).all()
+    for requirement in legacy_requirements:
+        key = (
+            requirement.id_area,
+            requirement.id_turno,
+            requirement.id_cargo,
+        )
+        if key not in expected_keys:
             continue
         requirement.activo = False
         requirement.actualizado_por = actor_id
@@ -902,12 +924,44 @@ def calcular_cobertura_seed(fecha_inicio, dias=7):
         rows[key]["empleados"] += 1
         rows[key]["horas_disponibles"] += float(employee.horas_contratadas or 0)
 
-    requirements = RequerimientoTurno.query.filter(
+    global_requirements = RequerimientoTurno.query.filter(
         RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.tipo_requerimiento == "GLOBAL",
+    ).all()
+    dated_requirements = RequerimientoTurno.query.filter(
+        RequerimientoTurno.activo.is_(True),
+        RequerimientoTurno.tipo_requerimiento == "FECHA",
         RequerimientoTurno.fecha >= fecha_inicio,
         RequerimientoTurno.fecha <= fecha_fin,
     ).all()
-    for requirement in requirements:
+    expanded_requirements = []
+    global_keys_by_date = set()
+    for requirement in global_requirements:
+        for offset in range(dias):
+            fecha = fecha_inicio + timedelta(days=offset)
+            if requirement.dia_semana and requirement.dia_semana != fecha.isoweekday():
+                continue
+            global_keys_by_date.add(
+                (
+                    fecha,
+                    requirement.id_area,
+                    requirement.id_turno,
+                    requirement.id_cargo,
+                )
+            )
+            expanded_requirements.append(requirement)
+    expanded_requirements.extend(
+        requirement
+        for requirement in dated_requirements
+        if (
+            requirement.fecha,
+            requirement.id_area,
+            requirement.id_turno,
+            requirement.id_cargo,
+        )
+        not in global_keys_by_date
+    )
+    for requirement in expanded_requirements:
         area_name = requirement.area.nombre if requirement.area else "Sin area"
         cargo_name = requirement.cargo.nombre if requirement.cargo else "Sin cargo"
         key = (area_name, cargo_name)
@@ -964,8 +1018,7 @@ def print_summary(stats, fecha_inicio, capacity_rows):
     )
     requerimientos_semana = RequerimientoTurno.query.filter(
         RequerimientoTurno.activo.is_(True),
-        RequerimientoTurno.fecha >= fecha_inicio,
-        RequerimientoTurno.fecha <= fecha_fin,
+        RequerimientoTurno.tipo_requerimiento == "GLOBAL",
     ).count()
     req_touched = (
         stats["requerimientos"]["creados"]
@@ -981,7 +1034,7 @@ def print_summary(stats, fecha_inicio, capacity_rows):
     print(f"Empleados activos: {empleados_activos}")
     print(f"Usuarios empleados: {usuarios_empleados}")
     print(f"Requerimientos creados/actualizados: {req_touched}")
-    print(f"Requerimientos activos en semana: {requerimientos_semana}")
+    print(f"Plantillas globales activas: {requerimientos_semana}")
     print(f"Semana base: {fecha_inicio.isoformat()}")
     print("")
     print("Capacidad vs demanda:")

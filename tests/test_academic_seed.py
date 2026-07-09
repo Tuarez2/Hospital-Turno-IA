@@ -78,17 +78,14 @@ class AcademicSeedTestCase(unittest.TestCase):
         self.assertEqual(len(correos), len(set(correos)))
         self.assertTrue(all(correo.endswith("@optishift.local") for correo in correos))
 
-    def test_requerimientos_se_crean_para_semana_completa(self):
-        fecha_fin = self.week_start + timedelta(days=6)
+    def test_requerimientos_se_crean_como_plantillas_globales(self):
         requerimientos = RequerimientoTurno.query.filter(
-            RequerimientoTurno.fecha >= self.week_start,
-            RequerimientoTurno.fecha <= fecha_fin,
+            RequerimientoTurno.tipo_requerimiento == "GLOBAL",
             RequerimientoTurno.activo.is_(True),
         ).all()
-        fechas = {req.fecha for req in requerimientos}
 
         self.assertEqual(len(requerimientos), self.seed.expected_weekly_requirements())
-        self.assertEqual(fechas, {self.week_start + timedelta(days=i) for i in range(7)})
+        self.assertTrue(all(req.fecha is None for req in requerimientos))
 
     def test_capacidad_suficiente_para_area_critica(self):
         rows = self.seed.calcular_cobertura_seed(self.week_start)

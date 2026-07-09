@@ -14,7 +14,7 @@ automática de planificación basada en restricciones.
 
 OptiShift AI permite gestionar empleados, cargos, áreas hospitalarias, turnos,
 requerimientos, permisos y horarios. El sistema considera cobertura mínima por
-área, cargo, fecha y turno, además de restricciones laborales como permisos
+plantilla global de área, cargo y turno, además de restricciones laborales como permisos
 aprobados, disponibilidad administrativa, compatibilidad de cargo/área,
 descanso mínimo, horas máximas semanales y preferencias de turno.
 
@@ -53,7 +53,7 @@ apoyo de IA/algoritmo genético.
 ## Objetivos específicos
 
 - Gestionar empleados, cargos, áreas y turnos.
-- Registrar requerimientos de cobertura por área, cargo, fecha y turno.
+- Registrar requerimientos de cobertura globales por área, cargo y turno.
 - Considerar permisos, disponibilidad, preferencias y restricciones laborales.
 - Generar horarios hospitalarios de forma automática.
 - Detectar conflictos o requerimientos no cubiertos.
@@ -66,14 +66,14 @@ apoyo de IA/algoritmo genético.
 
 - Autenticación por correo electrónico y contraseña.
 - Autenticación con roles base del sistema.
-- Administración básica de usuarios para Administrador.
+- Gestión de acceso principalmente desde la ficha del empleado.
 - Roles base como catálogo protegido.
 - CRUD de empleados.
 - CRUD de cargos y áreas.
 - Gestión de turnos.
 - Gestión de permisos.
 - Gestión de disponibilidades y preferencias.
-- Gestión de requerimientos de turno.
+- Gestión de requerimientos como plantillas globales de cobertura.
 - Generación automática de horarios.
 - Registro de ejecuciones IA e historial técnico de generaciones.
 - Detección de conflictos y cupos no cubiertos.
@@ -90,15 +90,18 @@ apoyo de IA/algoritmo genético.
   evitar cuentas sin ficha laboral.
 - **Administración:** panel para gestionar catálogos, empleados, permisos,
   usuarios, requerimientos y horarios.
-- **Empleados:** registro de datos laborales, cargo, área, horas contratadas y
-  horas máximas semanales.
+- **Empleados:** registro de datos laborales, cargo, área, horas contratadas,
+  horas máximas semanales y gestión del usuario asociado. La gestión de acceso
+  se realiza principalmente desde la ficha del empleado.
 - **Turnos:** administración de bloques horarios, incluidos turnos que cruzan
   medianoche.
-- **Requerimientos:** definición de cobertura mínima por fecha, turno, cargo y
-  área.
+- **Requerimientos:** definición de plantillas globales de cobertura por turno,
+  cargo y área. La IA aplica estas plantillas al rango de fechas seleccionado
+  al generar horarios. Los requerimientos con fecha se conservan como
+  compatibilidad.
 - **Permisos:** registro, aprobación y rechazo de solicitudes.
 - **Horarios:** creación, consulta, cancelación y publicación de propuestas.
-- **IA / algoritmo genético principal:** optimización de asignaciones mediante
+- **Generar horarios / algoritmo genético principal:** optimización de asignaciones mediante
   reglas, restricciones duras/blandas y registro de ejecuciones en historial
   IA. El flujo oficial del MVP usa `POST /api/ia/generar-horario`.
 - **Dashboard:** resumen de empleados activos, turnos del día, cobertura y
@@ -308,12 +311,12 @@ aplicación Flask, el flujo recomendado para crear o actualizar la estructura es
 - Turnos base: Mañana, Tarde, Noche.
 
 `scripts/seed_initial_data.py` crea datos ficticios y realistas para entorno
-local/académico: 100 empleados con usuario asociado, 357 requerimientos para
-una semana completa, pocas disponibilidades/preferencias y 2 permisos aprobados
+local/académico: 100 empleados con usuario asociado, plantillas globales de
+requerimientos, pocas disponibilidades/preferencias y 2 permisos aprobados
 intencionales para validar restricciones. Estos datos no son un modo demo y no
 se cargan automáticamente; sólo se insertan al ejecutar el script. El script es
-idempotente: usa correo, cédula, nombres de catálogo y la combinación fecha +
-área + turno + cargo para actualizar sin duplicar.
+idempotente: usa correo, cédula, nombres de catálogo y la combinación área +
+turno + cargo para actualizar sin duplicar.
 
 `scripts/check_seed_coverage.py` revisa el escenario sin modificar datos y
 clasifica la semana como `APTO PARA GENERACIÓN`,

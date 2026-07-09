@@ -44,17 +44,17 @@ El cliente usa sesión Flask-Login mediante cookies (`credentials: "same-origin"
 
 - `/login`: llama `/api/auth/login` solo con correo electrónico, muestra loader, mensaje de error, botón de mostrar/ocultar contraseña y redirige por rol.
 - `/admin/dashboard`: consume `/api/dashboard/resumen`; el detalle de turno abre panel lateral y la resolución formal de conflictos queda identificada como pendiente manual.
-- `/admin/usuarios`: lista usuarios, muestra rol/estado/ficha asociada, permite crear cuenta, activar/desactivar y resetear contraseña usando API real.
+- `/admin/usuarios`: pantalla secundaria conservada por URL para administración. Ya no aparece en el menú lateral porque la gestión de acceso se realiza principalmente desde Empleados.
 - `/admin/cargos`: lista, crea, edita y cambia estado de cargos con API real. La misma pantalla incluye pestaña/sección para CRUD de áreas hospitalarias.
 - `/admin/turnos`: lista, crea, edita y cambia estado con API real.
-- `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos y cambia estado.
+- `/admin/empleados`: lista, busca, filtra, crea usuario + empleado con `/api/empleados/registrar-completo`, edita datos, cambia estado del empleado, activa/desactiva acceso asociado y permite resetear contraseña del usuario asociado.
 - `/admin/disponibilidad`: lista, crea, edita y elimina disponibilidad.
 - `/admin/preferencias`: lista, crea, edita, activa y desactiva preferencias usando `/api/preferencias-turno`; la edición usa PUT sobre el registro existente.
-- `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida requerimientos como restricciones duras.
+- `/admin/requerimientos`: lista, crea, edita, activa/desactiva y valida plantillas globales de cobertura como restricciones duras. Ya no pide fecha obligatoria.
 - `/admin/permisos`: lista permisos, aprueba/rechaza y permite registrar solicitud manual desde modal.
-- `/admin/generador-ia`: genera preview con `/api/ia/generar-horario` y `guardar_resultado=false`; guarda propuesta real con `guardar_resultado=true`.
+- `/admin/generador-ia`: visible como “Generar horarios”; genera preview con `/api/ia/generar-horario` y `guardar_resultado=false`; guarda borrador sin regenerar mediante `/api/ia/guardar-borrador`.
 - `/admin/horarios`: sin `id_horario` carga un listado real desde `GET /api/horarios?activo=all`, con estado, rango, asignaciones y acción “Ver detalle”.
-- `/admin/horarios?id_horario=<ID>`: abre el detalle real por ID, muestra el estado real y permite aprobar/publicar propuestas `GENERADO`.
+- `/admin/horarios?id_horario=<ID>`: abre el detalle real por ID, muestra encabezado de área/semana/estado y agrupa asignaciones por día, turno y cargo.
 - `/empleado/mi-horario`: consume `/api/empleado/mi-horario` y solo muestra horarios `APROBADO`; si no existen, muestra “Aún no tienes horarios publicados.”.
 - `/empleado/mi-perfil`: consume `/api/empleado/mi-perfil` y permite cambio real de contraseña con validación de contraseña actual.
 - `/empleado/mis-permisos`: lista solicitudes propias y crea solicitudes pendientes.

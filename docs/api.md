@@ -154,6 +154,27 @@ La cédula y el celular deben tener exactamente 10 dígitos. El correo de acceso
 debe ser único. La contraseña se guarda con `password_hash`, nunca en texto
 plano.
 
+La gestión de acceso se realiza principalmente desde la ficha del empleado.
+`/api/usuarios` se conserva para administración secundaria y compatibilidad,
+pero el flujo operativo recomendado es:
+
+```text
+PATCH /api/empleados/<id_empleado>/usuario/estado
+PATCH /api/empleados/<id_empleado>/usuario/reset-password
+```
+
+Activar/desactivar acceso:
+
+```json
+{ "activo": false }
+```
+
+Reset de contraseña:
+
+```json
+{ "nueva_password": "Empleado123!" }
+```
+
 ### `GET /api/dashboard/resumen`
 
 Retorna KPIs y listas para el dashboard:
@@ -187,7 +208,8 @@ bitácora de eventos; el bloque visual muestra un resumen operativo actual.
 
 ### `GET /api/generador-ia/datos-base`
 
-Retorna conteos y catálogos reales para alimentar el Generador IA.
+Endpoint de compatibilidad. Retorna conteos y catálogos reales para alimentar
+el flujo visible como “Generar horarios”.
 
 ### `POST /api/generador-ia/generar-borrador`
 
@@ -212,6 +234,24 @@ se envia `guardar_resultado: true`, guarda una cabecera `Horario` en estado
 `GENERADO` y sus detalles usando los modelos existentes. Un horario `GENERADO`
 es una propuesta para revisión; cuando administración lo cambia a `APROBADO`,
 queda publicado y visible para empleados.
+
+Los requerimientos principales son plantillas globales:
+
+```json
+{
+  "tipo_requerimiento": "GLOBAL",
+  "id_area": 1,
+  "id_turno": 1,
+  "id_cargo": 3,
+  "cantidad_requerida": 3
+}
+```
+
+`fecha` sigue disponible para registros legacy con `tipo_requerimiento:
+"FECHA"`, pero no es obligatoria para el flujo principal. Al generar horarios,
+la IA toma los requerimientos globales activos del área y los expande en
+memoria para cada fecha del rango seleccionado; no crea requerimientos
+duplicados por día.
 
 Problema optimizado:
 
@@ -401,7 +441,7 @@ misma combinacion.
     "horario_existente_activo": false,
     "horario_existente": null,
     "recomendaciones": [
-      "Cargar requerimientos activos por fecha, turno y cargo."
+      "Cargar requerimientos globales activos por área, turno y cargo."
     ]
   }
 }

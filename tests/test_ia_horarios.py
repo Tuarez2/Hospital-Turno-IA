@@ -237,7 +237,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         )
         self.assertEqual(
             response.get_json()["message"],
-            "No existen requerimientos configurados para el área y rango seleccionado.",
+            "No existen requerimientos globales activos para el área seleccionada.",
         )
 
     def test_endpoint_genera_estructura_valida_con_datos_minimos(self):
@@ -273,6 +273,30 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(data["asignaciones"][0]["estado"], "propuesto")
         self.assertFalse(data["guardado"])
         self.assertNotIn("id_horario", data)
+
+    def test_requerimiento_global_se_expande_por_rango_sin_duplicar_fechas(self):
+        db.session.add(
+            RequerimientoTurno(
+                fecha=None,
+                tipo_requerimiento="GLOBAL",
+                id_turno=self.turno_manana.id_turno,
+                id_cargo=self.cargo.id_cargo,
+                id_area=self.area.id_area,
+                cantidad_requerida=1,
+                activo=True,
+            )
+        )
+        db.session.commit()
+        requerimientos_antes = RequerimientoTurno.query.count()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        fechas = {item["fecha"] for item in data["asignaciones"]}
+        self.assertEqual(len(fechas), 7)
+        self.assertEqual(data["metricas"]["requerimientos_totales"], 7)
+        self.assertEqual(RequerimientoTurno.query.count(), requerimientos_antes)
 
     def test_registra_generacion_exitosa_con_metricas_y_tiempo(self):
         self._requerimiento()

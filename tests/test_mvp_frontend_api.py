@@ -413,19 +413,21 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertNotIn("/api/horarios/borrador-actual", main_js)
         self.assertNotIn("/api/horarios/generar", frontend_code)
         self.assertIn(
-            "Aún no hay horarios generados. Genera una propuesta desde el módulo Generador IA.",
+            "Aún no hay horarios generados. Genera una propuesta desde Generar horarios.",
             main_js,
         )
         self.assertIn("apiGet(`/api/permisos/${id}`)", main_js)
         self.assertIn("modal-permiso-detalle", permisos_template)
         self.assertIn("Estado actual del sistema", dashboard_template)
-        self.assertIn('data-requirement-field="date"', requerimientos_template)
-        self.assertIn('data-requirement-filter="date_start"', requerimientos_template)
-        self.assertIn('data-requirement-filter="date_end"', requerimientos_template)
-        self.assertIn("fecha: getValue(\"[data-requirement-field='date']\")", main_js)
+        self.assertNotIn('data-requirement-field="date"', requerimientos_template)
+        self.assertIn('data-requirement-filter="cargo"', requerimientos_template)
+        self.assertNotIn('data-requirement-filter="date_start"', requerimientos_template)
+        self.assertNotIn('data-requirement-filter="date_end"', requerimientos_template)
+        self.assertNotIn("fecha: getValue(\"[data-requirement-field='date']\")", main_js)
+        self.assertIn('tipo_requerimiento: "GLOBAL"', main_js)
         self.assertIn("/api/requerimientos/resumen", main_js)
         self.assertIn("/api/ia/guardar-borrador", main_js)
-        self.assertIn("No existen generaciones IA registradas todavía.", generador_template)
+        self.assertNotIn("No existen generaciones IA registradas todavía.", generador_template)
         self.assertIn("Genera una propuesta para visualizar aquí el resumen de cobertura, conflictos y asignaciones.", generador_template)
         self.assertIn("renderTurnosCycle", main_js)
         self.assertIn("No hay turnos activos configurados.", main_js)

@@ -132,6 +132,54 @@ class EmpleadosController:
             return EmpleadosController._internal_error()
 
     @staticmethod
+    def change_user_access(id_empleado, data):
+        try:
+            if "activo" not in data:
+                raise EmpleadoServiceError(
+                    "El campo activo es obligatorio",
+                    "MISSING_FIELDS",
+                    400,
+                )
+            if set(data) - {"activo"}:
+                raise EmpleadoServiceError(
+                    "Solo se permite modificar el campo activo",
+                    "INVALID_FIELDS",
+                    400,
+                )
+            empleado = EmpleadoService.change_user_access(
+                id_empleado,
+                data["activo"],
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Acceso de usuario actualizado correctamente",
+                empleado.to_dict(),
+                200,
+            )
+        except EmpleadoServiceError as exc:
+            return EmpleadosController._service_error(exc)
+        except Exception:
+            return EmpleadosController._internal_error()
+
+    @staticmethod
+    def reset_user_password(id_empleado, data):
+        try:
+            empleado = EmpleadoService.reset_user_password(
+                id_empleado,
+                data,
+                current_user.id_usuario,
+            )
+            return success_response(
+                "Contraseña del usuario actualizada correctamente",
+                empleado.to_dict(),
+                200,
+            )
+        except EmpleadoServiceError as exc:
+            return EmpleadosController._service_error(exc)
+        except Exception:
+            return EmpleadosController._internal_error()
+
+    @staticmethod
     def _service_error(exc):
         return error_response(exc.message, exc.error_code, exc.status_code)
 

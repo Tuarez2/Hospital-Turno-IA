@@ -149,7 +149,7 @@ class HorarioIaService:
                 if campo == "id_area":
                     raise HorarioIaServiceError(
                         "Selecciona un área para generar el horario.",
-                        "MISSING_AREA",
+                        "MISSING_FIELDS",
                     )
                 raise HorarioIaServiceError(
                     f"El campo {campo} es obligatorio", "MISSING_FIELDS"
@@ -172,10 +172,17 @@ class HorarioIaService:
             service = cls.desde_request(data, actor_id=actor_id)
             resultado = service.ejecutar()
             duracion_ms = cls._elapsed_ms(inicio)
-            estado = resultado.get("estado") or (
-                "CONFLICTOS"
-                if (resultado.get("metricas") or {}).get("conflictos_total", 0) > 0
-                else "COMPLETA"
+            estado_respuesta = resultado.get("estado")
+            estado = (
+                "EXITOSA"
+                if estado_respuesta == "COMPLETA"
+                else "CONFLICTOS"
+                if estado_respuesta in {"PARCIAL", "PARCIAL_TIEMPO_LIMITE"}
+                else (
+                    "CONFLICTOS"
+                    if (resultado.get("metricas") or {}).get("conflictos_total", 0) > 0
+                    else "EXITOSA"
+                )
             )
             mensaje = resultado.get("mensaje") or (
                 "Generación completada con conflictos pendientes."
@@ -364,7 +371,8 @@ class HorarioIaService:
         turnos_activos = len(turnos)
         periodo = None
         requerimientos_query = RequerimientoTurno.query.filter(
-            RequerimientoTurno.activo.is_(True)
+            RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.tipo_requerimiento == "GLOBAL",
         )
         if area:
             requerimientos_query = requerimientos_query.filter(
@@ -390,8 +398,6 @@ class HorarioIaService:
             }
             ids_turnos_activos = [turno.id_turno for turno in turnos]
             requerimientos_query = requerimientos_query.filter(
-                RequerimientoTurno.fecha >= inicio,
-                RequerimientoTurno.fecha <= fin,
                 RequerimientoTurno.id_turno.in_(ids_turnos_activos),
             )
             horario_existente = None
@@ -405,6 +411,21 @@ class HorarioIaService:
             horario_existente = None
 
         requerimientos = requerimientos_query.all()
+        if not requerimientos and periodo:
+            legacy_query = RequerimientoTurno.query.filter(
+                RequerimientoTurno.activo.is_(True),
+                RequerimientoTurno.tipo_requerimiento == "FECHA",
+                RequerimientoTurno.fecha >= inicio,
+                RequerimientoTurno.fecha <= fin,
+            )
+            if area:
+                legacy_query = legacy_query.filter(
+                    RequerimientoTurno.id_area == area.id_area
+                )
+            legacy_query = legacy_query.filter(
+                RequerimientoTurno.id_turno.in_(ids_turnos_activos)
+            )
+            requerimientos = legacy_query.all()
         requerimientos_activos = len(requerimientos)
         cargos_requeridos = {req.id_cargo for req in requerimientos}
         empleados_compatibles = [
@@ -421,10 +442,10 @@ class HorarioIaService:
         if requerimientos_activos == 0:
             if periodo:
                 recomendaciones.append(
-                    "No existen requerimientos configurados para el área y rango seleccionado."
+                    "No existen requerimientos globales activos para el área seleccionada."
                 )
             else:
-                recomendaciones.append("Cargar requerimientos activos por fecha, turno y cargo.")
+                recomendaciones.append("Cargar requerimientos globales activos por área, turno y cargo.")
         if not recomendaciones:
             recomendaciones.append("El modulo esta listo para generar una propuesta.")
 
@@ -727,17 +748,60 @@ class HorarioIaService:
 
         ids_turnos_activos = {turno.id_turno for turno in turnos}
         inicio = perf_counter()
-        requerimientos = RequerimientoTurno.query.filter(
+        requerimientos_globales = RequerimientoTurno.query.filter(
             RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.tipo_requerimiento == "GLOBAL",
+            RequerimientoTurno.id_area == self.id_area,
+        ).order_by(RequerimientoTurno.fecha, RequerimientoTurno.id_requerimiento).all()
+        requerimientos_globales = [
+            req
+            for req in requerimientos_globales
+            if req.id_turno in ids_turnos_activos
+        ]
+        requerimientos_fecha = RequerimientoTurno.query.filter(
+            RequerimientoTurno.activo.is_(True),
+            RequerimientoTurno.tipo_requerimiento == "FECHA",
             RequerimientoTurno.fecha >= self.fecha_inicio,
             RequerimientoTurno.fecha <= self.fecha_fin,
             RequerimientoTurno.id_area == self.id_area,
         ).order_by(RequerimientoTurno.fecha, RequerimientoTurno.id_requerimiento).all()
-        requerimientos = [
+        requerimientos_fecha = [
             req
-            for req in requerimientos
+            for req in requerimientos_fecha
             if req.id_turno in ids_turnos_activos
         ]
+        requerimientos = self._expandir_requerimientos_globales(
+            requerimientos_globales
+        )
+        claves_globales = {
+            (
+                obtener_valor(req, "fecha"),
+                obtener_valor(req, "id_area"),
+                obtener_valor(req, "id_turno"),
+                obtener_valor(req, "id_cargo"),
+            )
+            for req in requerimientos
+        }
+        requerimientos_fecha = [
+            req
+            for req in requerimientos_fecha
+            if (
+                req.fecha,
+                req.id_area,
+                req.id_turno,
+                req.id_cargo,
+            )
+            not in claves_globales
+        ]
+        requerimientos.extend(requerimientos_fecha)
+        requerimientos.sort(
+            key=lambda req: (
+                normalizar_fecha(obtener_valor(req, "fecha")),
+                obtener_valor(req, "id_turno"),
+                obtener_valor(req, "id_cargo"),
+                obtener_valor(req, "id_requerimiento"),
+            )
+        )
         self._registrar_tiempo("carga_requerimientos_ms", inicio)
         if not requerimientos:
             self.datos = {
@@ -752,7 +816,7 @@ class HorarioIaService:
                 "descanso_minimo_horas": 12,
             }
             raise HorarioIaServiceError(
-                "No existen requerimientos configurados para el área y rango seleccionado.",
+                "No existen requerimientos globales activos para el área seleccionada.",
                 "NO_ACTIVE_REQUIREMENTS_FOR_AREA",
             )
 
@@ -788,6 +852,8 @@ class HorarioIaService:
             "preferencias": preferencias,
             "permisos_aprobados": permisos_aprobados,
             "requerimientos": requerimientos,
+            "requerimientos_globales": requerimientos_globales,
+            "requerimientos_fecha": requerimientos_fecha,
             "descanso_minimo_horas": 12,
         }
         inicio = perf_counter()
@@ -795,6 +861,49 @@ class HorarioIaService:
         self._registrar_tiempo("precalculo_indices_ms", inicio)
         self.tiempos["carga_datos_total_ms"] = self._elapsed_ms(inicio_total)
         return self.datos
+
+    def _expandir_requerimientos_globales(self, requerimientos):
+        expandidos = []
+        dias = [
+            self.fecha_inicio + timedelta(days=offset)
+            for offset in range((self.fecha_fin - self.fecha_inicio).days + 1)
+        ]
+        for requerimiento in requerimientos:
+            dia_semana = obtener_valor(requerimiento, "dia_semana")
+            for fecha in dias:
+                if dia_semana and fecha.isoweekday() != int(dia_semana):
+                    continue
+                expandidos.append(
+                    {
+                        "id_requerimiento": self._id_requerimiento_expandido(
+                            requerimiento,
+                            fecha,
+                        ),
+                        "id_requerimiento_origen": obtener_valor(
+                            requerimiento,
+                            "id_requerimiento",
+                        ),
+                        "fecha": fecha,
+                        "id_turno": obtener_valor(requerimiento, "id_turno"),
+                        "id_cargo": obtener_valor(requerimiento, "id_cargo"),
+                        "id_area": obtener_valor(requerimiento, "id_area"),
+                        "cantidad_requerida": obtener_valor(
+                            requerimiento,
+                            "cantidad_requerida",
+                        ),
+                        "tipo_requerimiento": "GLOBAL",
+                        "dia_semana": dia_semana,
+                        "turno": getattr(requerimiento, "turno", None),
+                        "cargo": getattr(requerimiento, "cargo", None),
+                        "area": getattr(requerimiento, "area", None),
+                    }
+                )
+        return expandidos
+
+    @staticmethod
+    def _id_requerimiento_expandido(requerimiento, fecha):
+        base_id = int(obtener_valor(requerimiento, "id_requerimiento") or 0)
+        return int(f"{fecha.strftime('%Y%m%d')}{base_id:06d}")
 
     def _registrar_tiempo(self, nombre, inicio):
         self.tiempos[nombre] = self._elapsed_ms(inicio)

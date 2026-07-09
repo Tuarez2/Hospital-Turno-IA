@@ -86,5 +86,5 @@ preferencias y permisos para probar el flujo real de planificación.
 - Disponibilidad y preferencias de turno.
 - Requerimientos de cobertura.
 - Solicitudes de permisos.
-- Generador IA con datos reales cargados por seed.
+- Generar horarios con datos reales cargados por seed.
 - Horarios y revisión de conflictos.

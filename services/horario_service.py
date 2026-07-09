@@ -19,6 +19,36 @@ from models.turno import Turno
 from services.ia.constraints import normalizar_fecha
 
 
+class RequerimientoRuntime:
+    def __init__(self, base, fecha):
+        self.id_requerimiento = base.id_requerimiento
+        self.fecha = fecha
+        self.id_turno = base.id_turno
+        self.id_cargo = base.id_cargo
+        self.id_area = base.id_area
+        self.cantidad_requerida = base.cantidad_requerida
+        self.activo = base.activo
+        self.tipo_requerimiento = base.tipo_requerimiento
+        self.dia_semana = base.dia_semana
+        self.turno = base.turno
+        self.cargo = base.cargo
+        self.area = base.area
+
+    def to_dict(self):
+        return {
+            "id_requerimiento": self.id_requerimiento,
+            "fecha": self.fecha.isoformat() if self.fecha else None,
+            "id_turno": self.id_turno,
+            "id_cargo": self.id_cargo,
+            "id_area": self.id_area,
+            "area_nombre": self.area.nombre if self.area else None,
+            "cantidad_requerida": self.cantidad_requerida,
+            "tipo_requerimiento": self.tipo_requerimiento,
+            "dia_semana": self.dia_semana,
+            "activo": self.activo,
+        }
+
+
 class HorarioServiceError(Exception):
     def __init__(self, message, error_code, status_code, data=None):
         super().__init__(message)
@@ -564,6 +594,7 @@ class HorarioService:
 
     @staticmethod
     def _requerimiento_desde_filtros(filtros, horario):
+        required = {"fecha", "id_turno", "id_area", "id_cargo"}
         id_req = filtros.get("id_requerimiento")
         if id_req:
             requerimiento = db.session.get(
@@ -572,13 +603,13 @@ class HorarioService:
                     id_req, "id_requerimiento", "INVALID_REQUIREMENT_ID"
                 ),
             )
-            if requerimiento is None:
+            if requerimiento is not None:
+                return requerimiento
+            if not required.issubset(set(filtros)):
                 raise HorarioServiceError(
                     "El requerimiento no existe", "REQUIREMENT_NOT_FOUND", 404
                 )
-            return requerimiento
 
-        required = {"fecha", "id_turno", "id_area", "id_cargo"}
         missing = required - set(filtros)
         if missing:
             raise HorarioServiceError(
@@ -602,7 +633,22 @@ class HorarioService:
             id_area=id_area,
             id_cargo=id_cargo,
             activo=True,
+            tipo_requerimiento="FECHA",
         ).first()
+        if requerimiento is None:
+            plantilla = RequerimientoTurno.query.filter_by(
+                fecha=None,
+                id_turno=id_turno,
+                id_area=id_area,
+                id_cargo=id_cargo,
+                activo=True,
+                tipo_requerimiento="GLOBAL",
+            ).first()
+            if plantilla and (
+                plantilla.dia_semana is None
+                or plantilla.dia_semana == fecha.isoweekday()
+            ):
+                requerimiento = RequerimientoRuntime(plantilla, fecha)
         if requerimiento is None:
             raise HorarioServiceError(
                 "No existe un requerimiento activo para esos parámetros",

@@ -7,7 +7,7 @@ módulo de optimización que usa reglas hospitalarias y un algoritmo genético
 para construir propuestas de horarios 24/7.
 
 El objetivo es asignar empleados activos a requerimientos de cobertura por
-fecha, turno, cargo y área, minimizando penalizaciones y dejando conflictos
+plantilla global de área, turno y cargo, minimizando penalizaciones y dejando conflictos
 explicables cuando no es posible cubrir todo.
 
 ## Flujo principal del MVP
@@ -30,7 +30,7 @@ El servicio recibe:
 - Rango de fechas.
 - Empleados activos del área.
 - Turnos activos.
-- Requerimientos activos por fecha, turno, cargo y área.
+- Requerimientos globales activos por turno, cargo y área.
 - Disponibilidades administrativas.
 - Permisos aprobados.
 - Preferencias de turno.
@@ -63,6 +63,12 @@ Cada asignación intenta cubrir un cupo requerido. El algoritmo genera una
 población inicial, repara candidatos inválidos, evalúa fitness, selecciona
 padres, cruza soluciones, aplica mutación y conserva una élite de mejores
 candidatos.
+
+Antes de construir la población, el servicio expande en memoria cada
+requerimiento global activo del área para cada día del rango seleccionado. Esa
+expansión no inserta registros en `requerimientos_turno`; sólo produce los
+cupos lógicos que el algoritmo debe cubrir. Los requerimientos legacy con
+`tipo_requerimiento="FECHA"` siguen siendo válidos si existen en el rango.
 
 ## Restricciones duras
 
@@ -180,6 +186,9 @@ GET /api/ia/generaciones/<id_generacion>
 
 Requieren usuario activo con rol `Administrador` o `Planificador`. El listado
 permite filtrar por `id_area`, `estado` y limitar resultados con `limite`.
+La interfaz principal ya no muestra “Últimas generaciones IA”; la revisión
+operativa se realiza desde Horarios. La tabla `generaciones_ia` y sus endpoints
+se conservan para trazabilidad técnica.
 
 ## Módulos legacy o de compatibilidad
 
