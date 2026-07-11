@@ -1,4 +1,4 @@
-﻿"""Carga y normalizacion de datos para la generacion IA."""
+"""Carga y normalizacion de datos para la generacion IA."""
 
 from collections import defaultdict
 from datetime import timedelta
@@ -10,7 +10,7 @@ from models.preferencia_turno import PreferenciaTurno
 from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
-from services.ia.constraints import normalizar_fecha, obtener_valor
+from services.ia.restricciones import normalizar_fecha, obtener_valor
 
 
 class HorarioDataLoader:

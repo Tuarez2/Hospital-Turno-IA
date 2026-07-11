@@ -19,26 +19,18 @@ from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.turno import Turno
-from services.ia.constraints import normalizar_fecha, obtener_valor
+from services.ia.restricciones import normalizar_fecha, obtener_valor
 from services.ia.data_loader import HorarioDataLoader
-from services.ia.fitness import PESOS
-from services.ia.genetic_algorithm import GeneticAlgorithm
+from services.ia.evaluacion import PESOS
+from services.ia.excepciones import HorarioIAServiceError
+from services.ia.algoritmo_genetico import AlgoritmoGenetico
 from services.ia.result_serializer import ResultSerializer
 from services.horario_service import HorarioService as BaseHorarioService
 from utils.datetime_utils import utc_now
 
 
-class HorarioServiceError(Exception):
-    def __init__(self, message, error_code, status_code=400, data=None):
-        super().__init__(message)
-        self.message = message
-        self.error_code = error_code
-        self.status_code = status_code
-        self.data = data
-
-
-class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
-    ServiceError = HorarioServiceError
+class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
+    ServiceError = HorarioIAServiceError
     DUPLICATE_ERROR = "SCHEDULE_ALREADY_EXISTS"
     DUPLICATE_MESSAGE = (
         "Ya existe un horario activo para esta área y semana. "
@@ -99,7 +91,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
         self.fecha_inicio = self._parsear_fecha(fecha_inicio, "fecha_inicio")
         self.fecha_fin = self._parsear_fecha(fecha_fin, "fecha_fin")
         if self.fecha_fin < self.fecha_inicio:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "La fecha_fin no puede ser menor que la fecha_inicio",
                 "INVALID_DATE_RANGE",
             )
@@ -139,23 +131,23 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @classmethod
     def desde_request(cls, data, actor_id=None):
         if not isinstance(data, dict):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
             )
         desconocidos = set(data) - cls.CAMPOS
         if desconocidos:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "Campos no permitidos: " + ", ".join(sorted(desconocidos)),
                 "INVALID_FIELDS",
             )
         for campo in ("fecha_inicio", "fecha_fin", "id_area"):
             if campo not in data:
                 if campo == "id_area":
-                    raise HorarioServiceError(
+                    raise HorarioIAServiceError(
                         "Selecciona un área para generar el horario.",
                         "MISSING_FIELDS",
                     )
-                raise HorarioServiceError(
+                raise HorarioIAServiceError(
                     f"El campo {campo} es obligatorio", "MISSING_FIELDS"
                 )
         parametros = dict(cls.DEFAULTS)
@@ -200,7 +192,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
                 mensaje=mensaje,
             )
             return resultado
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             duracion_ms = cls._elapsed_ms(inicio)
             estado = (
                 "DUPLICADA"
@@ -254,7 +246,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
             try:
                 id_area = int(filtros["id_area"])
             except (TypeError, ValueError):
-                raise HorarioServiceError(
+                raise HorarioIAServiceError(
                     "id_area debe ser un entero", "INVALID_PARAMETERS"
                 )
             query = query.filter(GeneracionIA.id_area == id_area)
@@ -263,7 +255,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
         try:
             limite = int(filtros.get("limite") or filtros.get("limit") or 20)
         except (TypeError, ValueError):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "limite debe ser un entero", "INVALID_PARAMETERS"
             )
         limite = max(1, min(limite, 100))
@@ -287,7 +279,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     def obtener_generacion(id_generacion):
         generacion = db.session.get(GeneracionIA, id_generacion)
         if generacion is None:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "La generación IA no existe", "GENERATION_NOT_FOUND", 404
             )
         return generacion.to_dict(incluir_resultado=True)
@@ -314,7 +306,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
                 mensaje="Propuesta IA guardada como borrador.",
             )
             return resultado
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             duracion_ms = cls._elapsed_ms(inicio)
             if service is not None:
                 service._registrar_generacion(
@@ -333,18 +325,18 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @classmethod
     def _servicio_para_guardar_propuesta(cls, data, actor_id):
         if not isinstance(data, dict):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
             )
         desconocidos = set(data) - cls.CAMPOS_GUARDAR_PROPUESTA
         if desconocidos:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "Campos no permitidos: " + ", ".join(sorted(desconocidos)),
                 "INVALID_FIELDS",
             )
         for campo in ("fecha_inicio", "fecha_fin", "id_area", "asignaciones"):
             if campo not in data:
-                raise HorarioServiceError(
+                raise HorarioIAServiceError(
                     f"El campo {campo} es obligatorio", "MISSING_FIELDS"
                 )
         return cls(
@@ -360,8 +352,8 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
         area = None
         if id_area not in (None, ""):
-            area = HorarioService._obtener_area_activa(
-                HorarioService._entero_positivo(
+            area = HorarioIAService._obtener_area_activa(
+                HorarioIAService._entero_positivo(
                     int(id_area) if str(id_area).isdigit() else id_area,
                     "id_area",
                 )
@@ -385,14 +377,14 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
 
         if fecha_inicio or fecha_fin:
             if not fecha_inicio or not fecha_fin:
-                raise HorarioServiceError(
+                raise HorarioIAServiceError(
                     "fecha_inicio y fecha_fin deben enviarse juntas",
                     "INVALID_DATE_RANGE",
                 )
-            inicio = HorarioService._parsear_fecha(fecha_inicio, "fecha_inicio")
-            fin = HorarioService._parsear_fecha(fecha_fin, "fecha_fin")
+            inicio = HorarioIAService._parsear_fecha(fecha_inicio, "fecha_inicio")
+            fin = HorarioIAService._parsear_fecha(fecha_fin, "fecha_fin")
             if fin < inicio:
-                raise HorarioServiceError(
+                raise HorarioIAServiceError(
                     "La fecha_fin no puede ser menor que la fecha_inicio",
                     "INVALID_DATE_RANGE",
                 )
@@ -406,7 +398,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
             )
             horario_existente = None
             if area:
-                horario_existente = HorarioService._horario_bloqueante(
+                horario_existente = HorarioIAService._horario_bloqueante(
                     area.id_area, inicio, fin
                 )
             else:
@@ -498,8 +490,8 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @staticmethod
     def _parsear_fecha_opcional(valor):
         try:
-            return HorarioService._parsear_fecha(valor, "fecha")
-        except HorarioServiceError:
+            return HorarioIAService._parsear_fecha(valor, "fecha")
+        except HorarioIAServiceError:
             return None
 
     @staticmethod
@@ -696,7 +688,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
                 id_usuario=id_usuario,
                 id_area=id_area,
                 id_horario=id_horario,
-                algoritmo="HorarioService.GeneticScheduler",
+                algoritmo="HorarioIAService.AlgoritmoGenetico",
                 fecha_inicio=fecha_inicio,
                 fecha_fin=fecha_fin,
                 parametros=cls._json_text(parametros),
@@ -778,7 +770,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
             db.session.commit()
         except (SQLAlchemyError, ValueError) as exc:
             db.session.rollback()
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "No fue posible guardar el horario generado",
                 "DATABASE_ERROR",
                 500,
@@ -810,9 +802,9 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     def _obtener_area_activa(id_area):
         area = db.session.get(Area, id_area)
         if area is None:
-            raise HorarioServiceError("El área no existe", "AREA_NOT_FOUND", 404)
+            raise HorarioIAServiceError("El área no existe", "AREA_NOT_FOUND", 404)
         if not area.activo:
-            raise HorarioServiceError("El área está inactiva", "AREA_INACTIVE", 400)
+            raise HorarioIAServiceError("El área está inactiva", "AREA_INACTIVE", 400)
         return area
 
     @staticmethod
@@ -829,7 +821,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
             "id_horario": horario.id_horario,
             "horario": BaseHorarioService.horario_existente_to_dict(horario),
         }
-        raise HorarioServiceError(
+        raise HorarioIAServiceError(
             cls.DUPLICATE_MESSAGE,
             cls.DUPLICATE_ERROR,
             409,
@@ -854,14 +846,14 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
                 return datetime.strptime(valor, "%Y-%m-%d").date()
             except ValueError:
                 pass
-        raise HorarioServiceError(
+        raise HorarioIAServiceError(
             f"El campo {campo} debe usar el formato YYYY-MM-DD", "INVALID_DATE"
         )
 
     @staticmethod
     def _entero_positivo(valor, campo):
         if isinstance(valor, bool) or not isinstance(valor, int) or valor < 1:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe ser un entero positivo", "INVALID_PARAMETERS"
             )
         return valor
@@ -869,12 +861,12 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @staticmethod
     def _probabilidad(valor, campo):
         if isinstance(valor, bool) or not isinstance(valor, (int, float)):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe ser numerica", "INVALID_PARAMETERS"
             )
         valor = float(valor)
         if valor < 0 or valor > 1:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe estar entre 0 y 1", "INVALID_PARAMETERS"
             )
         return valor
@@ -882,12 +874,12 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @staticmethod
     def _numero_positivo(valor, campo):
         if isinstance(valor, bool) or not isinstance(valor, (int, float)):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe ser numerico", "INVALID_PARAMETERS"
             )
         valor = float(valor)
         if valor <= 0:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe ser mayor a cero", "INVALID_PARAMETERS"
             )
         return valor
@@ -895,7 +887,7 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
     @staticmethod
     def _booleano(valor, campo):
         if not isinstance(valor, bool):
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 f"{campo} debe ser booleano", "INVALID_PARAMETERS"
             )
         return valor
@@ -905,10 +897,10 @@ class HorarioService(HorarioDataLoader, GeneticAlgorithm, ResultSerializer):
         if valor is None:
             return None
         if not isinstance(valor, str) or not valor.strip():
-            raise HorarioServiceError("El nombre es obligatorio", "INVALID_NAME")
+            raise HorarioIAServiceError("El nombre es obligatorio", "INVALID_NAME")
         valor = valor.strip()
         if len(valor) > 150:
-            raise HorarioServiceError(
+            raise HorarioIAServiceError(
                 "El nombre no puede superar 150 caracteres", "INVALID_NAME"
             )
         return valor

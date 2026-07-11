@@ -1,15 +1,15 @@
 """Interfaz publica del modulo de generacion inteligente de horarios."""
 
-__all__ = ["HorarioService", "HorarioServiceError"]
+__all__ = ["HorarioIAService", "HorarioIAServiceError"]
 
 
 def __getattr__(name):
-    if name in __all__:
-        from services.ia.horario_service import HorarioService, HorarioServiceError
+    if name == "HorarioIAService":
+        from services.ia.horario_ia_service import HorarioIAService
 
-        exports = {
-            "HorarioService": HorarioService,
-            "HorarioServiceError": HorarioServiceError,
-        }
-        return exports[name]
+        return HorarioIAService
+    if name == "HorarioIAServiceError":
+        from services.ia.excepciones import HorarioIAServiceError
+
+        return HorarioIAServiceError
     raise AttributeError(name)

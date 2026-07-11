@@ -1,4 +1,4 @@
-"""Remove old simulated records from local OptiShift AI databases."""
+"""Remove simulated records from local OptiShift AI databases."""
 
 import sys
 from pathlib import Path
@@ -85,13 +85,13 @@ def _delete_or_deactivate_catalog_records(query, label, stats):
 def clean_demo_data():
     stats = {}
     official_admin_email = "admin@optishift.local"
-    old_admin_email = "admin@optishift.edu.ec"
+    previous_admin_email = "admin@optishift.edu.ec"
 
     demo_users_query = Usuario.query.filter(
         or_(
             Usuario.correo.ilike("%demo%"),
             Usuario.correo.ilike("%sample%"),
-            Usuario.correo == old_admin_email,
+            Usuario.correo == previous_admin_email,
             Usuario.nombre_usuario.ilike("%demo%"),
             Usuario.nombre_usuario.ilike("%sample%"),
             Usuario.nombre_usuario.ilike("%sampleadmin%"),
@@ -108,7 +108,7 @@ def clean_demo_data():
                 Empleado.telefono.like("099880000%"),
                 Usuario.correo.ilike("%demo%"),
                 Usuario.correo.ilike("%sample%"),
-                Usuario.correo == old_admin_email,
+                Usuario.correo == previous_admin_email,
                 Usuario.nombre_usuario.ilike("%demo%"),
                 Usuario.nombre_usuario.ilike("%sample%"),
                 Usuario.nombre_usuario.ilike("%sampleadmin%"),

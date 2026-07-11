@@ -302,17 +302,6 @@ CREATE TABLE IF NOT EXISTS solicitudes_permiso (
         FOREIGN KEY (aprobado_por) REFERENCES usuarios (id_usuario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS configuracion (
-    id_configuracion INT AUTO_INCREMENT PRIMARY KEY,
-    clave VARCHAR(100) NOT NULL,
-    valor VARCHAR(255) NOT NULL,
-    descripcion TEXT NULL,
-    tipo VARCHAR(30) NOT NULL,
-    unidad VARCHAR(30) NULL,
-    activo BOOLEAN NOT NULL DEFAULT TRUE,
-    UNIQUE KEY uq_configuracion_clave (clave)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS generaciones_ia (
     id_generacion INT AUTO_INCREMENT PRIMARY KEY,
     id_usuario INT NULL,

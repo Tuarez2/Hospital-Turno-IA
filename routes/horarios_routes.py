@@ -36,12 +36,6 @@ def listar_horarios():
     return HorariosController.listar_horarios(request.args.to_dict(flat=True))
 
 
-@horarios_bp.route("/borrador-actual", methods=["GET"])
-@active_user_required
-def borrador_actual():
-    return HorariosController.borrador_actual()
-
-
 @horarios_bp.route("/existente", methods=["GET"])
 @active_user_required
 def consultar_horario_existente():

@@ -29,11 +29,12 @@ MODULOS_FUNCIONALES = [
     "services.preferencia_service",
     "services.horario_service",
     "services.ia",
-    "services.ia.horario_service",
+    "services.ia.horario_ia_service",
+    "services.ia.excepciones",
     "services.ia.data_loader",
-    "services.ia.constraints",
-    "services.ia.fitness",
-    "services.ia.genetic_algorithm",
+    "services.ia.restricciones",
+    "services.ia.evaluacion",
+    "services.ia.algoritmo_genetico",
     "services.ia.result_serializer",
 ]
 
@@ -55,6 +56,7 @@ RUTAS_REQUERIDAS = {
 
 RUTAS_ELIMINADAS = {
     "/api/horarios/generar",
+    "/api/horarios/borrador-actual",
     "/api/generador-ia/datos-base",
     "/api/generador-ia/generar-borrador",
 }

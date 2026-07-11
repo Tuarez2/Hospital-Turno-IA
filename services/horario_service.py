@@ -16,7 +16,7 @@ from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
-from services.ia.constraints import normalizar_fecha
+from services.ia.restricciones import normalizar_fecha
 
 
 class RequerimientoRuntime:

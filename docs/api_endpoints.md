@@ -379,12 +379,6 @@ GET /api/ia/generaciones?id_area=1&estado=EXITOSA&limite=10
 Obtiene el detalle de una ejecución, incluyendo `parametros` y `resultado`
 resumido. No incluye contraseñas ni datos sensibles.
 
-### `GET /api/horarios/borrador-actual`
-
-Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
-una vista temporal usando empleados, turnos y áreas reales. Es un endpoint de
-compatibilidad y no reemplaza el flujo principal `/api/ia/generar-horario`.
-
 ### `PATCH /api/horarios/<id>/guardar-borrador`
 
 Mantiene el horario como BORRADOR activo.

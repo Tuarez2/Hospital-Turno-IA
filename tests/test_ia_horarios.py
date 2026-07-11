@@ -23,7 +23,7 @@ from models.rol import Rol
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
-from services.ia import HorarioService
+from services.ia.horario_ia_service import HorarioIAService
 
 
 class IaHorariosApiTestCase(unittest.TestCase):
@@ -675,7 +675,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         propuesta = preview.get_json()["data"]
 
         with patch.object(
-            HorarioService,
+            HorarioIAService,
             "generar_poblacion_inicial",
             side_effect=AssertionError("No debe regenerar al guardar"),
         ):
@@ -889,7 +889,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self._requerimiento(self.turno_tarde)
         db.session.commit()
 
-        service = HorarioService(
+        service = HorarioIAService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,
@@ -927,7 +927,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self._requerimiento(self.turno_tarde)
         self._requerimiento(turno_noche)
 
-        service = HorarioService(
+        service = HorarioIAService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,

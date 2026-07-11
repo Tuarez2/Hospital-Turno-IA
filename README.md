@@ -19,7 +19,7 @@ aprobados, disponibilidad administrativa, compatibilidad de cargo/área,
 descanso mínimo, horas máximas semanales y preferencias de turno.
 
 El módulo principal de IA genera propuestas de horario mediante un algoritmo
-genético desde `services/ia/horario_service.py` y el endpoint
+genético desde `services/ia/horario_ia_service.py` y el endpoint
 `POST /api/ia/generar-horario`. Reporta conflictos cuando no es posible cubrir
 todos los requerimientos.
 
@@ -192,9 +192,9 @@ Carpetas principales:
 Crear o reparar entorno virtual en Windows PowerShell:
 
 ```bash
-Remove-Item -Recurse -Force venv
-py -3.12 -m venv venv
-venv\Scripts\activate
+Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 pytest -p no:cacheprovider
@@ -203,14 +203,14 @@ pytest -p no:cacheprovider
 Alternativa si `py -3.12` no está disponible:
 
 ```bash
-python -m venv venv
+python -m venv .venv
 ```
 
 Crear entorno virtual en Linux/macOS:
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 pytest -p no:cacheprovider
 ```
@@ -254,7 +254,7 @@ CREATE DATABASE optishift_ai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 Ejecutar migraciones:
 
 ```bash
-flask db upgrade
+flask db --directory database/migrations upgrade
 ```
 
 Cargar datos iniciales mínimos:
@@ -299,7 +299,7 @@ python app.py
 
 `database/schema.sql` queda como referencia SQL del esquema vigente. Para la
 aplicación Flask, el flujo recomendado para crear o actualizar la estructura es
-`flask db upgrade`.
+`flask db --directory database/migrations upgrade`.
 
 `database/seed.sql` crea, reactiva o normaliza catálogos mínimos:
 
@@ -323,13 +323,13 @@ clasifica la semana como `APTO PARA GENERACIÓN`,
 `RIESGO DE COBERTURA PARCIAL` o `INSUFICIENTE`.
 
 La documentación técnica del algoritmo principal está en
-`docs/ia_algoritmo_genetico.md`. El flujo principal de exposición usa
-`services/ia/horario_service.py` y `POST /api/ia/generar-horario`.
+`docs/algoritmo_generacion.md`. El flujo principal de exposición usa
+`services/ia/horario_ia_service.py` y `POST /api/ia/generar-horario`.
 La generación de horarios queda centralizada en `services/ia/` y `POST /api/ia/generar-horario` es el único flujo público. El sistema usa optimización mediante algoritmo genético y reglas; no
 realiza entrenamiento automático de machine learning.
 
 El recorrido recomendado para exposición académica está en
-`docs/flujo_demo.md`.
+`docs/guia_demo.md`.
 
 ---
 

@@ -6,7 +6,7 @@ solucion. Los pesos quedan centralizados para facilitar ajustes posteriores.
 
 from collections import Counter, defaultdict
 
-from services.ia.constraints import (
+from services.ia.restricciones import (
     cubrir_requerimientos_por_cargo,
     empleado_activo,
     empleado_compatible_con_requerimiento,
@@ -207,7 +207,7 @@ def _calcular_equidad_carga(candidato, datos):
             if hasattr(fecha, "isoweekday"):
                 dia = fecha.isoweekday()
             else:
-                from services.ia.constraints import normalizar_fecha
+                from services.ia.restricciones import normalizar_fecha
 
                 dia = normalizar_fecha(fecha).isoweekday()
             if dia >= 6:

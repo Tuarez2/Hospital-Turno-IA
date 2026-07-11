@@ -1,8 +1,8 @@
-﻿"""Serializacion de resultados internos de IA para API y frontend."""
+"""Serializacion de resultados internos de IA para API y frontend."""
 
 from models.area import Area
 from models.cargo import Cargo
-from services.ia.constraints import obtener_valor
+from services.ia.restricciones import obtener_valor
 
 
 class ResultSerializer:

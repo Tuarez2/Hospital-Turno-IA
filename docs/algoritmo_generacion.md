@@ -15,13 +15,13 @@ explicables cuando no es posible cubrir todo.
 La generación activa del MVP se realiza desde:
 
 ```text
-services/ia/horario_service.py
+services/ia/horario_ia_service.py
 POST /api/ia/generar-horario
 ```
 
 Este es el flujo que debe presentarse en exposición académica. Los módulos
-La implementación anterior fue retirada; el único endpoint público de generación es `POST /api/ia/generar-horario`
-previa, pero no son la IA principal del MVP actual.
+internos de `services/ia/` son apoyo de esa fachada; no existe otro endpoint
+público de generación de horarios.
 
 El servicio recibe:
 
@@ -103,7 +103,7 @@ superar seguridad ni cobertura:
 
 El fitness es una penalización: menor valor significa mejor propuesta.
 
-Los pesos se centralizan en `services/ia/fitness.py`. Las penalizaciones más
+Los pesos se centralizan en `services/ia/evaluacion.py`. Las penalizaciones más
 altas protegen restricciones duras y cobertura; las preferencias pesan menos
 porque son deseables, pero no deben sacrificar operación.
 
@@ -190,7 +190,7 @@ operativa se realiza desde Horarios. La tabla `generaciones_ia` y sus endpoints
 se conservan para trazabilidad técnica.
 
 ## Arquitectura vigente
-La generación activa está en `services/ia/horario_service.py`. Los módulos anteriores fueron retirados.
+La generación activa está en `services/ia/horario_ia_service.py`. Los módulos anteriores fueron retirados.
 
 ## Limitaciones del MVP
 

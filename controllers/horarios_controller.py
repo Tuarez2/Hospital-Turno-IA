@@ -192,20 +192,6 @@ class HorariosController:
             return HorariosController._internal_error()
 
     @staticmethod
-    def borrador_actual():
-        try:
-            data = HorarioBorradorService.borrador_actual(
-                current_user.id_usuario
-            )
-            return success_response(
-                "Borrador actual obtenido correctamente",
-                data,
-                200,
-            )
-        except Exception:
-            return HorariosController._internal_error()
-
-    @staticmethod
     def guardar_borrador(id_horario):
         try:
             horario = HorarioBorradorService.guardar_borrador(id_horario)

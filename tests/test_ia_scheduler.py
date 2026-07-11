@@ -16,8 +16,8 @@ from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.turno import Turno
 from models.usuario import Usuario
-from services.ia.fitness import evaluar_horario
-from services.ia import HorarioService
+from services.ia.evaluacion import evaluar_horario
+from services.ia.horario_ia_service import HorarioIAService
 
 
 class IaSchedulerTestCase(unittest.TestCase):
@@ -159,7 +159,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         self.assertGreater(conflictivo["fitness"], valido["fitness"])
 
     def test_algoritmo_retorna_propuesta_de_horario(self):
-        service = HorarioService(
+        service = HorarioIAService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,
@@ -209,7 +209,7 @@ class IaSchedulerTestCase(unittest.TestCase):
         )
         db.session.commit()
 
-        service = HorarioService(
+        service = HorarioIAService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,

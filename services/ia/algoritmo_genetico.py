@@ -4,11 +4,11 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from time import perf_counter
 
-from services.ia.constraints import normalizar_fecha, obtener_valor
-from services.ia.fitness import evaluar_horario
+from services.ia.restricciones import normalizar_fecha, obtener_valor
+from services.ia.evaluacion import evaluar_horario
 
 
-class GeneticAlgorithm:
+class AlgoritmoGenetico:
     def generar_poblacion_inicial(self):
         self._asegurar_datos()
         inicio = perf_counter()

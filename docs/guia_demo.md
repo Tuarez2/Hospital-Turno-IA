@@ -9,9 +9,9 @@ de pacientes, empleados ni instituciones.
 Windows PowerShell:
 
 ```bash
-Remove-Item -Recurse -Force venv
-py -3.12 -m venv venv
-venv\Scripts\activate
+Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 pytest -p no:cacheprovider
@@ -20,14 +20,14 @@ pytest -p no:cacheprovider
 Alternativa si `py -3.12` no está disponible:
 
 ```bash
-python -m venv venv
+python -m venv .venv
 ```
 
 Linux/Mac:
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 pytest -p no:cacheprovider
 ```
@@ -51,7 +51,7 @@ fue creado explícitamente sin contraseña.
 ## 3. Preparar base de datos
 
 ```bash
-flask db upgrade
+flask db --directory database/migrations upgrade
 python scripts/create_admin.py
 ```
 
@@ -145,7 +145,7 @@ No existen requerimientos globales activos para el área seleccionada.
 El flujo principal del MVP es:
 
 ```text
-services/ia/horario_service.py
+services/ia/horario_ia_service.py
 POST /api/ia/generar-horario
 ```
 

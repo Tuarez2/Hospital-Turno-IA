@@ -1,6 +1,6 @@
 from flask_login import current_user
 
-from services.ia import HorarioService, HorarioServiceError
+from services.ia.horario_ia_service import HorarioIAService, HorarioIAServiceError
 from utils.response import error_response, success_response
 
 
@@ -17,7 +17,7 @@ class IaController:
     def generar_horario(data):
         try:
             user = IaController._current_user_object()
-            resultado = HorarioService.ejecutar_desde_request(
+            resultado = HorarioIAService.ejecutar_desde_request(
                 data,
                 actor_id=getattr(user, "id_usuario", None),
             )
@@ -26,7 +26,7 @@ class IaController:
                 resultado,
                 200,
             )
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             return error_response(
                 exc.message, exc.error_code, exc.status_code, exc.data
             )
@@ -41,7 +41,7 @@ class IaController:
     def guardar_borrador(data):
         try:
             user = IaController._current_user_object()
-            resultado = HorarioService.guardar_propuesta_desde_request(
+            resultado = HorarioIAService.guardar_propuesta_desde_request(
                 data,
                 actor_id=getattr(user, "id_usuario", None),
             )
@@ -50,7 +50,7 @@ class IaController:
                 resultado,
                 201,
             )
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             return error_response(
                 exc.message, exc.error_code, exc.status_code, exc.data
             )
@@ -66,14 +66,14 @@ class IaController:
         try:
             return success_response(
                 "Estado del modulo IA obtenido correctamente",
-                HorarioService.estado_modulo(
+                HorarioIAService.estado_modulo(
                     fecha_inicio,
                     fecha_fin,
                     id_area,
                 ),
                 200,
             )
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
@@ -87,10 +87,10 @@ class IaController:
         try:
             return success_response(
                 "Generaciones IA obtenidas correctamente",
-                HorarioService.listar_generaciones(filtros or {}),
+                HorarioIAService.listar_generaciones(filtros or {}),
                 200,
             )
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
@@ -104,10 +104,10 @@ class IaController:
         try:
             return success_response(
                 "Generación IA obtenida correctamente",
-                HorarioService.obtener_generacion(id_generacion),
+                HorarioIAService.obtener_generacion(id_generacion),
                 200,
             )
-        except HorarioServiceError as exc:
+        except HorarioIAServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
