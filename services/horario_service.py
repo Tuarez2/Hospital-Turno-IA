@@ -60,6 +60,7 @@ class HorarioServiceError(Exception):
 
 class HorarioService:
     ESTADOS_VALIDOS = {"BORRADOR", "GENERADO", "APROBADO", "CANCELADO"}
+    ESTADOS_BLOQUEANTES = {"BORRADOR", "GENERADO", "APROBADO", "PUBLICADO"}
     CREATE_FIELDS = {
         "nombre",
         "fecha_inicio",
@@ -113,6 +114,53 @@ class HorarioService:
         ).all()
 
     @staticmethod
+    def consultar_horario_existente(filtros):
+        HorarioService._validate_fields(
+            filtros,
+            {"id_area", "fecha_inicio", "fecha_fin"},
+        )
+        missing = {"id_area", "fecha_inicio", "fecha_fin"} - set(filtros)
+        if missing:
+            raise HorarioServiceError(
+                "Parámetros obligatorios faltantes: " + ", ".join(sorted(missing)),
+                "MISSING_FIELDS",
+                400,
+            )
+        id_area = HorarioService._validate_id(
+            filtros["id_area"], "id_area", "INVALID_AREA_FILTER"
+        )
+        fecha_inicio = HorarioService._validate_date(
+            filtros["fecha_inicio"], "fecha_inicio"
+        )
+        fecha_fin = HorarioService._validate_date(
+            filtros["fecha_fin"], "fecha_fin"
+        )
+        HorarioService._validate_date_range(fecha_inicio, fecha_fin)
+        horario = HorarioService.horario_bloqueante(
+            id_area,
+            fecha_inicio,
+            fecha_fin,
+        )
+        return {
+            "existe": horario is not None,
+            "horario": (
+                HorarioService.horario_existente_to_dict(horario)
+                if horario
+                else None
+            ),
+        }
+
+    @staticmethod
+    def horario_bloqueante(id_area, fecha_inicio, fecha_fin):
+        return Horario.query.filter(
+            Horario.id_area == id_area,
+            Horario.fecha_inicio == fecha_inicio,
+            Horario.fecha_fin == fecha_fin,
+            Horario.activo.is_(True),
+            Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
+        ).first()
+
+    @staticmethod
     def obtener_horario_por_id(id_horario):
         horario = db.session.get(Horario, id_horario)
         if horario is None:
@@ -134,6 +182,7 @@ class HorarioService:
             HorarioService._detalle_to_asignacion(detalle)
             for detalle in detalles
         ]
+        data["dias"] = HorarioService._detalles_to_dias(detalles)
         data["total_detalles"] = len(detalles)
         return data
 
@@ -145,6 +194,24 @@ class HorarioService:
         ).count()
         data["total_detalles"] = total_detalles
         data["cantidad_asignaciones"] = total_detalles
+        return data
+
+    @staticmethod
+    def horario_existente_to_dict(horario):
+        data = horario.to_dict()
+        total_detalles = HorarioDetalle.query.filter_by(
+            id_horario=horario.id_horario
+        ).count()
+        data.update(
+            {
+                "area": horario.area.nombre if horario.area else None,
+                "total_asignaciones": total_detalles,
+                "cantidad_asignaciones": total_detalles,
+                "cobertura_porcentaje": HorarioService._cobertura_desde_horario(
+                    horario
+                ),
+            }
+        )
         return data
 
     @staticmethod
@@ -274,9 +341,9 @@ class HorarioService:
     @staticmethod
     def cancelar_horario(id_horario, actor_id=None):
         horario = HorarioService.obtener_horario_por_id(id_horario)
-        if horario.estado not in {"GENERADO", "APROBADO"}:
+        if horario.estado not in HorarioService.ESTADOS_BLOQUEANTES:
             raise HorarioServiceError(
-                "Solo se pueden cancelar horarios GENERADO o APROBADO",
+                "Solo se pueden anular horarios activos",
                 "SCHEDULE_CANCEL_NOT_ALLOWED",
                 400,
             )
@@ -584,6 +651,12 @@ class HorarioService:
             ),
             "id_turno": detalle.id_turno,
             "turno": turno.nombre if turno else "",
+            "hora_inicio": (
+                turno.hora_inicio.strftime("%H:%M") if turno and turno.hora_inicio else ""
+            ),
+            "hora_fin": (
+                turno.hora_fin.strftime("%H:%M") if turno and turno.hora_fin else ""
+            ),
             "id_cargo": detalle.id_cargo,
             "cargo": detalle.cargo.nombre if detalle.cargo else "",
             "id_area": detalle.id_area,
@@ -591,6 +664,106 @@ class HorarioService:
             "fecha": detalle.fecha.isoformat() if detalle.fecha else None,
             "conflicto": False,
         }
+
+    @staticmethod
+    def _detalles_to_dias(detalles):
+        dias = []
+        dias_index = {}
+        for detalle in detalles:
+            fecha = detalle.fecha.isoformat() if detalle.fecha else "Sin fecha"
+            dia = dias_index.get(fecha)
+            if dia is None:
+                dia = {
+                    "fecha": fecha,
+                    "nombre_dia": HorarioService._nombre_dia(detalle.fecha),
+                    "turnos": [],
+                    "_turnos_index": {},
+                }
+                dias_index[fecha] = dia
+                dias.append(dia)
+
+            turno = detalle.turno
+            turno_key = str(detalle.id_turno or "")
+            turno_item = dia["_turnos_index"].get(turno_key)
+            if turno_item is None:
+                turno_item = {
+                    "id_turno": detalle.id_turno,
+                    "turno": turno.nombre if turno else "Sin turno",
+                    "hora_inicio": (
+                        turno.hora_inicio.strftime("%H:%M")
+                        if turno and turno.hora_inicio
+                        else ""
+                    ),
+                    "hora_fin": (
+                        turno.hora_fin.strftime("%H:%M")
+                        if turno and turno.hora_fin
+                        else ""
+                    ),
+                    "total_asignados": 0,
+                    "total_cargos": 0,
+                    "conflictos": 0,
+                    "cargos": [],
+                    "_cargos_index": {},
+                }
+                dia["_turnos_index"][turno_key] = turno_item
+                dia["turnos"].append(turno_item)
+
+            cargo_nombre = detalle.cargo.nombre if detalle.cargo else "Sin cargo"
+            cargo_item = turno_item["_cargos_index"].get(cargo_nombre)
+            if cargo_item is None:
+                cargo_item = {"cargo": cargo_nombre, "empleados": []}
+                turno_item["_cargos_index"][cargo_nombre] = cargo_item
+                turno_item["cargos"].append(cargo_item)
+
+            empleado = detalle.empleado
+            cargo_item["empleados"].append(
+                f"{empleado.nombres} {empleado.apellidos}".strip()
+                if empleado
+                else "Empleado no disponible"
+            )
+            turno_item["total_asignados"] += 1
+
+        for dia in dias:
+            dia["turnos"].sort(
+                key=lambda item: (
+                    HorarioService._orden_turno(item["turno"]),
+                    item["hora_inicio"] or "",
+                    item["turno"] or "",
+                )
+            )
+            for turno in dia["turnos"]:
+                turno["cargos"].sort(key=lambda item: item["cargo"] or "")
+                turno["total_cargos"] = len(turno["cargos"])
+                turno.pop("_cargos_index", None)
+            dia.pop("_turnos_index", None)
+
+        return dias
+
+    @staticmethod
+    def _nombre_dia(fecha):
+        if not fecha:
+            return ""
+        nombres = [
+            "Lunes",
+            "Martes",
+            "Miércoles",
+            "Jueves",
+            "Viernes",
+            "Sábado",
+            "Domingo",
+        ]
+        return nombres[fecha.weekday()]
+
+    @staticmethod
+    def _orden_turno(nombre):
+        texto = (nombre or "").lower()
+        if "mañana" in texto or "manana" in texto:
+            return 1
+        if "tarde" in texto:
+            return 2
+        if "noche" in texto:
+            return 3
+        return 9
 
     @staticmethod
     def _requerimiento_desde_filtros(filtros, horario):
@@ -1010,28 +1183,39 @@ class HorarioService:
         estado,
         exclude_id=None,
     ):
-        if estado not in {"GENERADO", "APROBADO", "PUBLICADO"}:
+        if estado not in HorarioService.ESTADOS_BLOQUEANTES:
             return
         query = Horario.query.filter(
             Horario.id_area == id_area,
             Horario.fecha_inicio == fecha_inicio,
             Horario.fecha_fin == fecha_fin,
             Horario.activo.is_(True),
-            Horario.estado.in_(("GENERADO", "APROBADO", "PUBLICADO")),
+            Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
         )
         if exclude_id is not None:
             query = query.filter(Horario.id_horario != exclude_id)
         existente = query.first()
         if existente is not None:
             raise HorarioServiceError(
-                "Ya existe un horario para esta área y semana.",
-                "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK",
+                "Ya existe un horario activo para esta área y semana.",
+                "SCHEDULE_ALREADY_EXISTS",
                 409,
                 data={
                     "id_horario": existente.id_horario,
-                    "horario": existente.to_dict(),
+                    "horario": HorarioService.horario_existente_to_dict(existente),
                 },
             )
+
+    @staticmethod
+    def _cobertura_desde_horario(horario):
+        if not horario or not horario.penalizaciones:
+            return None
+        try:
+            payload = json.loads(horario.penalizaciones)
+        except (TypeError, ValueError):
+            return None
+        metricas = payload.get("metricas") if isinstance(payload, dict) else {}
+        return (metricas or {}).get("cobertura_porcentaje")
 
     @staticmethod
     def _commit(message, duplicate_message=None):

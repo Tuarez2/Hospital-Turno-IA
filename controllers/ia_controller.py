@@ -1,6 +1,6 @@
 from flask_login import current_user
 
-from services.ia.horario_ia_service import HorarioIaService, HorarioIaServiceError
+from services.ia import HorarioService, HorarioServiceError
 from utils.response import error_response, success_response
 
 
@@ -17,7 +17,7 @@ class IaController:
     def generar_horario(data):
         try:
             user = IaController._current_user_object()
-            resultado = HorarioIaService.ejecutar_desde_request(
+            resultado = HorarioService.ejecutar_desde_request(
                 data,
                 actor_id=getattr(user, "id_usuario", None),
             )
@@ -26,13 +26,13 @@ class IaController:
                 resultado,
                 200,
             )
-        except HorarioIaServiceError as exc:
+        except HorarioServiceError as exc:
             return error_response(
                 exc.message, exc.error_code, exc.status_code, exc.data
             )
         except Exception:
             return error_response(
-                "Error interno al generar horario con IA",
+                "No fue posible generar el horario con IA en este momento.",
                 "INTERNAL_ERROR",
                 500,
             )
@@ -41,22 +41,22 @@ class IaController:
     def guardar_borrador(data):
         try:
             user = IaController._current_user_object()
-            resultado = HorarioIaService.guardar_propuesta_desde_request(
+            resultado = HorarioService.guardar_propuesta_desde_request(
                 data,
                 actor_id=getattr(user, "id_usuario", None),
             )
             return success_response(
-                "Borrador guardado correctamente",
+                "Horario guardado como borrador correctamente",
                 resultado,
                 201,
             )
-        except HorarioIaServiceError as exc:
+        except HorarioServiceError as exc:
             return error_response(
                 exc.message, exc.error_code, exc.status_code, exc.data
             )
         except Exception:
             return error_response(
-                "Error interno al guardar el borrador IA",
+                "No fue posible guardar el borrador del horario en este momento.",
                 "INTERNAL_ERROR",
                 500,
             )
@@ -66,18 +66,18 @@ class IaController:
         try:
             return success_response(
                 "Estado del modulo IA obtenido correctamente",
-                HorarioIaService.estado_modulo(
+                HorarioService.estado_modulo(
                     fecha_inicio,
                     fecha_fin,
                     id_area,
                 ),
                 200,
             )
-        except HorarioIaServiceError as exc:
+        except HorarioServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
-                "Error interno al consultar el estado de IA",
+                "No fue posible consultar el estado de generación.",
                 "INTERNAL_ERROR",
                 500,
             )
@@ -87,14 +87,14 @@ class IaController:
         try:
             return success_response(
                 "Generaciones IA obtenidas correctamente",
-                HorarioIaService.listar_generaciones(filtros or {}),
+                HorarioService.listar_generaciones(filtros or {}),
                 200,
             )
-        except HorarioIaServiceError as exc:
+        except HorarioServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
-                "Error interno al consultar generaciones IA",
+                "No fue posible consultar el historial de generaciones.",
                 "INTERNAL_ERROR",
                 500,
             )
@@ -104,14 +104,14 @@ class IaController:
         try:
             return success_response(
                 "Generación IA obtenida correctamente",
-                HorarioIaService.obtener_generacion(id_generacion),
+                HorarioService.obtener_generacion(id_generacion),
                 200,
             )
-        except HorarioIaServiceError as exc:
+        except HorarioServiceError as exc:
             return error_response(exc.message, exc.error_code, exc.status_code)
         except Exception:
             return error_response(
-                "Error interno al consultar generación IA",
+                "No fue posible consultar el detalle de la generación.",
                 "INTERNAL_ERROR",
                 500,
             )

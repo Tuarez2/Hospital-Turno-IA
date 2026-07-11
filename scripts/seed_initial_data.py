@@ -749,7 +749,7 @@ def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
         requirement.fecha_actualizacion = utc_now()
         _bump(stats, "requerimientos", "desactivados")
 
-    legacy_requirements = RequerimientoTurno.query.filter(
+    stale_requirements = RequerimientoTurno.query.filter(
         RequerimientoTurno.activo.is_(True),
         RequerimientoTurno.tipo_requerimiento == "FECHA",
         RequerimientoTurno.fecha.in_(expected_week_dates),
@@ -757,7 +757,7 @@ def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
         RequerimientoTurno.id_turno.in_(seeded_turno_ids),
         RequerimientoTurno.id_cargo.in_(seeded_cargo_ids),
     ).all()
-    for requirement in legacy_requirements:
+    for requirement in stale_requirements:
         key = (
             requirement.id_area,
             requirement.id_turno,

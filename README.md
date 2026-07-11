@@ -19,7 +19,7 @@ aprobados, disponibilidad administrativa, compatibilidad de cargo/área,
 descanso mínimo, horas máximas semanales y preferencias de turno.
 
 El módulo principal de IA genera propuestas de horario mediante un algoritmo
-genético desde `services/ia/horario_ia_service.py` y el endpoint
+genético desde `services/ia/horario_service.py` y el endpoint
 `POST /api/ia/generar-horario`. Reporta conflictos cuando no es posible cubrir
 todos los requerimientos.
 
@@ -324,10 +324,8 @@ clasifica la semana como `APTO PARA GENERACIÓN`,
 
 La documentación técnica del algoritmo principal está en
 `docs/ia_algoritmo_genetico.md`. El flujo principal de exposición usa
-`services/ia/horario_ia_service.py` y `POST /api/ia/generar-horario`.
-`services/algoritmo_service.py`, `algorithms/` y `POST /api/horarios/generar`
-quedan como compatibilidad o versión previa; no deben presentarse como el flujo
-principal. El sistema usa optimización mediante algoritmo genético y reglas; no
+`services/ia/horario_service.py` y `POST /api/ia/generar-horario`.
+La generación de horarios queda centralizada en `services/ia/` y `POST /api/ia/generar-horario` es el único flujo público. El sistema usa optimización mediante algoritmo genético y reglas; no
 realiza entrenamiento automático de machine learning.
 
 El recorrido recomendado para exposición académica está en

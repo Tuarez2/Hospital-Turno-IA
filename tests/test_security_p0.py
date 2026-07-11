@@ -136,7 +136,6 @@ class SecurityP0TestCase(unittest.TestCase):
             "/api/roles",
             "/api/usuarios",
             "/api/dashboard/resumen",
-            "/api/generador-ia/datos-base",
             "/api/ia/estado",
         ]
 

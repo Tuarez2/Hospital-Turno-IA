@@ -38,5 +38,5 @@ OptiShift_AI/
 
 El flujo principal de planificación es `POST /api/ia/generar-horario`, usando
 datos reales de empleados, turnos, requerimientos, disponibilidades, permisos y
-preferencias. Los endpoints de compatibilidad se conservan cubiertos por tests,
+preferencias. El endpoint oficial se cubre por tests,
 pero el frontend principal usa el endpoint IA real.

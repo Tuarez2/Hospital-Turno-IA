@@ -23,7 +23,7 @@ from models.rol import Rol
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
-from services.ia.horario_ia_service import HorarioIaService
+from services.ia import HorarioService
 
 
 class IaHorariosApiTestCase(unittest.TestCase):
@@ -661,7 +661,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(segundo.status_code, 409)
         self.assertEqual(
             segundo.get_json()["error_code"],
-            "SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK",
+            "SCHEDULE_ALREADY_EXISTS",
         )
         self.assertIn("id_horario", segundo.get_json()["data"])
 
@@ -675,7 +675,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         propuesta = preview.get_json()["data"]
 
         with patch.object(
-            HorarioIaService,
+            HorarioService,
             "generar_poblacion_inicial",
             side_effect=AssertionError("No debe regenerar al guardar"),
         ):
@@ -712,6 +712,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
             },
         )
         self.assertEqual(duplicado.status_code, 409)
+        self.assertEqual(duplicado.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
 
     def test_misma_semana_en_area_diferente_no_bloquea(self):
         self._requerimiento()
@@ -762,7 +763,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertEqual(primero.status_code, 200, primero.get_json())
         self.assertEqual(segundo.status_code, 200, segundo.get_json())
 
-    def test_preview_advierte_si_existe_horario_area_semana(self):
+    def test_generar_bloquea_si_existe_horario_area_semana(self):
         self._requerimiento()
         guardado = self.client.post(
             "/api/ia/generar-horario",
@@ -775,10 +776,10 @@ class IaHorariosApiTestCase(unittest.TestCase):
         )
 
         self.assertEqual(guardado.status_code, 200, guardado.get_json())
-        self.assertEqual(preview.status_code, 200, preview.get_json())
-        self.assertIn("advertencia", preview.get_json()["data"])
+        self.assertEqual(preview.status_code, 409, preview.get_json())
+        self.assertEqual(preview.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
         self.assertEqual(
-            preview.get_json()["data"]["horario_existente"]["id_horario"],
+            preview.get_json()["data"]["horario"]["id_horario"],
             guardado.get_json()["data"]["id_horario"],
         )
 
@@ -888,7 +889,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self._requerimiento(self.turno_tarde)
         db.session.commit()
 
-        service = HorarioIaService(
+        service = HorarioService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,
@@ -926,7 +927,7 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self._requerimiento(self.turno_tarde)
         self._requerimiento(turno_noche)
 
-        service = HorarioIaService(
+        service = HorarioService(
             "2026-07-01",
             "2026-07-07",
             self.area.id_area,

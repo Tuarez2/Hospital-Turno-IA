@@ -65,10 +65,8 @@ Los selects de cargos, áreas, empleados y turnos se alimentan desde `/api/cargo
 
 ## Pendientes de integración
 
-- `/api/generador-ia/generar-borrador` queda como compatibilidad; el flujo principal actual usa `/api/ia/generar-horario`.
 - `/api/horarios/borrador-actual`: compatibilidad; ya no es la carga principal de `/admin/horarios`.
 - Resolver conflicto en dashboard/horarios no persiste una resolución: queda como revisión manual pendiente.
-- `POST /api/horarios/generar` se conserva como endpoint de compatibilidad cubierto por tests; el flujo principal usa `/api/ia/generar-horario`.
 
 ## Correcciones de interfaz globales
 

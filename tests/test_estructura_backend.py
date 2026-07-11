@@ -28,14 +28,13 @@ MODULOS_FUNCIONALES = [
     "services.requerimiento_service",
     "services.preferencia_service",
     "services.horario_service",
-    "services.algoritmo_service",
+    "services.ia",
+    "services.ia.horario_service",
+    "services.ia.data_loader",
     "services.ia.constraints",
     "services.ia.fitness",
-    "services.ia.genetic_scheduler",
-    "algorithms.chromosome",
-    "algorithms.constraints",
-    "algorithms.fitness",
-    "algorithms.genetic_scheduler",
+    "services.ia.genetic_algorithm",
+    "services.ia.result_serializer",
 ]
 
 RUTAS_REQUERIDAS = {
@@ -51,8 +50,13 @@ RUTAS_REQUERIDAS = {
     "/api/requerimientos",
     "/api/preferencias-turno",
     "/api/horarios",
-    "/api/horarios/generar",
     "/api/ia/generar-horario",
+}
+
+RUTAS_ELIMINADAS = {
+    "/api/horarios/generar",
+    "/api/generador-ia/datos-base",
+    "/api/generador-ia/generar-borrador",
 }
 
 
@@ -64,6 +68,7 @@ def test_modulos_funcionales_se_pueden_importar():
 def test_rutas_funcionales_estan_registradas_sin_duplicados():
     rules = {rule.rule for rule in app.url_map.iter_rules()}
     assert RUTAS_REQUERIDAS <= rules
+    assert RUTAS_ELIMINADAS.isdisjoint(rules)
 
     method_rules = []
     for rule in app.url_map.iter_rules():

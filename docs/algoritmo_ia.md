@@ -71,10 +71,6 @@ requiere revision.
 - Modelar reemplazos entre cargos equivalentes y reglas sindicales/locales más
   detalladas.
 
-## Compatibilidad legacy
+## Arquitectura vigente
 
-La generación activa del MVP se realiza desde
-`services/ia/horario_ia_service.py`. `services/algoritmo_service.py` y
-`algorithms/` se conservan porque el endpoint histórico
-`POST /api/horarios/generar` todavía los usa y hay pruebas asociadas. Su
-eliminación o consolidación queda para un bloque posterior.
+`services/ia/horario_service.py` concentra el flujo publico y delega algoritmo, carga de datos, restricciones, fitness y serializacion en modulos internos de `services/ia/`.

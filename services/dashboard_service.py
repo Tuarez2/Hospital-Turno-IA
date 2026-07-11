@@ -12,7 +12,6 @@ from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
-from services.ia.horario_ia_service import HorarioIaService
 
 
 class DashboardService:
@@ -498,42 +497,3 @@ class DashboardService:
         if isinstance(value, date):
             return value
         return date.fromisoformat(str(value))
-
-
-class GeneradorIaService:
-    @staticmethod
-    def datos_base():
-        empleados = Empleado.query.filter_by(activo=True).all()
-        turnos = Turno.query.filter_by(activo=True).all()
-        disponibilidades = Disponibilidad.query.all()
-        preferencias = []
-        for empleado in empleados:
-            preferencias.extend(empleado.preferencias_turno)
-        requerimientos = RequerimientoTurno.query.filter_by(activo=True).all()
-        areas = Area.query.filter_by(activo=True).all()
-        cargos = Cargo.query.filter_by(activo=True).all()
-
-        return {
-            "conteos": {
-                "empleados": len(empleados),
-                "turnos": len(turnos),
-                "disponibilidades": len(disponibilidades),
-                "preferencias": len(preferencias),
-                "requerimientos": len(requerimientos),
-                "areas": len(areas),
-                "cargos": len(cargos),
-            },
-            "empleados": [empleado.to_dict() for empleado in empleados],
-            "turnos": [turno.to_dict() for turno in turnos],
-            "areas": [area.to_dict() for area in areas],
-            "cargos": [cargo.to_dict() for cargo in cargos],
-            "nota": "Datos reales para compatibilidad; el flujo principal usa /api/ia/generar-horario.",
-        }
-
-    @staticmethod
-    def generar_borrador(data, actor_id=None):
-        payload = dict(data or {})
-        payload.setdefault("guardar_resultado", True)
-        payload.setdefault("nombre", "Borrador IA")
-        service = HorarioIaService.desde_request(payload, actor_id=actor_id)
-        return service.ejecutar()

@@ -15,13 +15,12 @@ explicables cuando no es posible cubrir todo.
 La generación activa del MVP se realiza desde:
 
 ```text
-services/ia/horario_ia_service.py
+services/ia/horario_service.py
 POST /api/ia/generar-horario
 ```
 
 Este es el flujo que debe presentarse en exposición académica. Los módulos
-`services/algoritmo_service.py`, `algorithms/` y el endpoint histórico
-`POST /api/horarios/generar` se conservan como compatibilidad o referencia
+La implementación anterior fue retirada; el único endpoint público de generación es `POST /api/ia/generar-horario`
 previa, pero no son la IA principal del MVP actual.
 
 El servicio recibe:
@@ -67,7 +66,7 @@ candidatos.
 Antes de construir la población, el servicio expande en memoria cada
 requerimiento global activo del área para cada día del rango seleccionado. Esa
 expansión no inserta registros en `requerimientos_turno`; sólo produce los
-cupos lógicos que el algoritmo debe cubrir. Los requerimientos legacy con
+cupos lógicos que el algoritmo debe cubrir. Los requerimientos antiguos con
 `tipo_requerimiento="FECHA"` siguen siendo válidos si existen en el rango.
 
 ## Restricciones duras
@@ -190,14 +189,8 @@ La interfaz principal ya no muestra “Últimas generaciones IA”; la revisión
 operativa se realiza desde Horarios. La tabla `generaciones_ia` y sus endpoints
 se conservan para trazabilidad técnica.
 
-## Módulos legacy o de compatibilidad
-
-La generación activa del MVP está en `services/ia/horario_ia_service.py`.
-
-`services/algoritmo_service.py` y `algorithms/` se conservan como
-compatibilidad académica porque el endpoint histórico
-`POST /api/horarios/generar` todavía los usa y existen pruebas asociadas. No
-deben eliminarse hasta cerrar un bloque de limpieza específico.
+## Arquitectura vigente
+La generación activa está en `services/ia/horario_service.py`. Los módulos anteriores fueron retirados.
 
 ## Limitaciones del MVP
 

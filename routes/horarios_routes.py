@@ -42,6 +42,14 @@ def borrador_actual():
     return HorariosController.borrador_actual()
 
 
+@horarios_bp.route("/existente", methods=["GET"])
+@active_user_required
+def consultar_horario_existente():
+    return HorariosController.consultar_horario_existente(
+        request.args.to_dict(flat=True)
+    )
+
+
 @horarios_bp.route("/<int:id_horario>", methods=["GET"])
 @active_user_required
 def obtener_horario(id_horario):
@@ -55,15 +63,6 @@ def crear_horario():
     if error:
         return error
     return HorariosController.crear_horario(data)
-
-
-@horarios_bp.route("/generar", methods=["POST"])
-@active_user_required
-def generar_horario():
-    data, error = _json_object_body()
-    if error:
-        return error
-    return HorariosController.generar_horario(data)
 
 
 @horarios_bp.route("/<int:id_horario>", methods=["PUT"])

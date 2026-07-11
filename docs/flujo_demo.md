@@ -140,15 +140,14 @@ mostrar:
 No existen requerimientos globales activos para el área seleccionada.
 ```
 
-## 6. IA principal vs compatibilidad
+## 6. IA principal
 
 El flujo principal del MVP es:
 
 ```text
-services/ia/horario_ia_service.py
+services/ia/horario_service.py
 POST /api/ia/generar-horario
 ```
 
-`services/algoritmo_service.py`, `algorithms/` y `POST /api/horarios/generar`
-se conservan como compatibilidad o referencia histórica. No deben presentarse
+La generación de horarios está centralizada en `services/ia/` y no hay endpoint histórico alternativo. Debe presentarse
 como el flujo principal de la exposición.

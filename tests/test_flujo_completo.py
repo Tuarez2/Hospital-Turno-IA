@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
 from database.connection import db
+from models.area import Area
 from models.cargo import Cargo
 from models.disponibilidad import Disponibilidad
 from models.empleado import Empleado
@@ -89,6 +90,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
         return Empleado(
             usuario=usuario,
             cargo=cargo,
+            area=self.area,
             cedula=f"900000{indice}",
             nombres=f"Empleado {indice}",
             apellidos="Flujo",
@@ -114,6 +116,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
         self.cargo_enfermero = Cargo(nombre="Enfermero", activo=True)
         self.cargo_auxiliar = Cargo(nombre="Auxiliar", activo=True)
         self.cargo_medico = Cargo(nombre="Médico", activo=True)
+        self.area = Area(nombre="Emergencia Flujo", activo=True)
 
         self.turno_manana = Turno(
             nombre="Mañana",
@@ -159,6 +162,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
                 self.cargo_enfermero,
                 self.cargo_auxiliar,
                 self.cargo_medico,
+                self.area,
                 self.turno_manana,
                 self.turno_tarde,
                 self.turno_noche,
@@ -174,7 +178,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
 
         self.fecha_inicio = date(2026, 7, 1)
         self.fecha_fin = date(2026, 7, 3)
-        turnos = [self.turno_manana, self.turno_tarde, self.turno_noche]
+        turnos = [self.turno_manana]
         cargos = [
             self.cargo_enfermero,
             self.cargo_auxiliar,
@@ -190,6 +194,7 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
                             fecha=fecha,
                             id_turno=turno.id_turno,
                             id_cargo=cargo.id_cargo,
+                            id_area=self.area.id_area,
                             cantidad_requerida=1,
                             activo=True,
                             creado_por=self.admin.id_usuario,
@@ -234,21 +239,21 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
 
     def test_flujo_completo_genera_y_persiste_horario_valido(self):
         response = self.client.post(
-            "/api/horarios/generar",
+            "/api/ia/generar-horario",
             json={
                 "nombre": "Horario backend 1 al 3 de julio de 2026",
                 "fecha_inicio": self.fecha_inicio.isoformat(),
                 "fecha_fin": self.fecha_fin.isoformat(),
-                "parametros": {
-                    "tamano_poblacion": 8,
-                    "generaciones": 5,
-                    "probabilidad_cruce": 0.8,
-                    "probabilidad_mutacion": 0.2,
-                },
+                "id_area": self.area.id_area,
+                "guardar_resultado": True,
+                "tamano_poblacion": 8,
+                "generaciones": 5,
+                "probabilidad_mutacion": 0.2,
+                "elite_size": 1,
             },
         )
 
-        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.status_code, 200, response.get_json())
         payload = response.get_json()
         self.assertTrue(payload["success"])
         self.assertIn("id_horario", payload["data"])
@@ -261,9 +266,9 @@ class FlujoCompletoBackendTestCase(unittest.TestCase):
         self.assertIsNotNone(horario.penalizaciones)
 
         penalizaciones = json.loads(horario.penalizaciones)
-        self.assertIn("total_penalizaciones", penalizaciones)
         self.assertIn("componentes", penalizaciones)
         self.assertIn("metricas", penalizaciones)
+        self.assertIn("conflictos", penalizaciones)
 
         detalles = HorarioDetalle.query.filter_by(id_horario=id_horario).all()
         self.assertGreater(len(detalles), 0)

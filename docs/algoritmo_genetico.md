@@ -1,8 +1,8 @@
 # Algoritmo genético MVP
 
-> Documento legacy / referencia histórica. El flujo principal actual está
+> Documento de referencia. El flujo principal actual está
 > documentado en `docs/ia_algoritmo_genetico.md` y se ejecuta mediante
-> `services/ia/horario_ia_service.py` con `POST /api/ia/generar-horario`.
+> `services/ia/horario_service.py` con `POST /api/ia/generar-horario`.
 
 El planificador genera un horario para los requerimientos activos incluidos en
 un rango de fechas. La implementación prioriza claridad académica y mantiene

@@ -16,7 +16,7 @@ from models.empleado import Empleado
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.usuario import Usuario
-from services.ia.horario_ia_service import HorarioIaService
+from services.ia import HorarioService
 
 
 class AcademicSeedTestCase(unittest.TestCase):
@@ -117,7 +117,7 @@ class AcademicSeedTestCase(unittest.TestCase):
 
     def test_ia_genera_cobertura_mayor_95_en_escenario_academico(self):
         area = Area.query.filter_by(nombre="Laboratorio").one()
-        service = HorarioIaService(
+        service = HorarioService(
             self.week_start.isoformat(),
             (self.week_start + timedelta(days=6)).isoformat(),
             area.id_area,
@@ -135,7 +135,7 @@ class AcademicSeedTestCase(unittest.TestCase):
 
     def test_restricciones_duras_siguen_declardas_en_ia(self):
         area = Area.query.filter_by(nombre="Emergencia").one()
-        service = HorarioIaService(
+        service = HorarioService(
             self.week_start.isoformat(),
             (self.week_start + timedelta(days=6)).isoformat(),
             area.id_area,
