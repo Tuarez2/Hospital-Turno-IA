@@ -133,8 +133,9 @@ class SecurityP0TestCase(unittest.TestCase):
             "/api/requerimientos",
             "/api/horarios",
             "/api/permisos",
+            "/api/roles",
+            "/api/usuarios",
             "/api/dashboard/resumen",
-            "/api/generador-ia/datos-base",
             "/api/ia/estado",
         ]
 
@@ -148,6 +149,7 @@ class SecurityP0TestCase(unittest.TestCase):
         endpoints = [
             "/admin/dashboard",
             "/admin/empleados",
+            "/admin/usuarios",
             "/admin/generador-ia",
             "/empleado/mi-horario",
             "/empleado/mi-perfil",

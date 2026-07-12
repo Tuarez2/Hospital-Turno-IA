@@ -1,6 +1,15 @@
-"""Servicios de IA y optimizacion para propuestas de horarios."""
+"""Interfaz publica del modulo de generacion inteligente de horarios."""
 
-from services.ia.genetic_scheduler import GeneticSchedulerService
+__all__ = ["HorarioIAService", "HorarioIAServiceError"]
 
 
-__all__ = ["GeneticSchedulerService"]
+def __getattr__(name):
+    if name == "HorarioIAService":
+        from services.ia.horario_ia_service import HorarioIAService
+
+        return HorarioIAService
+    if name == "HorarioIAServiceError":
+        from services.ia.excepciones import HorarioIAServiceError
+
+        return HorarioIAServiceError
+    raise AttributeError(name)

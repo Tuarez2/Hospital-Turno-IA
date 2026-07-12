@@ -1,5 +1,5 @@
-{% set page_title = "Generador IA" %}
-{% set page_subtitle = "Genera propuestas de horario con reglas operativas." %}
+{% set page_title = "Generar horarios" %}
+{% set page_subtitle = "Genera propuestas semanales con reglas operativas e IA." %}
 {% set active_page = "generador_ia" %}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
@@ -7,19 +7,18 @@
   <form data-ai-form class="soft-card rounded-xl p-5">
     <div class="flex items-center justify-between gap-3">
       <h2 class="text-lg font-extrabold text-slate-950">Parámetros de planificación</h2>
-      <span data-ai-demo-badge class="hidden rounded-lg border border-sky-100 bg-sky-50 px-3 py-1 text-xs font-extrabold text-sky-700">Modo demo</span>
     </div>
     <div class="mt-5 grid gap-4">
       <label class="text-sm font-bold text-slate-700">Semana de planificación<input data-ai-week class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="week"/></label>
       <label class="text-sm font-bold text-slate-700">Área hospitalaria<select data-ai-area class="mt-2 w-full rounded-lg border-slate-200 text-sm" required><option value="">Selecciona un área</option></select></label>
-      <p class="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs font-semibold leading-5 text-blue-800">La planificación usa los requerimientos activos del área y rango seleccionados, incluyendo cargo y turno definidos en cada requerimiento.</p>
+      <p class="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs font-semibold leading-5 text-blue-800">La planificación aplica las plantillas globales activas del área a todos los días de la semana seleccionada.</p>
       <div class="rounded-xl bg-slate-50 p-4">
         <p class="text-sm font-extrabold text-slate-800">Reglas aplicadas por la IA</p>
         <ul class="mt-3 grid gap-2 text-sm font-semibold text-slate-600">
           <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>Horas máximas aplicadas</li>
           <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>Permisos aprobados bloquean asignaciones</li>
           <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>Descanso mínimo evaluado</li>
-          <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>Requerimientos activos del rango</li>
+          <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>Requerimientos globales del área</li>
           <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-sky-600">tune</span>Preferencias como regla blanda</li>
           <li class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-sky-600">admin_panel_settings</span>Disponibilidad como excepción administrativa</li>
         </ul>
@@ -32,12 +31,12 @@
     <div data-ai-existing class="mb-4 hidden rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-800">
       <span data-ai-existing-text>Ya existe un horario para esta área y semana.</span>
       <button data-ai-existing-view class="ml-2 rounded-lg border border-amber-200 bg-white px-3 py-1 text-xs font-bold text-amber-800" type="button">Ver horario existente</button>
-      <button data-ai-existing-cancel class="ml-2 rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700" type="button">Eliminar/cancelar horario</button>
+      <button data-ai-existing-cancel class="ml-2 rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700" type="button">Anular horario</button>
     </div>
     <div data-ai-placeholder class="flex min-h-80 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center">
       <span class="material-symbols-outlined active-nav-fill text-5xl text-blue-500">auto_awesome</span>
       <p class="mt-3 font-extrabold text-slate-900">Resultado pendiente</p>
-      <p class="mt-1 text-sm text-slate-500">Selecciona una semana y genera una propuesta IA.</p>
+      <p class="mt-1 max-w-md text-sm text-slate-500">Genera una propuesta para visualizar aquí el resumen de cobertura, conflictos y asignaciones.</p>
     </div>
     <div data-ai-result class="hidden">
       <h2 class="text-lg font-extrabold text-slate-950">Resultado IA</h2>
@@ -68,9 +67,9 @@
         </div>
       </div>
       <div class="mt-5 flex flex-wrap gap-3">
-        <button data-ai-view class="hidden rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white" type="button">Ver horario</button>
+        <button data-ai-view class="hidden rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white" type="button">Ver en Horarios</button>
         <button data-ai-run class="rounded-lg border border-blue-200 px-4 py-2 text-sm font-bold text-blue-700" type="button">Regenerar</button>
-        <button data-ai-save class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Guardar horario</button>
+        <button data-ai-save class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Guardar borrador</button>
       </div>
     </div>
   </article>

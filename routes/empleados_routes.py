@@ -90,3 +90,21 @@ def change_status(id_empleado):
 @active_user_required
 def deactivate_empleado(id_empleado):
     return EmpleadosController.deactivate_empleado(id_empleado)
+
+
+@empleados_bp.route("/<int:id_empleado>/usuario/estado", methods=["PATCH"])
+@active_user_required
+def change_user_access(id_empleado):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.change_user_access(id_empleado, data)
+
+
+@empleados_bp.route("/<int:id_empleado>/usuario/reset-password", methods=["PATCH"])
+@active_user_required
+def reset_user_password(id_empleado):
+    data, error = _json_object_body()
+    if error:
+        return error
+    return EmpleadosController.reset_user_password(id_empleado, data)

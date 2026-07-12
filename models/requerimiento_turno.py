@@ -6,11 +6,13 @@ class RequerimientoTurno(db.Model):
     __tablename__ = "requerimientos_turno"
 
     id_requerimiento = db.Column(db.Integer, primary_key=True, autoincrement=True)
-    fecha = db.Column(db.Date, nullable=False)
+    fecha = db.Column(db.Date, nullable=True)
     id_turno = db.Column(db.Integer, db.ForeignKey("turnos.id_turno"), nullable=False)
     id_cargo = db.Column(db.Integer, db.ForeignKey("cargos.id_cargo"), nullable=False)
     id_area = db.Column(db.Integer, db.ForeignKey("areas.id_area"), nullable=True)
     cantidad_requerida = db.Column(db.Integer, nullable=False)
+    tipo_requerimiento = db.Column(db.String(20), nullable=False, default="GLOBAL")
+    dia_semana = db.Column(db.Integer, nullable=True)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     creado_por = db.Column(
         db.Integer,
@@ -40,6 +42,7 @@ class RequerimientoTurno(db.Model):
 
     __table_args__ = (
         db.UniqueConstraint(
+            "tipo_requerimiento",
             "fecha",
             "id_turno",
             "id_cargo",
@@ -50,6 +53,14 @@ class RequerimientoTurno(db.Model):
         db.CheckConstraint(
             "cantidad_requerida > 0",
             name="ck_requerimientos_turno_cantidad_positiva",
+        ),
+        db.CheckConstraint(
+            "tipo_requerimiento IN ('GLOBAL', 'FECHA')",
+            name="ck_requerimientos_turno_tipo",
+        ),
+        db.CheckConstraint(
+            "dia_semana IS NULL OR (dia_semana >= 1 AND dia_semana <= 7)",
+            name="ck_requerimientos_turno_dia_semana",
         ),
     )
 
@@ -69,6 +80,13 @@ class RequerimientoTurno(db.Model):
         lazy=True,
     )
 
+    def __init__(self, **kwargs):
+        if "tipo_requerimiento" not in kwargs:
+            kwargs["tipo_requerimiento"] = "FECHA" if kwargs.get("fecha") else "GLOBAL"
+        if kwargs["tipo_requerimiento"] == "GLOBAL":
+            kwargs["fecha"] = None
+        super().__init__(**kwargs)
+
     def __repr__(self):
         return f"<RequerimientoTurno Turno {self.id_turno} - Cargo {self.id_cargo}>"
 
@@ -81,6 +99,8 @@ class RequerimientoTurno(db.Model):
             "id_area": self.id_area,
             "area_nombre": self.area.nombre if self.area else None,
             "cantidad_requerida": self.cantidad_requerida,
+            "tipo_requerimiento": self.tipo_requerimiento,
+            "dia_semana": self.dia_semana,
             "activo": self.activo,
             "creado_por": self.creado_por,
             "actualizado_por": self.actualizado_por,

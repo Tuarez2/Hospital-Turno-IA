@@ -43,13 +43,16 @@ async function apiRequest(url, options = {}) {
     return payload.data ?? payload;
   } catch (error) {
     let displayMessage = error.message || "No se pudieron cargar los datos";
+    if (error.status === 401) {
+      displayMessage = "Tu sesión expiró. Inicia sesión nuevamente.";
+    }
     if (error.name === "AbortError") {
       displayMessage = "La generación tardó demasiado. Intenta con una semana con menos requerimientos o revisa la pestaña Network.";
       error.status = 408;
     }
     error.userMessage = displayMessage;
     if (typeof showToast === "function") {
-      showToast(displayMessage);
+      showToast(displayMessage, "error");
     }
     throw error;
   } finally {

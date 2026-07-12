@@ -31,6 +31,19 @@ class RequerimientosController:
             return RequerimientosController._internal_error()
 
     @staticmethod
+    def resumen_requerimientos(filtros=None):
+        try:
+            return success_response(
+                "Resumen de requerimientos obtenido correctamente",
+                RequerimientoService.resumen_requerimientos(filtros or {}),
+                200,
+            )
+        except RequerimientoServiceError as exc:
+            return RequerimientosController._service_error(exc)
+        except Exception:
+            return RequerimientosController._internal_error()
+
+    @staticmethod
     def obtener_requerimiento(id_requerimiento):
         try:
             requerimiento = (

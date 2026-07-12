@@ -119,9 +119,18 @@ class Empleado(db.Model):
             "usuario": (
                 {
                     "id_usuario": self.usuario.id_usuario,
+                    "id_rol": self.usuario.id_rol,
                     "nombre_usuario": self.usuario.nombre_usuario,
                     "correo": self.usuario.correo,
                     "activo": self.usuario.activo,
+                    "rol": (
+                        {
+                            "id_rol": self.usuario.rol.id_rol,
+                            "nombre": self.usuario.rol.nombre,
+                        }
+                        if self.usuario.rol
+                        else None
+                    ),
                 }
                 if self.usuario
                 else None

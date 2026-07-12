@@ -127,17 +127,20 @@ class RequerimientoApiTestCase(unittest.TestCase):
         self.assertEqual(data["creado_por"], int(self.user_id))
         self.assertEqual(data["actualizado_por"], int(self.user_id))
 
-    def test_rechaza_requerimiento_sin_fecha(self):
+    def test_crea_requerimiento_global_sin_fecha(self):
         response = self.client.post(
             "/api/requerimientos",
             json={
                 "id_turno": self.turno_activo.id_turno,
                 "id_cargo": self.cargo_activo.id_cargo,
+                "id_area": self.area.id_area,
                 "cantidad_requerida": 3,
             },
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error_code"], "MISSING_FIELDS")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        data = response.get_json()["data"]
+        self.assertIsNone(data["fecha"])
+        self.assertEqual(data["tipo_requerimiento"], "GLOBAL")
 
     def test_rechaza_requerimiento_sin_id_turno(self):
         response = self.client.post(
@@ -297,6 +300,27 @@ class RequerimientoApiTestCase(unittest.TestCase):
             esperado["id_requerimiento"],
         )
 
+    def test_lista_filtrando_por_rango_de_fechas(self):
+        self.crear_requerimiento(fecha="2026-07-01")
+        esperado = self.crear_requerimiento(
+            fecha="2026-07-03",
+            id_turno=self.otro_turno.id_turno,
+        ).get_json()["data"]
+        self.crear_requerimiento(
+            fecha="2026-07-09",
+            id_cargo=self.otro_cargo.id_cargo,
+        )
+
+        data = self.client.get(
+            "/api/requerimientos?fecha_inicio=2026-07-02&fecha_fin=2026-07-04"
+        ).get_json()["data"]
+
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(
+            data["requerimientos"][0]["id_requerimiento"],
+            esperado["id_requerimiento"],
+        )
+
     def test_lista_filtrando_por_turno(self):
         self.crear_requerimiento()
         esperado = self.crear_requerimiento(
@@ -345,6 +369,36 @@ class RequerimientoApiTestCase(unittest.TestCase):
             data["requerimientos"][0]["id_requerimiento"],
             esperado["id_requerimiento"],
         )
+
+    def test_resumen_agrupa_por_fecha_area_y_turno(self):
+        self.crear_requerimiento(cantidad_requerida=2)
+        self.crear_requerimiento(
+            id_cargo=self.otro_cargo.id_cargo,
+            cantidad_requerida=4,
+        )
+        self.crear_requerimiento(
+            fecha="2026-07-02",
+            id_turno=self.otro_turno.id_turno,
+            cantidad_requerida=1,
+        )
+
+        response = self.client.get(
+            f"/api/requerimientos/resumen?fecha_inicio=2026-07-01"
+            f"&fecha_fin=2026-07-01&id_area={self.area.id_area}"
+            f"&id_turno={self.turno_activo.id_turno}"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["total_grupos"], 1)
+        self.assertEqual(data["total_registros"], 2)
+        grupo = data["resumen"][0]
+        self.assertEqual(grupo["fecha"], "2026-07-01")
+        self.assertEqual(grupo["area"], self.area.nombre)
+        self.assertEqual(grupo["turno"], self.turno_activo.nombre)
+        self.assertEqual(grupo["total_cargos"], 2)
+        self.assertEqual(grupo["total_personal_requerido"], 6)
+        self.assertEqual(len(grupo["detalles"]), 2)
 
     def test_obtiene_requerimiento_por_id(self):
         creado = self.crear_requerimiento().get_json()["data"]

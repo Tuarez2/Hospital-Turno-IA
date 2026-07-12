@@ -35,8 +35,8 @@ class AuthService:
         if Usuario.query.filter_by(correo=email).first():
             return None, "El correo electrónico ya está registrado"
 
-        # El registro público crea empleados. "Usuario" se conserva como
-        # compatibilidad para bases anteriores al catálogo vigente.
+        # La ruta pública /api/auth/register está deshabilitada en el MVP
+        # académico, pero otros servicios internos crean usuarios.
         if id_rol is None:
             default_rol = Rol.query.filter_by(nombre="Empleado").first()
             if default_rol is None:

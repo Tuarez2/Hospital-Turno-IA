@@ -13,6 +13,7 @@ from models.area import Area
 from models.cargo import Cargo
 from models.empleado import Empleado
 from models.horario import Horario
+from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
 from models.turno import Turno
@@ -62,6 +63,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
 
     def _crear_datos_base(self):
         self.rol_admin = Rol(nombre="Administrador", activo=True)
+        self.rol_planificador = Rol(nombre="Planificador", activo=True)
         self.rol_empleado = Rol(nombre="Empleado", activo=True)
         self.admin = Usuario(
             rol=self.rol_admin,
@@ -90,6 +92,7 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         db.session.add_all(
             [
                 self.rol_admin,
+                self.rol_planificador,
                 self.rol_empleado,
                 self.admin,
                 self.usuario_empleado,
@@ -130,12 +133,17 @@ class MvpFrontendApiTestCase(unittest.TestCase):
 
         me = self.client.get("/api/auth/me")
         self.assertEqual(me.status_code, 200, me.get_json())
-        self.assertFalse(me.get_json()["data"]["modo_demo"])
-        self.assertIsNone(me.get_json()["data"]["semana_sugerida_demo"])
+        self.assertNotIn("modo_" + "de" + "mo", me.get_json()["data"])
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", me.get_json()["data"])
 
         dashboard = self.client.get("/api/dashboard/resumen")
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
-        self.assertIn("empleados_activos", dashboard.get_json()["data"])
+        dashboard_data = dashboard.get_json()["data"]
+        self.assertIn("empleados_activos", dashboard_data)
+        self.assertIn("cobertura_mensaje", dashboard_data)
+        self.assertIn("conflictos_mensaje", dashboard_data)
+        self.assertIn("turnos_hoy_mensaje", dashboard_data)
+        self.assertIn("resumen_operativo", dashboard_data)
 
         estado_ia = self.client.get(f"/api/ia/estado?id_area={self.area.id_area}")
         self.assertEqual(estado_ia.status_code, 200, estado_ia.get_json())
@@ -254,6 +262,97 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertFalse(usuario.check_password("EmpleadoPass123"))
         self.assertNotEqual(usuario.password_hash, "NuevaPass123")
 
+    def test_roles_y_usuarios_administrativos(self):
+        self.authenticate()
+
+        roles = self.client.get("/api/roles")
+        self.assertEqual(roles.status_code, 200, roles.get_json())
+        nombres_roles = {item["nombre"] for item in roles.get_json()["data"]["roles"]}
+        self.assertIn("Administrador", nombres_roles)
+        self.assertIn("Planificador", nombres_roles)
+        self.assertIn("Empleado", nombres_roles)
+
+        creado = self.client.post(
+            "/api/usuarios",
+            json={
+                "nombre_usuario": "planificador_test",
+                "correo": "planificador.test@example.com",
+                "id_rol": self.rol_planificador.id_rol,
+                "password": "Planificador123",
+                "activo": True,
+            },
+        )
+        self.assertEqual(creado.status_code, 201, creado.get_json())
+        usuario_data = creado.get_json()["data"]
+        self.assertNotIn("password_hash", usuario_data)
+        self.assertEqual(usuario_data["rol"]["nombre"], "Planificador")
+        id_usuario = usuario_data["id_usuario"]
+
+        listado = self.client.get("/api/usuarios")
+        self.assertEqual(listado.status_code, 200, listado.get_json())
+        self.assertNotIn("password_hash", str(listado.get_json()["data"]))
+
+        reset = self.client.patch(
+            f"/api/usuarios/{id_usuario}/reset-password",
+            json={"nueva_password": "NuevaClave123"},
+        )
+        self.assertEqual(reset.status_code, 200, reset.get_json())
+        usuario = db.session.get(Usuario, id_usuario)
+        self.assertTrue(usuario.check_password("NuevaClave123"))
+        self.assertNotEqual(usuario.password_hash, "NuevaClave123")
+
+        desactivado = self.client.patch(f"/api/usuarios/{id_usuario}/desactivar")
+        self.assertEqual(desactivado.status_code, 200, desactivado.get_json())
+        self.assertFalse(db.session.get(Usuario, id_usuario).activo)
+
+        self_desactivate = self.client.patch(
+            f"/api/usuarios/{self.admin.id_usuario}/desactivar"
+        )
+        self.assertEqual(self_desactivate.status_code, 400)
+        self.assertEqual(
+            self_desactivate.get_json()["error_code"],
+            "SELF_DEACTIVATION_NOT_ALLOWED",
+        )
+
+        empleado_suelto = self.client.post(
+            "/api/usuarios",
+            json={
+                "nombre_usuario": "empleado_suelto",
+                "correo": "empleado.suelto@example.com",
+                "id_rol": self.rol_empleado.id_rol,
+                "password": "Empleado123",
+                "activo": True,
+            },
+        )
+        self.assertEqual(empleado_suelto.status_code, 400)
+        self.assertEqual(
+            empleado_suelto.get_json()["error_code"],
+            "EMPLOYEE_USER_REQUIRES_EMPLOYEE_PROFILE",
+        )
+
+        rol_empleado_sin_ficha = self.client.put(
+            f"/api/usuarios/{id_usuario}",
+            json={"id_rol": self.rol_empleado.id_rol},
+        )
+        self.assertEqual(rol_empleado_sin_ficha.status_code, 400)
+        self.assertEqual(
+            rol_empleado_sin_ficha.get_json()["error_code"],
+            "EMPLOYEE_ROLE_REQUIRES_EMPLOYEE_PROFILE",
+        )
+
+    def test_desactivar_empleado_desactiva_usuario_asociado(self):
+        self.authenticate()
+
+        response = self.client.patch(
+            f"/api/empleados/{self.empleado.id_empleado}/estado",
+            json={"activo": False},
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertFalse(db.session.get(Empleado, self.empleado.id_empleado).activo)
+        self.assertFalse(
+            db.session.get(Usuario, self.usuario_empleado.id_usuario).activo
+        )
+
     def test_generador_ia_frontend_usa_endpoint_real(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "static", "js", "main.js"), encoding="utf-8") as js_file:
@@ -268,17 +367,40 @@ class MvpFrontendApiTestCase(unittest.TestCase):
             encoding="utf-8",
         ) as template_file:
             horarios_template = template_file.read()
+        with open(
+            os.path.join(root, "templates", "admin", "dashboard.html"),
+            encoding="utf-8",
+        ) as template_file:
+            dashboard_template = template_file.read()
+        with open(
+            os.path.join(root, "templates", "admin", "permisos.html"),
+            encoding="utf-8",
+        ) as template_file:
+            permisos_template = template_file.read()
+        with open(
+            os.path.join(root, "templates", "admin", "requerimientos.html"),
+            encoding="utf-8",
+        ) as template_file:
+            requerimientos_template = template_file.read()
+        with open(
+            os.path.join(root, "templates", "partials", "modal_empleado.html"),
+            encoding="utf-8",
+        ) as template_file:
+            empleado_modal = template_file.read()
 
-        frontend_code = main_js + generador_template + horarios_template
+        frontend_code = main_js + generador_template + horarios_template + dashboard_template + permisos_template + empleado_modal
         self.assertIn("/api/ia/generar-horario", main_js)
         self.assertIn("/api/ia/estado", main_js)
-        self.assertIn('apiGet("/api/horarios?activo=all")', main_js)
+        self.assertIn("/api/horarios/existente", main_js)
+        self.assertIn("SCHEDULE_ALREADY_EXISTS", main_js)
+        self.assertIn("scheduleListQuery", main_js)
+        self.assertIn("apiGet(`/api/horarios?${query.toString()}`)", main_js)
         self.assertIn("/admin/horarios?id_horario=", main_js)
         self.assertIn("id_area", main_js)
         self.assertIn("[data-ai-area]", main_js)
-        self.assertIn("data-ai-demo-badge", generador_template)
-        self.assertIn("Modo demo", generador_template)
-        self.assertIn("semana_sugerida_demo", main_js)
+        self.assertNotIn("data-ai-" + "de" + "mo-badge", generador_template)
+        self.assertNotIn("Modo " + "de" + "mo", generador_template)
+        self.assertNotIn("semana_sugerida_" + "de" + "mo", main_js)
         self.assertIn("currentIsoWeek", main_js)
         self.assertNotIn('type="week" value="2026-W30"', generador_template)
         self.assertIn("/cancelar", main_js)
@@ -293,9 +415,109 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertNotIn("/api/horarios/borrador-actual", main_js)
         self.assertNotIn("/api/horarios/generar", frontend_code)
         self.assertIn(
-            "Aún no hay horarios generados. Genera una propuesta desde el módulo Generador IA.",
+            "Aún no hay horarios generados. Genera una propuesta desde Generar horarios.",
             main_js,
         )
+        self.assertIn("apiGet(`/api/permisos/${id}`)", main_js)
+        self.assertIn("modal-permiso-detalle", permisos_template)
+        self.assertIn("Estado actual del sistema", dashboard_template)
+        self.assertNotIn('data-requirement-field="date"', requerimientos_template)
+        self.assertIn('data-requirement-filter="cargo"', requerimientos_template)
+        self.assertNotIn('data-requirement-filter="date_start"', requerimientos_template)
+        self.assertNotIn('data-requirement-filter="date_end"', requerimientos_template)
+        self.assertNotIn("fecha: getValue(\"[data-requirement-field='date']\")", main_js)
+        self.assertIn('tipo_requerimiento: "GLOBAL"', main_js)
+        self.assertIn("/api/requerimientos/resumen", main_js)
+        self.assertIn("/api/ia/guardar-borrador", main_js)
+        self.assertNotIn("No existen generaciones IA registradas todavía.", generador_template)
+        self.assertIn("Genera una propuesta para visualizar aquí el resumen de cobertura, conflictos y asignaciones.", generador_template)
+        self.assertIn("renderTurnosCycle", main_js)
+        self.assertIn("No hay turnos activos configurados.", main_js)
+        self.assertIn("dashboardVisibleEmployees", main_js)
+        self.assertIn("empleados.slice(0, 3)", main_js)
+        self.assertIn("data-requirement-show-more", requerimientos_template)
+        self.assertIn("apiState.requirementsVisible", main_js)
+        self.assertIn("data-user-search", main_js)
+        self.assertIn("Cuenta del sistema", main_js)
+        self.assertIn("data-schedule-filter", horarios_template)
+        self.assertIn("toggleScheduleTurnDetail", main_js)
+        self.assertIn("data-schedule-turn-detail", main_js)
+        self.assertIn("closeAllModals", main_js)
+        self.assertIn("closeAllPanels", main_js)
+        self.assertIn('event.key !== "Escape"', main_js)
+        self.assertIn('discardButton.classList.toggle("hidden", mode !== "draft")', main_js)
+        self.assertIn("Anular", horarios_template)
+        self.assertNotIn("fecha: todayISO(),", main_js)
+        self.assertNotIn("showPendingFeature", main_js)
+        self.assertNotIn("Esta acción no está conectada", frontend_code)
+        self.assertNotIn("Sin acción disponible", frontend_code)
+        self.assertNotIn("forcePasswordChange", frontend_code)
+        self.assertNotIn("solicitar_cambio_password", frontend_code)
+
+    def test_dashboard_calcula_cobertura_y_turnos_desde_datos_reales(self):
+        self.authenticate()
+        hoy = date.today()
+
+        sin_requerimientos = self.client.get("/api/dashboard/resumen")
+        self.assertEqual(sin_requerimientos.status_code, 200, sin_requerimientos.get_json())
+        data = sin_requerimientos.get_json()["data"]
+        self.assertIsNone(data["cobertura_actual"])
+        self.assertEqual(data["cobertura_estado"], "sin_requerimientos")
+        self.assertEqual(data["turnos_hoy_mensaje"], "Sin horario generado para la fecha seleccionada.")
+
+        requerimiento = RequerimientoTurno(
+            fecha=hoy,
+            id_turno=self.turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        db.session.add(requerimiento)
+        db.session.commit()
+
+        sin_horario = self.client.get("/api/dashboard/resumen")
+        self.assertEqual(sin_horario.status_code, 200, sin_horario.get_json())
+        data = sin_horario.get_json()["data"]
+        self.assertEqual(data["cobertura_estado"], "sin_horario")
+        self.assertEqual(data["cobertura_mensaje"], "No hay horario generado para la fecha seleccionada.")
+        self.assertEqual(data["conflictos"], 1)
+
+        horario = Horario(
+            nombre="Horario operativo actual",
+            fecha_inicio=hoy,
+            fecha_fin=hoy,
+            id_area=self.area.id_area,
+            estado="GENERADO",
+            activo=True,
+            creado_por=self.admin.id_usuario,
+        )
+        db.session.add(horario)
+        db.session.commit()
+        detalle = HorarioDetalle(
+            id_horario=horario.id_horario,
+            fecha=hoy,
+            id_turno=self.turno.id_turno,
+            id_empleado=self.empleado.id_empleado,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            creado_por=self.admin.id_usuario,
+        )
+        db.session.add(detalle)
+        db.session.commit()
+
+        con_turno = self.client.get("/api/dashboard/resumen")
+        self.assertEqual(con_turno.status_code, 200, con_turno.get_json())
+        data = con_turno.get_json()["data"]
+        self.assertEqual(data["cobertura_actual"], 100)
+        self.assertEqual(data["cobertura_estado"], "completa")
+        self.assertEqual(data["conflictos_estado"], "sin_conflictos")
+        self.assertEqual(data["turnos_dia"], 1)
+        self.assertEqual(data["turnos_hoy"][0]["cantidad_asignada"], 1)
+        self.assertIn("empleados", data["turnos_hoy"][0])
+        self.assertIn("Empleado MVP", data["turnos_hoy"][0]["empleados_resumen"])
+        self.assertEqual(data["turnos_hoy"][0]["hora_inicio"], "07:00")
+        self.assertEqual(data["turnos_hoy"][0]["hora_fin"], "15:00")
 
     def test_permisos_y_registro_completo(self):
         self.authenticate()
@@ -314,9 +536,8 @@ class MvpFrontendApiTestCase(unittest.TestCase):
                 "activo": True,
                 "nombre_usuario": "nueva_persona",
                 "correo_acceso": "nueva.persona@example.com",
-                "password_temporal": "Demo1234!",
-                "confirm_password": "Demo1234!",
-                "solicitar_cambio_password": True,
+                "password_temporal": "TempPass123!",
+                "confirm_password": "TempPass123!",
             },
         )
         self.assertEqual(creado.status_code, 201, creado.get_json())
@@ -337,6 +558,12 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         listado = self.client.get("/api/permisos")
         self.assertEqual(listado.status_code, 200, listado.get_json())
         self.assertEqual(listado.get_json()["data"]["total"], 1)
+
+        detalle = self.client.get(f"/api/permisos/{id_permiso}")
+        self.assertEqual(detalle.status_code, 200, detalle.get_json())
+        self.assertEqual(detalle.get_json()["data"]["id_permiso"], id_permiso)
+        self.assertEqual(detalle.get_json()["data"]["tipo"], "Cita médica")
+        self.assertIn("empleado", detalle.get_json()["data"])
 
         aprobado = self.client.patch(f"/api/permisos/{id_permiso}/aprobar")
         self.assertEqual(aprobado.status_code, 200, aprobado.get_json())

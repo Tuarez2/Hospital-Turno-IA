@@ -10,6 +10,7 @@ from models.cargo import Cargo, utc_now
 from models.empleado import Empleado
 from models.rol import Rol
 from models.usuario import Usuario
+from services.usuario_service import UsuarioService, UsuarioServiceError
 from utils.validators import validate_email, validate_password, validate_username
 
 
@@ -232,6 +233,11 @@ class EmpleadoService:
 
         empleado = EmpleadoService.get_empleado_by_id(id_empleado)
         empleado.activo = activo
+        if not activo and empleado.usuario and (
+            not empleado.usuario.rol or empleado.usuario.rol.nombre != "Administrador"
+        ):
+            empleado.usuario.activo = False
+            empleado.usuario.fecha_actualizacion = utc_now()
         empleado.actualizado_por = actor_id
         empleado.fecha_actualizacion = utc_now()
         EmpleadoService._commit()
@@ -240,6 +246,62 @@ class EmpleadoService:
     @staticmethod
     def deactivate_empleado(id_empleado, actor_id):
         return EmpleadoService.change_status(id_empleado, False, actor_id)
+
+    @staticmethod
+    def change_user_access(id_empleado, activo, actor_id):
+        if not isinstance(activo, bool):
+            raise EmpleadoServiceError(
+                "El campo activo debe ser booleano",
+                "INVALID_ACTIVE_STATUS",
+                400,
+            )
+        empleado = EmpleadoService.get_empleado_by_id(id_empleado)
+        if empleado.usuario is None:
+            raise EmpleadoServiceError(
+                "El empleado no tiene usuario asociado",
+                "USUARIO_NOT_ASSIGNED",
+                404,
+            )
+        try:
+            if activo:
+                UsuarioService.activar_usuario(empleado.usuario.id_usuario)
+            else:
+                UsuarioService.desactivar_usuario(
+                    empleado.usuario.id_usuario,
+                    actor_id,
+                )
+        except UsuarioServiceError as exc:
+            raise EmpleadoServiceError(
+                exc.message,
+                exc.error_code,
+                exc.status_code,
+            ) from exc
+        empleado.actualizado_por = actor_id
+        empleado.fecha_actualizacion = utc_now()
+        EmpleadoService._commit()
+        return empleado
+
+    @staticmethod
+    def reset_user_password(id_empleado, data, actor_id):
+        empleado = EmpleadoService.get_empleado_by_id(id_empleado)
+        if empleado.usuario is None:
+            raise EmpleadoServiceError(
+                "El empleado no tiene usuario asociado",
+                "USUARIO_NOT_ASSIGNED",
+                404,
+            )
+        try:
+            UsuarioService.reset_password(empleado.usuario.id_usuario, data)
+        except UsuarioServiceError as exc:
+            raise EmpleadoServiceError(
+                exc.message,
+                exc.error_code,
+                exc.status_code,
+            ) from exc
+        empleado.actualizado_por = actor_id
+        empleado.fecha_actualizacion = utc_now()
+        EmpleadoService._commit()
+        return empleado
 
     @staticmethod
     def registrar_empleado_completo(data, actor_id):
@@ -254,7 +316,6 @@ class EmpleadoService:
             "nombre_usuario",
             "password_temporal",
             "confirm_password",
-            "solicitar_cambio_password",
         }
         EmpleadoService._validate_fields(data, allowed_fields)
 

@@ -1,26 +1,11 @@
 from flask_login import current_user
 
-from services.algoritmo_service import AlgoritmoService, AlgoritmoServiceError
 from services.horario_borrador_service import HorarioBorradorService
 from services.horario_service import HorarioService, HorarioServiceError
 from utils.response import error_response, success_response
 
 
 class HorariosController:
-    @staticmethod
-    def generar_horario(data):
-        try:
-            resultado = AlgoritmoService.generar_horario(
-                data, current_user.id_usuario
-            )
-            return success_response(
-                "Horario generado correctamente", resultado, 201
-            )
-        except AlgoritmoServiceError as exc:
-            return HorariosController._service_error(exc)
-        except Exception:
-            return HorariosController._internal_error()
-
     @staticmethod
     def listar_horarios(filtros=None):
         try:
@@ -34,6 +19,19 @@ class HorariosController:
                     ],
                     "total": len(horarios),
                 },
+                200,
+            )
+        except HorarioServiceError as exc:
+            return HorariosController._service_error(exc)
+        except Exception:
+            return HorariosController._internal_error()
+
+    @staticmethod
+    def consultar_horario_existente(filtros=None):
+        try:
+            return success_response(
+                "Consulta de horario existente completada",
+                HorarioService.consultar_horario_existente(filtros or {}),
                 200,
             )
         except HorarioServiceError as exc:
@@ -103,7 +101,7 @@ class HorariosController:
                 id_horario, current_user.id_usuario
             )
             return success_response(
-                "Horario eliminado/cancelado correctamente",
+                "Horario anulado correctamente",
                 horario.to_dict(),
                 200,
             )
@@ -194,20 +192,6 @@ class HorariosController:
             return HorariosController._internal_error()
 
     @staticmethod
-    def borrador_actual():
-        try:
-            data = HorarioBorradorService.borrador_actual(
-                current_user.id_usuario
-            )
-            return success_response(
-                "Borrador actual obtenido correctamente",
-                data,
-                200,
-            )
-        except Exception:
-            return HorariosController._internal_error()
-
-    @staticmethod
     def guardar_borrador(id_horario):
         try:
             horario = HorarioBorradorService.guardar_borrador(id_horario)
@@ -259,5 +243,7 @@ class HorariosController:
     @staticmethod
     def _internal_error():
         return error_response(
-            "Error interno al procesar el horario", "INTERNAL_ERROR", 500
+            "No fue posible procesar el horario en este momento",
+            "INTERNAL_ERROR",
+            500,
         )

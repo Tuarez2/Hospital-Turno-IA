@@ -32,6 +32,7 @@ def _json_object_body():
 
 @ia_bp.route("/generar-horario", methods=["POST"])
 @active_user_required
+@admin_required
 def generar_horario():
     data, error = _json_object_body()
     if error:
@@ -39,14 +40,39 @@ def generar_horario():
     return IaController.generar_horario(data)
 
 
+@ia_bp.route("/guardar-borrador", methods=["POST"])
+@active_user_required
+@admin_required
+def guardar_borrador():
+    data, error = _json_object_body()
+    if error:
+        return error
+    return IaController.guardar_borrador(data)
+
+
 @ia_bp.route("/estado", methods=["GET"])
 @active_user_required
+@admin_required
 def estado():
     return IaController.estado(
         fecha_inicio=request.args.get("fecha_inicio"),
         fecha_fin=request.args.get("fecha_fin"),
         id_area=request.args.get("id_area"),
     )
+
+
+@ia_bp.route("/generaciones", methods=["GET"])
+@active_user_required
+@admin_required
+def listar_generaciones():
+    return IaController.listar_generaciones(request.args.to_dict(flat=True))
+
+
+@ia_bp.route("/generaciones/<int:id_generacion>", methods=["GET"])
+@active_user_required
+@admin_required
+def obtener_generacion(id_generacion):
+    return IaController.obtener_generacion(id_generacion)
 
 
 # El guardado opcional se controla desde POST /api/ia/generar-horario con

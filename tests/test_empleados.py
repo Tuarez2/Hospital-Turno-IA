@@ -333,6 +333,31 @@ class EmpleadoApiTestCase(unittest.TestCase):
         self.assertIsNotNone(persisted)
         self.assertFalse(persisted.activo)
 
+    def test_gestiona_acceso_de_usuario_desde_empleado(self):
+        self.authenticate()
+        empleado = self.create_empleado().get_json()["data"]
+        path = f"/api/empleados/{empleado['id_empleado']}/usuario/estado"
+
+        desactivado = self.client.patch(path, json={"activo": False})
+        self.assertEqual(desactivado.status_code, 200, desactivado.get_json())
+        self.assertFalse(desactivado.get_json()["data"]["usuario"]["activo"])
+
+        activado = self.client.patch(path, json={"activo": True})
+        self.assertEqual(activado.status_code, 200, activado.get_json())
+        self.assertTrue(activado.get_json()["data"]["usuario"]["activo"])
+
+    def test_resetea_password_de_usuario_desde_empleado(self):
+        self.authenticate()
+        empleado = self.create_empleado().get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/empleados/{empleado['id_empleado']}/usuario/reset-password",
+            json={"nueva_password": "NuevaClave123!"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertTrue(self.usuario.check_password("NuevaClave123!"))
+
     def test_rejects_duplicate_cedula_and_assigned_usuario(self):
         self.authenticate()
         first = self.create_empleado()

@@ -31,14 +31,102 @@ Autentica únicamente por correo electrónico. No acepta `nombre_usuario` ni
 
 ```json
 {
-  "email": "admin@optishift.edu.ec",
-  "password": "Admin12345",
+  "email": "admin@optishift.local",
+  "password": "Admin123!",
   "remember_me": false
 }
 ```
 
 Si el correo no existe, el formato no es válido o la contraseña es incorrecta,
 la respuesta usa el mensaje `Correo o contraseña incorrectos`.
+
+### `POST /api/auth/register`
+
+El registro público está deshabilitado para evitar cuentas `Empleado` sin ficha
+laboral asociada.
+
+Respuesta:
+
+```json
+{
+  "success": false,
+  "message": "El registro público está deshabilitado. Solicita la creación de usuario a administración.",
+  "error_code": "PUBLIC_REGISTRATION_DISABLED",
+  "data": null
+}
+```
+
+### `GET /api/roles`
+
+Catálogo protegido de roles base. Requiere rol `Administrador` o
+`Planificador`. No existen endpoints públicos para crear o eliminar roles.
+
+Parámetro opcional:
+
+```text
+activo=true|false|all
+```
+
+Respuesta:
+
+```json
+{
+  "roles": [
+    {
+      "id_rol": 1,
+      "nombre": "Administrador",
+      "descripcion": "Acceso completo al sistema",
+      "activo": true
+    }
+  ],
+  "total": 3
+}
+```
+
+### `/api/usuarios`
+
+Administración básica de cuentas. Todos los endpoints de este grupo requieren
+rol `Administrador`. No exponen `password_hash` y no eliminan físicamente
+usuarios.
+
+Endpoints:
+
+```text
+GET /api/usuarios
+GET /api/usuarios/<id>
+POST /api/usuarios
+PUT /api/usuarios/<id>
+PATCH /api/usuarios/<id>/activar
+PATCH /api/usuarios/<id>/desactivar
+PATCH /api/usuarios/<id>/reset-password
+```
+
+Crear usuario:
+
+```json
+{
+  "nombre_usuario": "planificador.local",
+  "correo": "planificador@optishift.local",
+  "id_rol": 2,
+  "password": "Planificador123!",
+  "activo": true
+}
+```
+
+`POST /api/usuarios` no crea usuarios con rol `Empleado`; esos accesos deben
+nacer desde `POST /api/empleados/registrar-completo` para mantener la ficha
+laboral asociada.
+
+Reset manual de contraseña:
+
+```json
+{
+  "nueva_password": "Empleado123!"
+}
+```
+
+No se permite desactivar la propia cuenta conectada ni dejar el sistema sin un
+administrador activo.
 
 ### `POST /api/empleados/registrar-completo`
 
@@ -56,16 +144,36 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
   "horas_contratadas": 40,
   "horas_maximas_semana": 48,
   "activo": true,
-  "correo_acceso": "ana.torres@optishift.edu.ec",
-  "password_temporal": "Demo1234!",
-  "confirm_password": "Demo1234!",
-  "solicitar_cambio_password": true
+  "correo_acceso": "ana.torres@optishift.local",
+  "password_temporal": "TempPass123!",
+  "confirm_password": "TempPass123!"
 }
 ```
 
 La cédula y el celular deben tener exactamente 10 dígitos. El correo de acceso
 debe ser único. La contraseña se guarda con `password_hash`, nunca en texto
 plano.
+
+La gestión de acceso se realiza principalmente desde la ficha del empleado.
+`/api/usuarios` se conserva para administración secundaria y compatibilidad,
+pero el flujo operativo recomendado es:
+
+```text
+PATCH /api/empleados/<id_empleado>/usuario/estado
+PATCH /api/empleados/<id_empleado>/usuario/reset-password
+```
+
+Activar/desactivar acceso:
+
+```json
+{ "activo": false }
+```
+
+Reset de contraseña:
+
+```json
+{ "nueva_password": "Empleado123!" }
+```
 
 ### `GET /api/dashboard/resumen`
 
@@ -76,88 +184,28 @@ Retorna KPIs y listas para el dashboard:
   "empleados_activos": 48,
   "turnos_dia": 36,
   "cobertura_actual": 92,
+  "cobertura_estado": "parcial",
+  "cobertura_mensaje": "Cobertura parcial calculada desde asignaciones reales.",
+  "requerimientos_hoy": 39,
   "conflictos": 4,
+  "conflictos_estado": "detectados",
+  "conflictos_mensaje": "Se detectaron 4 conflicto(s) con los datos actuales.",
   "turnos_hoy": [],
+  "turnos_hoy_mensaje": "No hay turnos asignados para hoy.",
   "alertas": [],
-  "actividad_reciente": []
+  "resumen_operativo": [],
+  "resumen_ia": "La cobertura actual es 92% y quedan 4 cupo(s) sin cubrir."
 }
 ```
 
-`cobertura_actual` y `conflictos` son cálculos iniciales derivados de
-requerimientos y asignaciones disponibles.
+`cobertura_actual` y `conflictos` se calculan desde requerimientos y
+asignaciones reales. Si no hay requerimientos para la fecha actual,
+`cobertura_actual` puede ser `null` y la interfaz muestra un estado vacío.
+El dashboard evalúa conflictos operativos con la información disponible:
+requerimientos no cubiertos, permisos aprobados, disponibilidad bloqueada,
+doble asignación diaria y compatibilidad cargo/área. No representa una
+bitácora de eventos; el bloque visual muestra un resumen operativo actual.
 
-### `GET /api/generador-ia/datos-base`
-
-Retorna conteos y catálogos reales para alimentar el Generador IA.
-
-### `POST /api/generador-ia/generar-borrador`
-
-Endpoint legado de compatibilidad para generar un borrador inicial basado en
-datos disponibles. El flujo principal actual del Generador IA usa
-`POST /api/ia/generar-horario`.
-
-Puede recibir `id_area` para limitar el borrador a un área activa o `null`
-para todas las áreas. `restricciones` conserva compatibilidad con la pantalla
-anterior.
-
-```json
-{
-  "semana": "2026-W27",
-  "id_area": 2,
-  "restricciones": {
-    "horas_contratadas": true,
-    "descanso_minimo": true,
-    "requerimientos_minimos": true,
-    "preferencias": true
-  }
-}
-```
-
-## IA y optimización de horarios
-
-El módulo `services/ia` implementa el flujo oficial del MVP académico para
-proponer horarios hospitalarios 24/7. Por defecto no persiste el resultado; si
-se envia `guardar_resultado: true`, guarda una cabecera `Horario` en estado
-`GENERADO` y sus detalles usando los modelos existentes. Un horario `GENERADO`
-es una propuesta para revisión; cuando administración lo cambia a `APROBADO`,
-queda publicado y visible para empleados.
-
-Problema optimizado:
-
-- Variables de decisión: asignaciones `{fecha, id_turno, id_empleado}`.
-- Función objetivo: minimizar penalizaciones; menor `mejor_fitness` significa
-  mejor propuesta.
-- Restricciones duras: empleado activo, turno activo, cargo/area compatible,
-  no doble turno en la misma fecha, disponibilidad administrativa explicita
-  marcada como no asignable, permisos aprobados, horas maximas semanales,
-  descanso minimo y cobertura por cargo/area.
-- Restricciones blandas: preferencias de turno, desviacion contra horas
-  contratadas, noches, fines de semana y equilibrio de carga entre empleados
-  del mismo cargo/area.
-- Método: algoritmo genético con población inicial, evaluación por fitness,
-  selección por torneo, cruce, mutación, elitismo y reparación de candidatos.
-
-La fórmula base usa pesos ajustables en `services/ia/fitness.py`:
-
-```text
-fitness =
-    conflictos_duros * 1000
-  + cobertura_incumplida * 800
-  + exceso_horas * 500
-  + descanso_incumplido * 400
-  + preferencias_incumplidas * 50
-  + desequilibrio_carga * 20
-  + desviacion_horas_contratadas * 8
-  + noches_excesivas * 30
-  + fines_semana_excesivos * 25
-```
-
-Los pesos grandes protegen restricciones duras; las preferencias tienen menor
-peso porque son deseables, pero no deben superar cobertura ni seguridad.
-La IA no requiere que cada empleado declare disponibilidad diaria: por defecto,
-un empleado activo y compatible puede ser asignado salvo que exista un permiso
-aprobado, una restriccion administrativa explicita o una restriccion laboral
-dura que lo impida.
 
 ### `POST /api/ia/generar-horario`
 
@@ -185,11 +233,10 @@ empleados activos compatibles con esa area y cargo. Los parametros opcionales
 son `guardar_resultado`, `nombre`, `tamano_poblacion`, `generaciones`,
 `probabilidad_mutacion`, `elite_size` y `semilla_random`.
 
-Si el usuario autenticado es demo (`admin.demo@optishift.local` o
-`ia.demo.planificador@optishift.local`), la respuesta incluye
-`modo_demo: true` y la generacion se limita al dataset demo oficial. Para
-usuarios normales `modo_demo` es `false`; no se fuerza `2026-W30` y el rango
-enviado por el cliente es la fuente de verdad.
+La generación no aplica reglas especiales por usuario autenticado. El rango,
+área y datos almacenados en base de datos son la fuente de verdad.
+Cada ejecución queda registrada en `generaciones_ia` con parámetros
+principales, resultado resumido, estado, métricas y tiempo de ejecución.
 
 Si ya existe un horario activo en estado `GENERADO`, `APROBADO` o `PUBLICADO`
 para la misma area y semana, el preview puede generarse con advertencia, pero
@@ -219,7 +266,6 @@ Respuesta exitosa:
     "id_area": 1,
     "area_nombre": "Emergencia",
     "semana": "2026-W30",
-    "modo_demo": false,
     "metricas": {
       "fitness": 0,
       "cobertura_porcentaje": 100,
@@ -276,7 +322,7 @@ Errores propios del endpoint:
 | 400 | `AREA_INACTIVE` | El area esta inactiva |
 | 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
 | 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para esta área y semana |
-| 404 | `AREA_NOT_FOUND` | El area no existe o no pertenece al dataset demo del usuario |
+| 404 | `AREA_NOT_FOUND` | El area no existe |
 | 409 | `SCHEDULE_ALREADY_EXISTS_FOR_AREA_WEEK` | Ya existe un horario activo para la misma area y semana |
 | 400 | `NO_ACTIVE_SHIFTS` | No hay turnos activos |
 | 400 | `NO_ACTIVE_REQUIREMENTS_FOR_AREA` | No hay requerimientos activos para el area y periodo |
@@ -312,17 +358,26 @@ misma combinacion.
     "horario_existente_activo": false,
     "horario_existente": null,
     "recomendaciones": [
-      "Cargar requerimientos activos por fecha, turno y cargo."
+      "Cargar requerimientos globales activos por área, turno y cargo."
     ]
   }
 }
 ```
 
-### `GET /api/horarios/borrador-actual`
+### `GET /api/ia/generaciones`
 
-Devuelve el horario BORRADOR activo. Si no hay detalles persistidos, retorna
-una vista temporal usando empleados, turnos y áreas reales. Es compatibilidad
-legacy y no reemplaza el flujo oficial `/api/ia/generar-horario`.
+Lista las últimas ejecuciones registradas de IA. Requiere rol `Administrador`
+o `Planificador`. Acepta filtros opcionales `id_area`, `estado` y `limite`
+(máximo 100).
+
+```text
+GET /api/ia/generaciones?id_area=1&estado=EXITOSA&limite=10
+```
+
+### `GET /api/ia/generaciones/<id_generacion>`
+
+Obtiene el detalle de una ejecución, incluyendo `parametros` y `resultado`
+resumido. No incluye contraseñas ni datos sensibles.
 
 ### `PATCH /api/horarios/<id>/guardar-borrador`
 
@@ -390,6 +445,10 @@ Aprueba una solicitud.
 ### `PATCH /api/permisos/<id>/rechazar`
 
 Rechaza una solicitud.
+
+Ambas acciones actualizan `estado`, `fecha_respuesta`, `fecha_actualizacion`,
+`aprobado_por` y `observaciones` cuando se envía una respuesta. Es una
+trazabilidad mínima de resolución, no una bitácora avanzada de auditoría.
 
 ### `GET /api/empleado/mi-horario`
 
@@ -608,10 +667,15 @@ Activa o desactiva explícitamente un empleado. Solo admite un booleano
 }
 ```
 
+Cuando `activo=false`, también se desactiva el usuario asociado si no tiene rol
+`Administrador`. La reactivación del empleado no reactiva automáticamente el
+usuario, para respetar bloqueos administrativos de acceso.
+
 ### `PATCH /api/empleados/<id>/desactivar`
 
 Realiza una baja lógica asignando `activo = false`. La fila y sus relaciones
-con Usuario y Cargo se conservan.
+con Usuario y Cargo se conservan. Aplica la misma regla de desactivar el
+usuario asociado no administrador.
 
 ## Turnos
 
@@ -988,81 +1052,6 @@ posteriormente los resultados del algoritmo genético sin acoplarse a él.
 
 Todos los endpoints requieren un usuario autenticado y activo.
 
-### `POST /api/horarios/generar`
-
-Endpoint legacy que genera y persiste automáticamente un horario mediante el
-algoritmo genético anterior. Se conserva por compatibilidad y pruebas; el flujo
-principal de la demo usa `POST /api/ia/generar-horario`.
-
-```json
-{
-  "nombre": "Horario semana 1 julio 2026",
-  "fecha_inicio": "2026-07-01",
-  "fecha_fin": "2026-07-07",
-  "parametros": {
-    "tamano_poblacion": 30,
-    "generaciones": 50,
-    "probabilidad_cruce": 0.8,
-    "probabilidad_mutacion": 0.1
-  }
-}
-```
-
-`parametros` es opcional. Cada valor omitido usa el valor mostrado en el
-ejemplo; los tamaños deben ser enteros positivos y las probabilidades deben
-estar entre 0 y 1.
-
-La creación exitosa responde `201`:
-
-```json
-{
-  "success": true,
-  "message": "Horario generado correctamente",
-  "data": {
-    "id_horario": 1,
-    "nombre": "Horario semana 1 julio 2026",
-    "fecha_inicio": "2026-07-01",
-    "fecha_fin": "2026-07-07",
-    "estado": "GENERADO",
-    "fitness_score": 85.5,
-    "penalizaciones": "{\"componentes\": {}, \"metricas\": {}}",
-    "detalles": [
-      {
-        "id_detalle": 1,
-        "id_horario": 1,
-        "fecha": "2026-07-01",
-        "id_turno": 1,
-        "id_empleado": 5,
-        "id_cargo": 2,
-        "id_requerimiento": 3
-      }
-    ]
-  }
-}
-```
-
-El horario se guarda incluso si quedan cupos sin cubrir; esos cupos aparecen en
-las métricas y reducen fuertemente el fitness. No se guarda ningún detalle que
-viole una restricción dura.
-
-Para ejecutar un escenario reproducible de tres días, cargue
-`database/seed.sql` y `database/demo_data.sql` en ese orden. El body y las
-credenciales de prueba están documentados en
-[`flujo_pruebas_backend.md`](flujo_pruebas_backend.md).
-
-Errores propios del endpoint:
-
-| HTTP | `error_code` | Causa |
-| --- | --- | --- |
-| 400 | `MISSING_FIELDS` | Falta nombre o alguna fecha |
-| 400 | `INVALID_NAME` | Nombre vacío o mayor de 150 caracteres |
-| 400 | `INVALID_DATE` | Fecha distinta de `YYYY-MM-DD` |
-| 400 | `INVALID_DATE_RANGE` | La fecha final es anterior a la inicial |
-| 400 | `INVALID_PARAMETERS` | Parámetros o probabilidades fuera de rango |
-| 400 | `NO_ACTIVE_REQUIREMENTS` | No hay requerimientos activos en el periodo |
-| 400 | `NO_ACTIVE_EMPLOYEES` | No hay empleados activos |
-| 400 | `NO_ELIGIBLE_EMPLOYEES` | Ningún empleado puede cubrir ningún requerimiento |
-| 500 | `DATABASE_ERROR` | No fue posible persistir la transacción |
 
 ### `GET /api/horarios`
 

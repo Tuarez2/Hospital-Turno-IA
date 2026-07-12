@@ -1,10 +1,27 @@
 const qs = (selector, scope = document) => scope.querySelector(selector);
 const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
-function showToast(message = "Operación completada correctamente.") {
+function showToast(message = "Operación completada correctamente.", type = "success") {
   const toast = qs("[data-toast]");
   if (!toast) return;
-  qs("[data-toast-message]", toast).textContent = message;
+  const iconWrap = qs("[data-toast-icon-wrap]", toast);
+  const icon = qs("[data-toast-icon]", toast);
+  const isError = type === "error";
+  toast.classList.toggle("border-emerald-200", !isError);
+  toast.classList.toggle("border-rose-200", isError);
+  if (iconWrap) {
+    iconWrap.className = isError
+      ? "flex h-9 w-9 items-center justify-center rounded-full bg-rose-100 text-rose-700"
+      : "flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700";
+  }
+  if (icon) icon.textContent = isError ? "error" : "check_circle";
+  const messageElement = qs("[data-toast-message]", toast);
+  if (messageElement) {
+    messageElement.textContent = message;
+    messageElement.className = isError
+      ? "text-sm font-semibold text-rose-800"
+      : "text-sm font-semibold text-slate-800";
+  }
   toast.classList.add("is-visible");
   window.clearTimeout(showToast.timer);
   showToast.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
@@ -12,20 +29,52 @@ function showToast(message = "Operación completada correctamente.") {
 
 function openModal(id) {
   const modal = document.getElementById(id);
-  if (modal) modal.classList.add("is-open");
+  if (!modal) return;
+  if (!closeAllModals()) return;
+  modal.dataset.dirty = "false";
+  modal.classList.add("is-open");
 }
 
-function closeModal(modal) {
-  if (modal) modal.classList.remove("is-open");
+function closeModal(modal, options = {}) {
+  const target = typeof modal === "string" ? document.getElementById(modal) : modal;
+  if (!target) return true;
+  if (!options.force && modalHasUnsavedChanges(target)) {
+    const discard = window.confirm("Hay cambios sin guardar. ¿Deseas cerrar esta ventana y descartarlos?");
+    if (!discard) return false;
+  }
+  target.classList.remove("is-open");
+  target.dataset.dirty = "false";
+  qsa(".loader", target).forEach((loader) => {
+    const button = loader.closest("button");
+    if (button) setLoading(button, false);
+  });
+  return true;
+}
+
+function closeAllModals(options = {}) {
+  for (const modal of qsa(".modal.is-open")) {
+    if (!closeModal(modal, options)) return false;
+  }
+  return true;
+}
+
+function modalHasUnsavedChanges(modal) {
+  return modal?.dataset?.dirty === "true";
 }
 
 function openPanel(id) {
   const panel = document.getElementById(id);
-  if (panel) panel.classList.add("is-open");
+  if (!panel) return;
+  closeAllPanels();
+  panel.classList.add("is-open");
 }
 
 function closePanel(panel) {
   if (panel) panel.classList.remove("is-open");
+}
+
+function closeAllPanels() {
+  qsa(".side-panel.is-open").forEach(closePanel);
 }
 
 function setLoading(button, isLoading, loadingText = "Procesando...") {
@@ -63,6 +112,28 @@ document.addEventListener("DOMContentLoaded", () => {
     modal.addEventListener("click", (event) => {
       if (event.target === modal) closeModal(modal);
     });
+    modal.addEventListener("input", (event) => {
+      if (event.target.matches("input, select, textarea")) modal.dataset.dirty = "true";
+    });
+    modal.addEventListener("change", (event) => {
+      if (event.target.matches("input, select, textarea")) modal.dataset.dirty = "true";
+    });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const modal = qsa(".modal.is-open").at(-1);
+    if (modal) {
+      closeModal(modal);
+      return;
+    }
+    closeAllPanels();
+    qsa("[data-notification-dropdown]").forEach((dropdown) => dropdown.classList.add("hidden"));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".side-panel, [data-panel-target]")) return;
+    closeAllPanels();
   });
 
   qsa("[data-panel-target]").forEach((trigger) => {
@@ -113,8 +184,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-let activeConflictCard = null;
-
 function runAiGeneration(button) {
   handleAiGeneration(qs("[data-ai-form]"), button);
 }
@@ -135,15 +204,27 @@ function prepareEmployeeModal(trigger) {
   setValue("[data-employee-field='lastNames']", data.lastNames || parts.apellidos);
   setValue("[data-employee-field='cedula']", data.cedula || "");
   setValue("[data-employee-field='phone']", data.phone || "");
-  setValue("[data-employee-field='cargo']", data.cargo || "Enfermera");
-  setValue("[data-employee-field='area']", data.area || "Emergencia");
+  setValue("[data-employee-field='cargo']", data.cargo || "");
+  setValue("[data-employee-field='area']", data.area || "");
   setValue("[data-employee-field='hours']", data.hours || "40");
   setValue("[data-employee-field='maxHours']", data.maxHours || "48");
   setValue("[data-employee-field='status']", data.status || "Activo");
   setValue("[data-employee-field='email']", data.email || "");
   setValue("[data-employee-field='password']", "");
   setValue("[data-employee-field='confirmPassword']", "");
-  setChecked("[data-employee-field='forcePasswordChange']", true);
+}
+
+function prepareUserModal(trigger) {
+  const saveButton = qs("[data-user-save]");
+  if (saveButton) delete saveButton.dataset.id;
+  setText("[data-user-title]", "Nuevo usuario");
+  setValue("[data-user-field='username']", "");
+  setValue("[data-user-field='email']", "");
+  setValue("[data-user-field='password']", "");
+  setChecked("[data-user-field='active']", true);
+  const defaultRole = apiState.roles.find((role) => role.nombre === "Planificador" && role.activo)
+    || apiState.roles.find((role) => role.nombre === "Administrador" && role.activo);
+  setValue("[data-user-field='role']", defaultRole ? defaultRole.id_rol : "");
 }
 
 function prepareCargoModal(trigger) {
@@ -157,18 +238,18 @@ function prepareCargoModal(trigger) {
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar cargo";
   }
   const data = readDataset(trigger);
-  setValue("[data-cargo-field='name']", data.name || "Enfermera");
-  setValue("[data-cargo-field='description']", data.description || "Atención y seguimiento de pacientes por turno.");
+  setValue("[data-cargo-field='name']", data.name || "");
+  setValue("[data-cargo-field='description']", data.description || "");
   setChecked("[data-cargo-field='active']", (data.status || "Activo") === "Activo");
-  setValue("[data-cargo-field='note']", data.note || "Registro disponible para planificación de turnos.");
+  setValue("[data-cargo-field='note']", data.note || "");
 }
 
 function prepareAreaModal(trigger) {
   apiState.areaEditId = trigger.dataset.id ? Number(trigger.dataset.id) : null;
   setText("[data-area-title]", apiState.areaEditId ? "Editar área" : "Agregar área");
   const area = apiState.areaEditId ? byId(apiState.areas, "id_area", apiState.areaEditId) : null;
-  setValue("[data-area-field='name']", area?.nombre || "Emergencia");
-  setValue("[data-area-field='description']", area?.descripcion || "Área hospitalaria activa para planificación de turnos.");
+  setValue("[data-area-field='name']", area?.nombre || "");
+  setValue("[data-area-field='description']", area?.descripcion || "");
   setChecked("[data-area-field='active']", area ? area.activo : true);
 }
 
@@ -183,12 +264,12 @@ function prepareTurnoModal(trigger) {
     saveButton.textContent = mode === "edit" ? "Guardar cambios" : "Guardar turno";
   }
   const data = readDataset(trigger);
-  setValue("[data-turno-field='name']", data.name || "Mañana");
-  setValue("[data-turno-field='start']", data.start || "07:00");
-  setValue("[data-turno-field='end']", data.end || "15:00");
-  setValue("[data-turno-field='duration']", data.duration || "8 h");
+  setValue("[data-turno-field='name']", data.name || "");
+  setValue("[data-turno-field='start']", data.start || "");
+  setValue("[data-turno-field='end']", data.end || "");
+  setValue("[data-turno-field='duration']", data.duration || "");
   setValue("[data-turno-field='status']", data.status || "Activo");
-  setValue("[data-turno-field='note']", data.note || "Cobertura base diurna");
+  setValue("[data-turno-field='note']", data.note || "");
 }
 
 function readDataset(element) {
@@ -278,9 +359,9 @@ function resetAvailabilityForm() {
   fillAvailabilityForm({
     employee: "",
     day: "Lunes",
-    shift: "Mañana",
+    shift: "",
     status: "Disponible",
-    note: "Disponible según registro semanal.",
+    note: "",
   }, "add");
 }
 
@@ -304,36 +385,16 @@ function resetPreferenceForm() {
   fillPreferenceForm({
     employee: "",
     type: "Preferencia de turno",
-    shift: "Mañana",
+    shift: "",
     day: "Lunes",
     priority: "Alta",
-    note: "Prefiere turno mañana",
+    note: "",
   }, "add");
-}
-
-function showPendingFeature(message) {
-  showToast(message || "Esta acción todavía no tiene un endpoint conectado.");
 }
 
 function showShiftDetail(button) {
   fillShiftPanel(readDataset(button));
   openPanel("panel-turno-detalle");
-}
-
-function toggleShiftSuggestion(button) {
-  const row = button.closest("tr");
-  const suggestion = row?.nextElementSibling;
-  if (suggestion?.matches("[data-ai-suggestion-row]")) suggestion.classList.toggle("hidden");
-}
-
-function dismissShiftSuggestion(button) {
-  button.closest("[data-ai-suggestion-row]")?.classList.add("hidden");
-}
-
-function markConflictPending(button) {
-  showPendingFeature("La revisión manual de conflictos todavía no tiene persistencia en backend.");
-  activeConflictCard = null;
-  closePanel(button.closest(".side-panel"));
 }
 
 const apiState = {
@@ -347,16 +408,26 @@ const apiState = {
   requerimientoEditId: null,
   areaEditId: null,
   currentUser: null,
+  roles: [],
+  usuarios: [],
   horarioId: null,
+  employeeDetailId: null,
   aiLastParams: null,
+  aiLastProposal: null,
   aiHorarioId: null,
   aiExistingHorarioId: null,
+  aiExistingHorario: null,
+  aiCheckingExisting: false,
+  aiGenerating: false,
+  aiSaving: false,
   scheduleAction: "draft",
   conflictResolution: null,
   employeesFilter: { search: "", cargo: "", area: "", status: "" },
+  usersFilter: { search: "", role: "", status: "" },
+  requirementsVisible: 10,
+  requirementsLastData: null,
+  scheduleFilters: { area: "", status: "", week: "" },
 };
-
-const AI_DEMO_WEEK = "2026-W30";
 
 document.addEventListener("submit", (event) => {
   if (!event.target.matches("[data-login-form], [data-ai-form]")) return;
@@ -369,13 +440,14 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest(
-    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-conflict-apply], [data-shift-view], [data-shift-resolve], [data-apply-suggestion], [data-dismiss-suggestion], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
+    "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-employee-user-toggle], [data-employee-user-reset], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-requirement-show-more], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-schedule-turn-toggle], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
   if (!button) return;
 
   const page = document.body.dataset.page;
   const connectedPages = [
     "dashboard",
+    "usuarios",
     "cargos",
     "turnos",
     "empleados",
@@ -398,9 +470,18 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-area-save]")) saveArea(button);
   if (button.matches("[data-turno-save]")) saveTurno(button);
   if (button.matches("[data-employee-save]")) saveEmployee(button);
+  if (button.matches("[data-employee-user-toggle]")) toggleEmployeeUserAccess(button);
+  if (button.matches("[data-employee-user-reset]")) resetEmployeeUserPassword(button);
+  if (button.matches("[data-user-save]")) saveUser(button);
+  if (button.matches("[data-user-toggle]")) toggleUserStatus(button);
+  if (button.matches("[data-user-reset-open]")) openUserResetModal(button);
+  if (button.matches("[data-user-reset-save]")) resetUserPassword(button);
   if (button.matches("[data-availability-save]")) saveAvailability(button);
   if (button.matches("[data-preference-save]")) savePreference(button);
   if (button.matches("[data-requirement-save]")) saveRequirement(button);
+  if (button.matches("[data-requirement-filter-apply]")) applyRequirementDateFilter();
+  if (button.matches("[data-requirement-filter-clear]")) clearRequirementDateFilter();
+  if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
   if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
   if (button.matches("[data-permission-save]")) savePermission(button);
   if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
@@ -423,16 +504,13 @@ document.addEventListener("click", (event) => {
   if (button.matches("[data-preference-edit]")) editPreference(button);
   if (button.matches("[data-requirement-edit]")) editRequirement(button);
   if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
-  if (button.matches("[data-permission-view]")) showPendingFeature("El detalle de permisos todavía no tiene vista conectada.");
+  if (button.matches("[data-permission-view]")) showPermissionDetail(button);
+  if (button.matches("[data-schedule-turn-toggle]")) toggleScheduleTurnDetail(button);
   if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
   if (button.matches("[data-conflict-open]")) showConflictDetail(button);
   if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
   if (button.matches("[data-conflict-assign]")) assignConflictCandidate(button);
-  if (button.matches("[data-conflict-apply]")) markConflictPending(button);
   if (button.matches("[data-shift-view]")) showShiftDetail(button);
-  if (button.matches("[data-shift-resolve]")) toggleShiftSuggestion(button);
-  if (button.matches("[data-apply-suggestion]")) showPendingFeature("Aplicar sugerencias automáticas todavía no tiene endpoint de backend.");
-  if (button.matches("[data-dismiss-suggestion]")) dismissShiftSuggestion(button);
   if (button.matches("[data-logout]")) logout();
   if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
   if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
@@ -444,6 +522,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initEmployeeFilters();
   const initializers = {
     dashboard: initDashboard,
+    usuarios: initUsers,
     cargos: initCargos,
     turnos: initTurnos,
     empleados: initEmployees,
@@ -471,32 +550,39 @@ document.addEventListener("click", (event) => {
   const trigger = event.target.closest("[data-modal-target]");
   if (!trigger) return;
   const page = document.body.dataset.page;
-  if (!["cargos", "turnos", "empleados", "requerimientos", "horarios", "permisos", "mi_perfil", "mis_permisos"].includes(page)) return;
+  if (!["cargos", "turnos", "empleados", "usuarios", "requerimientos", "horarios", "permisos", "mi_perfil", "mis_permisos"].includes(page)) return;
   event.preventDefault();
   if (trigger.dataset.modalTarget === "modal-empleado") prepareEmployeeModal(trigger);
+  if (trigger.dataset.modalTarget === "modal-usuario") prepareUserModal(trigger);
   if (trigger.dataset.modalTarget === "modal-cargo") prepareCargoModal(trigger);
   if (trigger.dataset.modalTarget === "modal-area") prepareAreaModal(trigger);
   if (trigger.dataset.modalTarget === "modal-turno-catalogo") prepareTurnoModal(trigger);
   if (trigger.dataset.modalTarget === "modal-requerimiento") {
     apiState.requerimientoEditId = null;
     setText("[data-requirement-title]", "Agregar requerimiento");
+    setValue("[data-requirement-field='area']", "");
+    setValue("[data-requirement-field='cargo']", "");
+    setValue("[data-requirement-field='shift']", "");
+    setValue("[data-requirement-field='minimum']", "1");
   }
   openModal(trigger.dataset.modalTarget);
 });
 
 async function loadCatalogs() {
-  const [user, cargos, areas, turnos, empleados] = await Promise.all([
+  const [user, cargos, areas, turnos, empleados, roles] = await Promise.all([
     apiGet("/api/auth/me"),
     apiGet("/api/cargos?activo=all"),
     apiGet("/api/areas?incluir_inactivos=true"),
     apiGet("/api/turnos?activo=all"),
     apiGet("/api/empleados?activo=all"),
+    apiGet("/api/roles?activo=all"),
   ]);
   apiState.currentUser = user;
   apiState.cargos = cargos.cargos || [];
   apiState.areas = areas.areas || [];
   apiState.turnos = turnos.turnos || [];
   apiState.empleados = empleados.empleados || [];
+  apiState.roles = roles.roles || [];
   fillCatalogSelects();
 }
 
@@ -504,22 +590,21 @@ function fillCatalogSelects() {
   fillSelect("[data-employee-field='cargo'], [data-requirement-field='cargo']", apiState.cargos, "id_cargo", "nombre");
   fillSelect("[data-employee-field='area'], [data-requirement-field='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-availability-field='shift'], [data-preference-field='shift'], [data-requirement-field='shift']", apiState.turnos, "id_turno", "nombre");
+  fillSelect("[data-requirement-filter='area']", apiState.areas, "id_area", "nombre", true);
+  fillSelect("[data-requirement-filter='shift']", apiState.turnos, "id_turno", "nombre", true);
+  fillSelect("[data-requirement-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
   fillSelect("[data-availability-field='employee'], [data-preference-field='employee']", apiState.empleados, "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-permission-field='employee']", apiState.empleados.filter((item) => item.activo), "id_empleado", (item) => `${item.nombres} ${item.apellidos}`);
   fillSelect("[data-employee-filter='cargo']", apiState.cargos, "id_cargo", "nombre", true);
   fillSelect("[data-employee-filter='area']", apiState.areas, "id_area", "nombre", true);
   fillSelect("[data-ai-area]", aiCatalogAreas(), "id_area", "nombre");
+  fillSelect("[data-user-field='role']", apiState.roles.filter((item) => item.activo && item.nombre !== "Empleado"), "id_rol", "nombre");
+  fillSelect("[data-user-filter='role']", apiState.roles, "id_rol", "nombre", true);
+  fillSelect("[data-schedule-filter='area']", apiState.areas, "id_area", "nombre", true);
 }
 
 function aiCatalogAreas() {
-  const demo = Boolean(apiState.currentUser?.modo_demo);
-  return apiState.areas.filter((item) => (
-    item.activo && (demo ? isDemoCatalogItem(item) : !isDemoCatalogItem(item))
-  ));
-}
-
-function isDemoCatalogItem(item) {
-  return String(item?.nombre || "").startsWith("IA Demo");
+  return apiState.areas.filter((item) => item.activo);
 }
 
 function fillSelect(selector, items, valueKey, labelKey, includeAll = false) {
@@ -554,43 +639,227 @@ async function handleLogin(form) {
     window.location.href = employeeRole ? "/empleado/mi-horario" : "/admin/dashboard";
   } catch (error) {
     if (errorBox) errorBox.classList.remove("hidden");
-    showToast("Correo o contraseña incorrectos");
+    showToast("Correo o contraseña incorrectos", "error");
   } finally {
     setLoading(button, false);
   }
 }
 
 async function initDashboard() {
-  const data = await apiGet("/api/dashboard/resumen");
+  const dateInput = qs("[data-dashboard-date]");
+  if (dateInput && !dateInput.value) dateInput.value = todayISO();
+  if (dateInput && dateInput.dataset.bound !== "true") {
+    dateInput.dataset.bound = "true";
+    dateInput.addEventListener("change", initDashboard);
+  }
+  const params = new URLSearchParams();
+  if (dateInput?.value) params.set("fecha", dateInput.value);
+  const data = await apiGet(`/api/dashboard/resumen${params.toString() ? `?${params.toString()}` : ""}`);
+  if (dateInput && data.fecha_operativa) dateInput.value = data.fecha_operativa;
   setKpis([
     data.empleados_activos,
     data.turnos_dia,
-    `${data.cobertura_actual}%`,
+    data.cobertura_actual === null || data.cobertura_actual === undefined
+      ? "Sin datos"
+      : `${data.cobertura_actual}%`,
     data.conflictos,
   ]);
+  renderDashboardShifts(data.turnos_hoy || [], data.turnos_hoy_mensaje || "No hay turnos asignados para la fecha seleccionada.");
+  const sideCards = qsa(".space-y-6 .soft-card");
+  if (sideCards[0]) {
+    const summary = qs("p.mt-3", sideCards[0]);
+    if (summary) summary.textContent = data.resumen_ia || data.nota_calculo || "No hay resumen operativo disponible.";
+  }
+  if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
+  if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.resumen_operativo || []).map((item) => `<p><strong>${escapeHtml(item.etiqueta || item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay indicadores operativos disponibles.");
+}
+
+function renderDashboardShifts(items, emptyMessage) {
+  const container = qs("[data-dashboard-shifts]");
+  if (!container) return;
+  if (!items.length) {
+    container.innerHTML = emptyState(emptyMessage || "No hay turnos asignados para la fecha seleccionada.");
+    return;
+  }
+  container.innerHTML = items.map((item) => {
+    const isConflict = Boolean(item.tiene_conflictos) || normalizeText(item.estado).includes("conflicto");
+    const statusClassName = isConflict ? "status-danger" : normalizeText(item.estado).includes("aprobado") ? "status-active" : "status-warning";
+    const scheduleHref = item.id_horario ? `/admin/horarios?id_horario=${encodeURIComponent(item.id_horario)}` : "/admin/horarios";
+    const empleados = dashboardVisibleEmployees(item);
+    return `
+      <article class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p class="text-base font-extrabold text-slate-950">${escapeHtml(item.area || "Sin área")} · ${escapeHtml(item.turno || "Sin turno")} · ${escapeHtml(item.hora_inicio || "")} - ${escapeHtml(item.hora_fin || "")}</p>
+            <p class="mt-1 text-sm font-bold text-slate-700">${Number(item.cantidad_asignada || 0)} asignados</p>
+
+            <!--Hola, este es un comentario de ejemplo que se puede eliminar o modificar según sea necesario.-->
+            <!--
+            <p class="mt-1 text-sm text-slate-600">${escapeHtml(empleados)}</p>
+            <p class="mt-1 text-xs font-semibold text-slate-500">Cargos: ${escapeHtml(formatCargoSummary(item.cargo || ""))}</p>
+            -->
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span data-shift-status class="status-pill ${statusClassName}">Estado: ${escapeHtml(item.estado || "Sin estado")}</span>
+            <button data-shift-view data-name="${escapeAttr(empleados)}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button" title="Ver resumen"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
+            <a href="${scheduleHref}" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" aria-label="Ver horario"><span class="material-symbols-outlined text-[18px]">event_note</span>Ver horario</a>
+            ${isConflict ? `<button data-conflict-open data-conflict="Revisión pendiente en ${escapeAttr(item.area)}" data-employee="${escapeAttr(empleados || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de aprobar el horario.")}" data-suggestion="Revisar disponibilidad y requerimientos del área ${escapeAttr(item.area)}." class="table-action" type="button" title="Revisar"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function dashboardVisibleEmployees(item) {
+  const empleados = Array.isArray(item.empleados)
+    ? item.empleados.map((empleado) => empleado.nombre).filter(Boolean)
+    : [];
+  if (!empleados.length) return item.empleados_resumen || "Sin empleados asignados";
+  if (empleados.length <= 3) return empleados.join(", ");
+  return `${empleados.slice(0, 3).join(", ")} y ${empleados.length - 3} más`;
+}
+
+function formatCargoSummary(value) {
+  return String(value || "Sin cargos registrados").replaceAll(":", "");
+}
+
+async function initUsers() {
+  await loadCatalogs();
+  initUserFilters();
+  const data = await apiGet("/api/usuarios");
+  apiState.usuarios = data.usuarios || [];
+  renderUsers();
+}
+
+function renderUsers() {
+  const usuarios = filteredUsers();
+  setKpis([
+    apiState.usuarios.filter((item) => item.activo).length,
+    apiState.usuarios.filter((item) => item.rol?.nombre === "Administrador").length,
+    apiState.usuarios.filter((item) => item.empleado).length,
+    apiState.usuarios.filter((item) => !item.activo).length,
+  ]);
   const tbody = qs("tbody");
-  if (tbody) {
-    tbody.innerHTML = (data.turnos_hoy || []).map((item) => {
-      const isConflict = normalizeText(item.estado).includes("conflicto");
-      const statusClassName = isConflict ? "status-danger" : item.estado === "Cubierto" ? "status-active" : "status-warning";
-      return `
-      <tr>
-        <td class="px-4 py-4 font-bold text-slate-800">${escapeHtml(item.empleado)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.cargo)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(item.turno)}</td>
-        <td class="px-4 py-4"><span data-shift-status class="status-pill ${statusClassName}">${escapeHtml(item.estado)}</span></td>
+  if (!tbody) return;
+  tbody.innerHTML = usuarios.map((usuario) => {
+    const employeeText = usuario.empleado?.nombre_completo || "";
+    const isSystemAccount = !usuario.empleado && usuario.rol?.nombre === "Administrador";
+    return `
+      <tr data-id="${usuario.id_usuario}" data-active="${usuario.activo}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(usuario.nombre_usuario)}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(usuario.correo)}</td>
+        <td class="px-4 py-4"><span class="status-pill status-info">${escapeHtml(usuario.rol?.nombre || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${employeeText ? escapeHtml(employeeText) : `<span class="status-pill ${isSystemAccount ? "status-info" : "status-warning"}">${isSystemAccount ? "Cuenta del sistema" : "Sin ficha asociada"}</span>`}</td>
+        <td class="px-4 py-4">${statusPill(usuario.activo)}</td>
         <td class="px-4 py-4">
-          <button data-shift-view data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
-          ${isConflict ? `<button data-conflict-open data-conflict="Conflicto detectado en ${escapeAttr(item.area)}" data-employee="${escapeAttr(item.empleado)}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de guardar el horario.")}" data-suggestion="Reasignar el turno a un empleado disponible del área ${escapeAttr(item.area)}." class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
+          <button data-user-reset-open data-id="${usuario.id_usuario}" data-name="${escapeAttr(usuario.nombre_usuario)}" class="table-action" type="button" title="Resetear contraseña" aria-label="Resetear contraseña"><span class="material-symbols-outlined text-[20px]">key</span></button>
+          <button data-user-toggle data-id="${usuario.id_usuario}" data-active="${usuario.activo}" class="table-action" type="button" title="${usuario.activo ? "Desactivar usuario" : "Activar usuario"}" aria-label="${usuario.activo ? "Desactivar" : "Activar"} usuario"><span class="material-symbols-outlined text-[20px]">${usuario.activo ? "toggle_on" : "toggle_off"}</span></button>
         </td>
       </tr>
     `;
-    }).join("") || emptyRow(6);
+  }).join("") || emptyRow(6, "No hay usuarios para los filtros seleccionados.");
+}
+
+function initUserFilters() {
+  const search = qs("[data-user-search]");
+  if (search && search.dataset.bound !== "true") {
+    search.dataset.bound = "true";
+    search.addEventListener("input", () => {
+      apiState.usersFilter.search = search.value;
+      renderUsers();
+    });
   }
-  const sideCards = qsa(".space-y-6 .soft-card");
-  if (sideCards[1]) sideCards[1].querySelector(".space-y-3").innerHTML = (data.alertas || []).map((text) => `<p class="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700">${escapeHtml(text)}</p>`).join("") || emptyState("No hay alertas activas.");
-  if (sideCards[2]) sideCards[2].querySelector(".space-y-3").innerHTML = (data.actividad_reciente || []).map((item) => `<p><strong>${escapeHtml(item.hora)}</strong> ${escapeHtml(item.texto)}</p>`).join("") || emptyState("No hay actividad reciente.");
+  qsa("[data-user-filter]").forEach((select) => {
+    if (select.dataset.bound === "true") return;
+    select.dataset.bound = "true";
+    select.addEventListener("change", () => {
+      apiState.usersFilter[select.dataset.userFilter] = select.value;
+      renderUsers();
+    });
+  });
+}
+
+function filteredUsers() {
+  const search = normalizeText(apiState.usersFilter.search || "");
+  return apiState.usuarios.filter((usuario) => {
+    const empleado = usuario.empleado?.nombre_completo || "";
+    const text = normalizeText([
+      usuario.nombre_usuario,
+      usuario.correo,
+      usuario.rol?.nombre,
+      empleado,
+    ].join(" "));
+    const matchesSearch = !search || text.includes(search);
+    const matchesRole = !apiState.usersFilter.role || Number(usuario.id_rol) === Number(apiState.usersFilter.role);
+    const matchesStatus = !apiState.usersFilter.status || (apiState.usersFilter.status === "activo" ? usuario.activo : !usuario.activo);
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+}
+
+async function saveUser(button) {
+  const payload = {
+    nombre_usuario: getValue("[data-user-field='username']"),
+    correo: getValue("[data-user-field='email']"),
+    id_rol: numberValue("[data-user-field='role']"),
+    password: getValue("[data-user-field='password']"),
+    activo: qs("[data-user-field='active']")?.checked || false,
+  };
+  if (!payload.nombre_usuario || !payload.correo || !payload.id_rol || !payload.password) {
+    showToast("Completa usuario, correo, rol y contraseña.", "error");
+    return;
+  }
+  setLoading(button, true, "Guardando borrador...");
+  try {
+    await apiPost("/api/usuarios", payload);
+    closeModal(qs("#modal-usuario"), { force: true });
+    showToast("Usuario creado correctamente.");
+    await initUsers();
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+function openUserResetModal(button) {
+  const saveButton = qs("[data-user-reset-save]");
+  if (saveButton) saveButton.dataset.id = button.dataset.id;
+  setValue("[data-user-reset-field='password']", "");
+  setText("[data-user-reset-label]", `Nueva contraseña para ${button.dataset.name || "usuario"}.`);
+  openModal("modal-reset-password");
+}
+
+async function resetUserPassword(button) {
+  const id = button.dataset.id;
+  const nuevaPassword = getValue("[data-user-reset-field='password']");
+  if (!id || !nuevaPassword) {
+    showToast("Ingresa la nueva contraseña.", "error");
+    return;
+  }
+  setLoading(button, true, "Actualizando...");
+  try {
+    await apiPatch(`/api/usuarios/${id}/reset-password`, {
+      nueva_password: nuevaPassword,
+    });
+    closeModal(qs("#modal-reset-password"), { force: true });
+    showToast("Contraseña actualizada correctamente.");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function toggleUserStatus(button) {
+  const id = button.dataset.id;
+  const active = button.dataset.active === "true";
+  if (!id) return;
+  setLoading(button, true, "");
+  try {
+    if (active) await apiPatch(`/api/usuarios/${id}/desactivar`, {});
+    else await apiPatch(`/api/usuarios/${id}/activar`, {});
+    showToast(active ? "Usuario desactivado correctamente." : "Usuario activado correctamente.");
+    await initUsers();
+  } finally {
+    setLoading(button, false);
+  }
 }
 
 async function initCargos() {
@@ -663,7 +932,7 @@ async function saveArea(button) {
       showToast("Área registrada correctamente.");
     }
     apiState.areaEditId = null;
-    closeModal(qs("#modal-area"));
+    closeModal(qs("#modal-area"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -693,7 +962,7 @@ async function saveCargo(button) {
       }
       showToast("Cargo registrado correctamente.");
     }
-    closeModal(qs("#modal-cargo"));
+    closeModal(qs("#modal-cargo"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -703,6 +972,7 @@ async function saveCargo(button) {
 async function initTurnos() {
   await loadCatalogs();
   renderTurnos();
+  renderTurnosCycle();
 }
 
 function renderTurnos() {
@@ -730,6 +1000,28 @@ function renderTurnos() {
   `).join("") || emptyState("No hay registros disponibles");
 }
 
+function renderTurnosCycle() {
+  const cycle = qs("[data-turno-cycle]");
+  if (!cycle) return;
+  const activos = apiState.turnos
+    .filter((turno) => turno.activo)
+    .sort((a, b) => timeShort(a.hora_inicio).localeCompare(timeShort(b.hora_inicio)));
+  if (!activos.length) {
+    cycle.innerHTML = `<p class="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm font-semibold text-slate-500 sm:col-span-3">No hay turnos activos configurados.</p>`;
+    return;
+  }
+  cycle.innerHTML = activos.map((turno, index) => `
+    <div class="rounded-xl border border-slate-100 bg-white p-4">
+      <div class="flex items-center justify-between gap-3">
+        <span class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-sm font-extrabold text-blue-700">${index + 1}</span>
+        ${turno.cruza_medianoche ? `<span class="status-pill status-warning">Cruza medianoche</span>` : `<span class="status-pill status-active">Activo</span>`}
+      </div>
+      <p class="mt-3 text-base font-extrabold text-slate-950">${escapeHtml(turno.nombre)}</p>
+      <p class="mt-1 text-sm font-semibold text-slate-600">${timeShort(turno.hora_inicio)} - ${timeShort(turno.hora_fin)}</p>
+    </div>
+  `).join("");
+}
+
 async function saveTurno(button) {
   setLoading(button, true, "Guardando...");
   const id = button.dataset.id || qs("[data-turno-save]")?.dataset.id;
@@ -754,7 +1046,7 @@ async function saveTurno(button) {
       }
       showToast("Turno registrado correctamente.");
     }
-    closeModal(qs("#modal-turno-catalogo"));
+    closeModal(qs("#modal-turno-catalogo"), { force: true });
     await initTurnos();
   } finally {
     setLoading(button, false);
@@ -779,23 +1071,28 @@ function renderEmployees() {
   const filtered = filteredEmployees();
   tbody.innerHTML = filtered.map((empleado) => {
     const name = `${empleado.nombres} ${empleado.apellidos}`;
+    const usuario = empleado.usuario || null;
+    const userActive = usuario ? Boolean(usuario.activo) : false;
     return `
       <tr data-entity="empleado" data-id="${empleado.id_empleado}" data-active="${empleado.activo}">
         <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(name)}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.cedula)}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.telefono || "")}</td>
         <td class="px-4 py-4"><span class="status-pill status-info">${escapeHtml(empleado.cargo?.nombre || "")}</span></td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(empleado.area?.nombre || empleado.area_nombre || "")}</td>
-        <td class="px-4 py-4 text-slate-600">${empleado.horas_contratadas || 0} h</td>
+        <td class="px-4 py-4 text-slate-600">${usuario ? escapeHtml(usuario.correo || "") : "<span class='text-xs font-bold text-amber-600'>Sin usuario</span>"}</td>
+        <td class="px-4 py-4 text-slate-600">${escapeHtml(usuario?.rol?.nombre || "Sin rol")}</td>
         <td class="px-4 py-4">${statusPill(empleado.activo)}</td>
+        <td class="px-4 py-4">${usuario ? statusPill(userActive) : "<span class='status-pill status-warning'>Sin acceso</span>"}</td>
         <td class="px-4 py-4">
           <button data-employee-view data-id="${empleado.id_empleado}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
           <button data-modal-target="modal-empleado" data-employee-mode="edit" data-id="${empleado.id_empleado}" data-name="${escapeAttr(name)}" data-cedula="${escapeAttr(empleado.cedula)}" data-phone="${escapeAttr(empleado.telefono || "")}" data-email="${escapeAttr(empleado.usuario?.correo || "")}" data-cargo="${empleado.id_cargo}" data-area="${empleado.id_area || ""}" data-hours="${empleado.horas_contratadas}" data-max-hours="${empleado.horas_maximas_semana}" data-status="${empleado.activo ? "Activo" : "Inactivo"}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
           <button data-toggle-status data-entity="empleado" data-id="${empleado.id_empleado}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${empleado.activo ? "toggle_on" : "toggle_off"}</span></button>
+          <button data-employee-user-toggle data-id="${empleado.id_empleado}" class="table-action" type="button" ${usuario ? "" : "disabled"}><span class="material-symbols-outlined text-[20px]">${userActive ? "lock_open" : "lock"}</span></button>
+          <button data-employee-user-reset data-id="${empleado.id_empleado}" class="table-action" type="button" ${usuario ? "" : "disabled"}><span class="material-symbols-outlined text-[20px]">password</span></button>
         </td>
       </tr>
     `;
-  }).join("") || emptyRow(8);
+  }).join("") || emptyRow(9);
 }
 
 async function saveEmployee(button) {
@@ -813,7 +1110,7 @@ async function saveEmployee(button) {
   };
   const validation = validateEmployeePayload(payload, !id);
   if (validation) {
-    showToast(validation);
+    showToast(validation, "error");
     setLoading(button, false);
     return;
   }
@@ -831,10 +1128,9 @@ async function saveEmployee(button) {
         correo_acceso: getValue("[data-employee-field='email']"),
         password_temporal: getValue("[data-employee-field='password']"),
         confirm_password: getValue("[data-employee-field='confirmPassword']"),
-        solicitar_cambio_password: qs("[data-employee-field='forcePasswordChange']")?.checked || false,
       });
     }
-    closeModal(qs("#modal-empleado"));
+    closeModal(qs("#modal-empleado"), { force: true });
     showToast(id ? "Empleado actualizado correctamente." : "Empleado registrado correctamente.");
     await initEmployees();
   } finally {
@@ -948,57 +1244,138 @@ async function savePreference(button) {
 
 async function initRequirements() {
   await loadCatalogs();
-  const data = await apiGet("/api/requerimientos?activo=all");
-  apiState.requerimientos = data.requerimientos || [];
-  renderRequirements(apiState.requerimientos);
+  const params = requirementSummaryParams();
+  const data = await apiGet(`/api/requerimientos/resumen?${params.toString()}`);
+  apiState.requerimientos = (data.resumen || []).flatMap((group) => (
+    (group.detalles || []).map((detail) => ({
+      ...detail,
+      fecha: group.fecha,
+      tipo_requerimiento: group.tipo_requerimiento || detail.tipo_requerimiento,
+      id_area: group.id_area,
+      area: group.area,
+      id_turno: group.id_turno,
+      turno: group.turno,
+    }))
+  ));
+  renderRequirementsSummary(data);
 }
 
-function renderRequirements(items) {
-  const activeItems = items.filter((item) => item.activo);
+function requirementSummaryParams() {
+  const params = new URLSearchParams();
+  const area = getValue("[data-requirement-filter='area']");
+  const shift = getValue("[data-requirement-filter='shift']");
+  const cargo = getValue("[data-requirement-filter='cargo']");
+  params.set("tipo_requerimiento", "GLOBAL");
+  if (area) params.set("id_area", area);
+  if (shift) params.set("id_turno", shift);
+  if (cargo) params.set("id_cargo", cargo);
+  return params;
+}
+
+function renderRequirementsSummary(data) {
+  const groups = data.resumen || [];
+  apiState.requirementsLastData = data;
+  const activeItems = apiState.requerimientos.filter((item) => item.activo);
   const incomplete = activeItems.filter((item) => requirementProblem(item));
+  const areas = new Set(activeItems.map((item) => item.id_area).filter(Boolean));
+  const shifts = new Set(activeItems.map((item) => item.id_turno).filter(Boolean));
+  const cargos = new Set(activeItems.map((item) => item.id_cargo).filter(Boolean));
   setKpis([
-    activeItems.length,
-    incomplete.length,
-    incomplete.length,
-    incomplete.length ? "Revisar" : "Correcto",
+    areas.size,
+    shifts.size,
+    cargos.size,
+    data.total_personal_requerido || 0,
   ]);
+  const visibleGroups = groups.slice(0, apiState.requirementsVisible);
+  setText("[data-requirement-counter]", `${groups.length} plantilla(s) global(es), ${data.total_registros || 0} cargo(s), ${data.total_personal_requerido || 0} cupo(s) por ciclo diario.`);
+  const moreWrap = qs("[data-requirement-more-wrap]");
+  const moreButton = qs("[data-requirement-show-more]");
+  if (moreWrap) moreWrap.classList.toggle("hidden", groups.length <= apiState.requirementsVisible);
+  if (moreWrap) moreWrap.classList.toggle("flex", groups.length > apiState.requirementsVisible);
+  if (moreButton) moreButton.textContent = `Ver más (${Math.max(0, groups.length - apiState.requirementsVisible)} restantes)`;
   const tbody = qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = items.map((item) => {
-    const area = byId(apiState.areas, "id_area", item.id_area);
-    const cargo = byId(apiState.cargos, "id_cargo", item.id_cargo);
-    const turno = byId(apiState.turnos, "id_turno", item.id_turno);
-    const problem = requirementProblem(item);
+  tbody.innerHTML = visibleGroups.map((group, index) => {
+    const groupId = `requirement-group-${index}`;
+    const detailRows = (group.detalles || []).map((detail) => {
+      const item = {
+        ...detail,
+        fecha: group.fecha,
+        id_area: group.id_area,
+        id_turno: group.id_turno,
+      };
+      const problem = requirementProblem(item);
+      return `
+        <div data-active="${detail.activo}" class="flex flex-col gap-2 rounded-lg bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="font-bold text-slate-900">${escapeHtml(detail.cargo || "")}: ${Number(detail.cantidad_requerida || 0)}</p>
+            <p class="text-xs font-semibold text-slate-500">${problem ? "Personal insuficiente según catálogo actual" : "Cobertura posible según catálogo actual"}</p>
+          </div>
+          <div class="flex gap-2">
+            <button data-requirement-view data-id="${detail.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${problem ? "report" : "visibility"}</span></button>
+            <button data-requirement-edit data-id="${detail.id_requerimiento}" data-area="${group.id_area || ""}" data-cargo="${detail.id_cargo}" data-shift="${group.id_turno}" data-minimum="${detail.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status data-entity="requerimiento" data-id="${detail.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
+          </div>
+        </div>
+      `;
+    }).join("");
     return `
-      <tr data-entity="requerimiento" data-id="${item.id_requerimiento}" data-active="${item.activo}" class="${problem ? "bg-amber-50" : ""}">
-        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(area?.nombre || "Todas")}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(cargo?.nombre || "")}</td>
-        <td class="px-4 py-4 text-slate-600">${escapeHtml(turno?.nombre || "")}</td>
-        <td class="px-4 py-4 text-slate-600">${item.cantidad_requerida}</td>
+      <tr data-requirement-group-row="${groupId}">
+        <td class="px-4 py-4 font-bold text-slate-900">${escapeHtml(group.area || "Todas")}</td>
+        <td class="px-4 py-4 text-slate-600"><span class="block font-semibold">${escapeHtml(group.turno || "")}</span><span class="block text-xs text-slate-500">${escapeHtml(group.hora_inicio || "")} - ${escapeHtml(group.hora_fin || "")}</span></td>
+        <td class="px-4 py-4 text-slate-600">${Number(group.total_cargos || 0)} cargos</td>
+        <td class="px-4 py-4 text-slate-600">${Number(group.total_personal_requerido || 0)} personas requeridas</td>
+        <td class="px-4 py-4"><span class="status-pill status-active">${escapeHtml(group.estado || "Activo")}</span></td>
         <td class="px-4 py-4">
-          <button data-requirement-view data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${problem ? "report" : "visibility"}</span></button>
-          <button data-requirement-edit data-id="${item.id_requerimiento}" data-area="${item.id_area || ""}" data-cargo="${item.id_cargo}" data-shift="${item.id_turno}" data-minimum="${item.cantidad_requerida}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-          <button data-toggle-status data-entity="requerimiento" data-id="${item.id_requerimiento}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
+          <button data-requirement-view data-requirement-group="${groupId}" class="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700" type="button">Ver detalle</button>
         </td>
       </tr>
+      <tr data-requirement-detail="${groupId}" class="hidden bg-slate-50">
+        <td colspan="6" class="px-4 py-4"><div class="grid gap-3 md:grid-cols-2">${detailRows}</div></td>
+      </tr>
     `;
-  }).join("") || emptyRow(5);
+  }).join("") || emptyRow(6, "No hay plantillas globales configuradas.");
+}
+
+function showMoreRequirements() {
+  apiState.requirementsVisible += 10;
+  if (apiState.requirementsLastData) renderRequirementsSummary(apiState.requirementsLastData);
+}
+
+async function applyRequirementDateFilter() {
+  apiState.requirementsVisible = 10;
+  await initRequirements();
+}
+
+async function clearRequirementDateFilter() {
+  apiState.requirementsVisible = 10;
+  setValue("[data-requirement-filter='date_start']", "");
+  setValue("[data-requirement-filter='date_end']", "");
+  setValue("[data-requirement-filter='area']", "");
+  setValue("[data-requirement-filter='shift']", "");
+  setValue("[data-requirement-filter='cargo']", "");
+  await initRequirements();
 }
 
 async function saveRequirement(button) {
-  setLoading(button, true, "Guardando...");
+  setLoading(button, true, "Guardando borrador...");
   const payload = {
-    fecha: todayISO(),
+    tipo_requerimiento: "GLOBAL",
     id_area: numberValue("[data-requirement-field='area']") || null,
     id_cargo: numberValue("[data-requirement-field='cargo']"),
     id_turno: numberValue("[data-requirement-field='shift']"),
     cantidad_requerida: Number(getValue("[data-requirement-field='minimum']")),
   };
+  if (!payload.id_area || !payload.id_cargo || !payload.id_turno || !payload.cantidad_requerida) {
+    showToast("Completa área, cargo, turno y cantidad.", "error");
+    setLoading(button, false);
+    return;
+  }
   try {
     if (apiState.requerimientoEditId) await apiPut(`/api/requerimientos/${apiState.requerimientoEditId}`, payload);
     else await apiPost("/api/requerimientos", payload);
     apiState.requerimientoEditId = null;
-    closeModal(qs("#modal-requerimiento"));
+    closeModal(qs("#modal-requerimiento"), { force: true });
     showToast("Registro guardado correctamente");
     await initRequirements();
   } finally {
@@ -1029,12 +1406,26 @@ function renderPermissions(items) {
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.motivo || item.tipo || "")}</td>
         <td class="px-4 py-4"><span data-status-pill class="status-pill ${statusClass(item.estado)}">${estado}</span></td>
         <td class="px-4 py-4">
+          <button data-permission-view data-id="${item.id_permiso}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
           ${item.estado === "PENDIENTE" ? `<button data-confirm-action="Aprobado" data-id="${item.id_permiso}" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700" type="button">Aprobar</button>
           <button data-confirm-action="Rechazado" data-id="${item.id_permiso}" class="ml-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" type="button">Rechazar</button>` : `<span class="text-xs font-bold text-slate-400">Revisado</span>`}
         </td>
       </tr>
     `;
   }).join("") || emptyRow(5);
+}
+
+async function showPermissionDetail(button) {
+  const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
+  if (!id) return;
+  const permiso = await apiGet(`/api/permisos/${id}`);
+  setText("[data-permission-detail='employee']", permiso.empleado?.nombre_completo || "Empleado no disponible");
+  setText("[data-permission-detail='type']", permiso.tipo || "");
+  setText("[data-permission-detail='range']", formatDateRange(permiso.fecha_inicio, permiso.fecha_fin));
+  setText("[data-permission-detail='status']", titleCase(permiso.estado || "PENDIENTE"));
+  setText("[data-permission-detail='reason']", permiso.motivo || "Sin motivo registrado.");
+  setText("[data-permission-detail='resolution']", permiso.observaciones || "Sin observación/resolución registrada.");
+  openModal("modal-permiso-detalle");
 }
 
 async function changePermissionStatus(button) {
@@ -1056,7 +1447,7 @@ async function savePermission(button) {
       motivo: getValue("[data-permission-field='reason']"),
       estado: getValue("[data-permission-field='status']") || "PENDIENTE",
     });
-    closeModal(qs("#modal-permiso-admin"));
+    closeModal(qs("#modal-permiso-admin"), { force: true });
     showToast("Solicitud de permiso registrada correctamente.");
     await initPermissions();
   } finally {
@@ -1068,24 +1459,18 @@ async function initAiPage() {
   await loadCatalogs();
   const weekInput = qs("[data-ai-week]");
   const areaInput = qs("[data-ai-area]");
-  const demoBadge = qs("[data-ai-demo-badge]");
-  const isDemo = Boolean(apiState.currentUser?.modo_demo);
-  if (demoBadge) demoBadge.classList.toggle("hidden", !isDemo);
   if (weekInput) {
     if (!weekInput.value) {
-      weekInput.value = isDemo
-        ? (apiState.currentUser?.semana_sugerida_demo?.semana || AI_DEMO_WEEK)
-        : currentIsoWeek();
+      weekInput.value = currentIsoWeek();
     }
     weekInput.addEventListener("change", () => {
+      clearAiProposalForParamChange();
       refreshAiStatus();
     });
   }
-  if (areaInput && !areaInput.value && isDemo && areaInput.options.length > 1) {
-    areaInput.selectedIndex = 1;
-  }
   if (areaInput) {
     areaInput.addEventListener("change", () => {
+      clearAiProposalForParamChange();
       refreshAiStatus();
     });
   }
@@ -1098,47 +1483,81 @@ async function refreshAiStatus() {
   const areaInput = qs("[data-ai-area]");
   const range = weekToDateRange(weekInput?.value);
   const idArea = areaInput?.value || "";
-  const query = range
-    ? `?fecha_inicio=${encodeURIComponent(range.fecha_inicio)}&fecha_fin=${encodeURIComponent(range.fecha_fin)}${idArea ? `&id_area=${encodeURIComponent(idArea)}` : ""}`
-    : "";
-  try {
-    const data = await apiGet(`/api/ia/estado${query}`);
-    updateAiExistingNotice(data.horario_existente);
-    const placeholder = qs("[data-ai-placeholder]");
-    if (placeholder) {
-      const detail = qs("p.mt-1", placeholder);
-      if (detail) detail.textContent = aiStatusMessage(data);
-    }
-  } catch (error) {
-    showAiError(aiErrorMessage(error));
+  if (!range || !idArea) {
+    updateAiExistingNotice(null);
+    updateAiActionButtons(false);
+    return;
   }
+  const query = `?fecha_inicio=${encodeURIComponent(range.fecha_inicio)}&fecha_fin=${encodeURIComponent(range.fecha_fin)}&id_area=${encodeURIComponent(idArea)}`;
+  apiState.aiCheckingExisting = true;
+  updateAiActionButtons(false);
+  try {
+    const existing = await apiGet(`/api/horarios/existente${query}`);
+    updateAiExistingNotice(existing.horario);
+    await apiGet(`/api/ia/estado${query}`);
+  } catch (error) {
+    showAiError(aiErrorMessage(error), error?.payload?.error_code === "SCHEDULE_ALREADY_EXISTS" ? "info" : "error");
+  } finally {
+    apiState.aiCheckingExisting = false;
+    updateAiActionButtons(Boolean(apiState.aiHorarioId));
+  }
+}
+
+function clearAiProposalForParamChange() {
+  apiState.aiLastParams = null;
+  apiState.aiLastProposal = null;
+  apiState.aiHorarioId = null;
+  const result = qs("[data-ai-result]");
+  const placeholder = qs("[data-ai-placeholder]");
+  if (result) result.classList.add("hidden");
+  if (placeholder) placeholder.classList.remove("hidden");
+  showAiError("");
 }
 
 async function handleAiGeneration(form, triggerButton = null) {
   if (!form) return;
   const button = triggerButton || qs("[data-ai-button]", form) || qs("[data-ai-run]");
+  if (button?.disabled || apiState.aiGenerating || apiState.aiCheckingExisting) return;
   const result = qs("[data-ai-result]");
   const placeholder = qs("[data-ai-placeholder]");
+  const progress = qs("[data-ai-progress]");
   const params = buildAiParams(form, false);
   if (!params) return;
+  if (apiState.aiExistingHorarioId) {
+    showAiError("Ya existe un horario activo para esta área y semana. Revisa o anula el horario existente antes de generar uno nuevo.", "info");
+    updateAiActionButtons(false);
+    return;
+  }
   showAiError("");
-  setLoading(button, true, "Generando...");
+  apiState.aiGenerating = true;
+  setLoading(button, true, "Generando propuesta...");
+  updateAiActionButtons(false);
+  if (progress) {
+    progress.textContent = "Generando propuesta, esto puede tardar unos segundos...";
+    progress.classList.remove("hidden");
+  }
   try {
     apiState.aiLastParams = params;
+    apiState.aiLastProposal = null;
     apiState.aiHorarioId = null;
     const data = await apiPost("/api/ia/generar-horario", params, { timeoutMs: 120000 });
     if (placeholder) placeholder.classList.add("hidden");
     renderAiResult(data);
-    showToast("Propuesta IA generada correctamente.");
+    showToast(data.mensaje || "Propuesta IA generada correctamente.");
   } catch (error) {
     apiState.aiLastParams = null;
+    apiState.aiLastProposal = null;
     apiState.aiHorarioId = null;
-    if (error?.payload?.data?.horario) updateAiExistingNotice(error.payload.data.horario);
+    const existing = existingScheduleFromError(error);
+    if (existing) updateAiExistingNotice(existing);
     if (result) result.classList.add("hidden");
     if (placeholder) placeholder.classList.remove("hidden");
-    showAiError(aiErrorMessage(error));
+    showAiError(aiErrorMessage(error), error?.payload?.error_code === "SCHEDULE_ALREADY_EXISTS" ? "info" : "error");
   } finally {
+    apiState.aiGenerating = false;
+    if (progress) progress.classList.add("hidden");
     setLoading(button, false);
+    updateAiActionButtons(false);
   }
 }
 
@@ -1166,6 +1585,8 @@ function buildAiParams(form, guardarResultado) {
     generaciones: 15,
     probabilidad_mutacion: 0.1,
     elite_size: 2,
+    max_runtime_seconds: 25,
+    early_stop_generations: 8,
     semilla_random: Math.floor(Math.random() * 1000000),
   };
 }
@@ -1217,7 +1638,12 @@ function renderAiResult(data) {
   const cuposCubiertos = metricas.cupos_cubiertos ?? asignaciones.length;
   const cuposRequeridos = metricas.cupos_requeridos ?? cuposCubiertos;
   const isSaved = Boolean(data.guardado && data.id_horario);
-  if (isSaved) apiState.aiHorarioId = data.id_horario;
+  if (isSaved) {
+    apiState.aiHorarioId = data.id_horario;
+    apiState.aiLastProposal = null;
+  } else {
+    apiState.aiLastProposal = data;
+  }
   if (data.horario_existente?.id_horario) {
     updateAiExistingNotice(data.horario_existente);
   }
@@ -1234,7 +1660,10 @@ function renderAiResult(data) {
 
   const message = qs("[data-ai-message]", result);
   if (message) {
-    message.textContent = isSaved
+    const stateText = data.estado ? `Estado: ${data.estado}. ` : "";
+    message.textContent = data.mensaje
+      ? `${stateText}${data.mensaje}`
+      : isSaved
       ? `Horario guardado correctamente. ID ${data.id_horario}.`
       : conflictosTotal === 0
         ? "La IA generó una propuesta sin conflictos críticos detectados. Revisa las métricas y guarda el horario cuando estés conforme."
@@ -1259,26 +1688,41 @@ function renderAiResult(data) {
 }
 
 async function saveAiProposal(button) {
-  if (!apiState.aiLastParams) {
+  if (apiState.aiSaving) return;
+  if (!apiState.aiLastParams || !apiState.aiLastProposal) {
     const message = "Primero genera una propuesta IA para poder guardarla.";
     showAiError(message);
     showToast(message);
     return;
   }
+  if (apiState.aiExistingHorarioId) {
+    const message = "Ya existe un horario activo para esta área y semana. Revisa o anula el horario existente antes de guardar otra propuesta.";
+    showAiError(message, "info");
+    return;
+  }
   showAiError("");
-  setLoading(button, true, "Guardando...");
+  apiState.aiSaving = true;
+  setLoading(button, true, "Guardando borrador...");
+  updateAiActionButtons(false);
   try {
-    const data = await apiPost("/api/ia/generar-horario", {
-      ...apiState.aiLastParams,
-      guardar_resultado: true,
+    const data = await apiPost("/api/ia/guardar-borrador", {
+      fecha_inicio: apiState.aiLastProposal.fecha_inicio,
+      fecha_fin: apiState.aiLastProposal.fecha_fin,
+      id_area: apiState.aiLastProposal.id_area,
+      asignaciones: apiState.aiLastProposal.asignaciones || [],
+      metricas: apiState.aiLastProposal.metricas || {},
+      conflictos: apiState.aiLastProposal.conflictos || [],
     }, { timeoutMs: 120000 });
     renderAiResult(data);
-    showToast("Horario generado y guardado correctamente.");
+    showToast("Horario guardado como borrador correctamente.");
   } catch (error) {
-    if (error?.payload?.data?.horario) updateAiExistingNotice(error.payload.data.horario);
-    showAiError(aiErrorMessage(error));
+    const existing = existingScheduleFromError(error);
+    if (existing) updateAiExistingNotice(existing);
+    showAiError(aiErrorMessage(error), error?.payload?.error_code === "SCHEDULE_ALREADY_EXISTS" ? "info" : "error");
   } finally {
+    apiState.aiSaving = false;
     setLoading(button, false);
+    updateAiActionButtons(Boolean(apiState.aiHorarioId));
   }
 }
 
@@ -1297,13 +1741,13 @@ function viewExistingAiSchedule() {
 
 async function cancelExistingAiSchedule(button) {
   if (!apiState.aiExistingHorarioId) return;
-  if (!window.confirm("¿Deseas eliminar/cancelar este horario existente?")) return;
-  setLoading(button, true, "Cancelando...");
+  if (!window.confirm("¿Seguro que deseas anular este horario?\nEsta acción liberará el área y semana para generar una nueva propuesta.")) return;
+  setLoading(button, true, "Anulando...");
   try {
     await apiPatch(`/api/horarios/${apiState.aiExistingHorarioId}/cancelar`, {});
     apiState.aiExistingHorarioId = null;
     updateAiExistingNotice(null);
-    showToast("Horario eliminado/cancelado correctamente.");
+    showToast("Horario anulado correctamente. Ahora puedes generar una nueva propuesta para esta área y semana.");
     await refreshAiStatus();
   } finally {
     setLoading(button, false);
@@ -1314,21 +1758,48 @@ function updateAiExistingNotice(horario) {
   const box = qs("[data-ai-existing]");
   if (!box) return;
   apiState.aiExistingHorarioId = horario?.id_horario || null;
+  apiState.aiExistingHorario = horario || null;
   box.classList.toggle("hidden", !apiState.aiExistingHorarioId);
   const text = qs("[data-ai-existing-text]", box);
   if (text && horario) {
-    text.textContent = "Ya existe un horario para esta área y semana. Ver horario existente o eliminarlo para generar uno nuevo.";
+    const area = horario.area || horario.area_nombre || "Sin área";
+    text.textContent = `Ya existe un horario activo para esta área y semana. Área: ${area}. Semana: ${formatDateLabel(horario.fecha_inicio)} al ${formatDateLabel(horario.fecha_fin)}. Estado: ${scheduleStatusLabel(horario.estado)}. Puedes revisar el horario existente o anularlo antes de generar uno nuevo.`;
   }
   const cancelButton = qs("[data-ai-existing-cancel]", box);
   if (cancelButton) {
-    cancelButton.disabled = !apiState.aiExistingHorarioId || !["GENERADO", "APROBADO"].includes(horario?.estado);
+    cancelButton.disabled = !apiState.aiExistingHorarioId || !["BORRADOR", "GENERADO", "APROBADO", "PUBLICADO"].includes(horario?.estado);
     cancelButton.classList.toggle("hidden", !apiState.aiExistingHorarioId);
   }
+  updateAiActionButtons(Boolean(apiState.aiHorarioId));
 }
 
 function updateAiActionButtons(saved) {
+  const generateButton = qs("[data-ai-button]");
+  const runButton = qs("[data-ai-run]");
   const viewButton = qs("[data-ai-view]");
   const saveButton = qs("[data-ai-save]");
+  const hasExisting = Boolean(apiState.aiExistingHorarioId);
+  const busy = apiState.aiCheckingExisting || apiState.aiGenerating || apiState.aiSaving;
+  const generationBlocked = hasExisting || apiState.aiCheckingExisting || apiState.aiGenerating || apiState.aiSaving;
+  const generateLabel = apiState.aiCheckingExisting
+    ? "Verificando disponibilidad..."
+    : apiState.aiGenerating
+      ? "Generando propuesta..."
+      : hasExisting
+        ? "Generar propuesta"
+        : "Generar propuesta";
+  if (generateButton && !apiState.aiGenerating) {
+    generateButton.disabled = generationBlocked;
+    generateButton.title = hasExisting
+      ? "Ya existe un horario activo para esta área y semana."
+      : "";
+    generateButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">auto_awesome</span>${generateLabel}`;
+  }
+  if (runButton) {
+    runButton.disabled = generationBlocked || Boolean(saved && apiState.aiHorarioId);
+    runButton.classList.toggle("hidden", Boolean(saved && apiState.aiHorarioId));
+    runButton.title = hasExisting ? "Anula el horario existente antes de regenerar." : "";
+  }
   if (viewButton) {
     const canView = Boolean(saved && apiState.aiHorarioId);
     viewButton.classList.toggle("hidden", !canView);
@@ -1336,6 +1807,8 @@ function updateAiActionButtons(saved) {
   }
   if (saveButton) {
     saveButton.classList.toggle("hidden", Boolean(saved && apiState.aiHorarioId));
+    saveButton.disabled = busy || hasExisting || !apiState.aiLastProposal;
+    saveButton.title = hasExisting ? "Ya existe un horario activo para esta área y semana." : "";
   }
 }
 
@@ -1417,26 +1890,33 @@ function aiStatusMessage(data) {
   if (!data.requerimientos_cargados) {
     problemas.push(
       data.periodo
-        ? "No hay requerimientos activos para la semana seleccionada."
-        : "No hay requerimientos activos."
+        ? "No existen requerimientos globales activos para el área seleccionada."
+        : "No hay requerimientos globales activos."
     );
   }
   if (problemas.length) return `${problemas.join(" ")} ${recomendaciones.join(" ")}`.trim();
   const area = data.area_nombre ? `Área ${data.area_nombre}` : "Todas las áreas";
   const week = qs("[data-ai-week]")?.value || "semana seleccionada";
   const existing = data.horario_existente_activo ? " Ya existe un horario activo para esta área y semana." : "";
-  return `${area} · Semana ${week} · ${totals.requerimientos_activos || 0} requerimientos activos. ${totals.empleados_activos || 0} empleados compatibles.${existing}`;
+  return `${area} · Semana ${week} · ${totals.requerimientos_activos || 0} plantillas globales activas. ${totals.empleados_activos || 0} empleados compatibles.${existing}`;
 }
 
-function showAiError(message) {
+function showAiError(message, tone = "error") {
   const element = qs("[data-ai-error]");
   if (!element) return;
   element.textContent = message || "";
+  const isInfo = tone === "info";
+  element.className = isInfo
+    ? "mb-4 hidden rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm font-semibold leading-6 text-blue-800"
+    : "mb-4 hidden rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-semibold leading-6 text-red-700";
   element.classList.toggle("hidden", !message);
 }
 
 function aiErrorMessage(error) {
   const payload = error?.payload || {};
+  if (payload.error_code === "SCHEDULE_ALREADY_EXISTS") {
+    return "Ya existe un horario activo para esta área y semana. Revisa o anula el horario existente antes de generar uno nuevo.";
+  }
   const parts = [
     error?.userMessage,
     payload.message,
@@ -1446,12 +1926,25 @@ function aiErrorMessage(error) {
   const message = parts[0] || "No se pudo generar la propuesta IA.";
   if (error?.status === 408) return message;
   if (error?.status >= 500) {
-    return `${message} Revisa el servidor o intenta con una semana demo ligera.`;
+    return `${message} Revisa el servidor o intenta nuevamente con un rango que tenga datos cargados.`;
   }
   return message;
 }
 
+function existingScheduleFromError(error) {
+  const data = error?.payload?.data || {};
+  return data.horario || data.horario_existente || null;
+}
+
+function formatDateRange(start, end) {
+  if (!start && !end) return "Sin rango";
+  if (start === end) return start || end;
+  return `${start || "?"} a ${end || "?"}`;
+}
+
 async function initSchedules() {
+  await loadCatalogs();
+  initScheduleFilters();
   const idHorario = scheduleIdFromQuery();
   if (idHorario) {
     const data = await apiGet(`/api/horarios/${idHorario}`);
@@ -1460,9 +1953,36 @@ async function initSchedules() {
     return;
   }
 
-  const data = await apiGet("/api/horarios?activo=all");
+  const query = scheduleListQuery();
+  const data = await apiGet(`/api/horarios?${query.toString()}`);
   apiState.horarioId = null;
   renderSchedulesList(data.horarios || []);
+}
+
+function initScheduleFilters() {
+  qsa("[data-schedule-filter]").forEach((input) => {
+    if (input.dataset.bound === "true") return;
+    input.dataset.bound = "true";
+    input.addEventListener("change", async () => {
+      apiState.scheduleFilters[input.dataset.scheduleFilter] = input.value;
+      await initSchedules();
+    });
+  });
+}
+
+function scheduleListQuery() {
+  const params = new URLSearchParams({ activo: "all" });
+  const area = getValue("[data-schedule-filter='area']");
+  const status = getValue("[data-schedule-filter='status']");
+  const week = getValue("[data-schedule-filter='week']");
+  if (area) params.set("id_area", area);
+  if (status) params.set("estado", status);
+  const range = weekToDateRange(week);
+  if (range) {
+    params.set("fecha_inicio", range.fecha_inicio);
+    params.set("fecha_fin", range.fecha_fin);
+  }
+  return params;
 }
 
 function renderStoredSchedule(data) {
@@ -1480,23 +2000,26 @@ function renderStoredSchedule(data) {
     empleadosAsignados,
   ]);
   setScheduleHeader(
-    `Horario generado por IA #${data.id_horario}`,
-    `${data.area_nombre ? `${data.area_nombre} · ` : ""}${formatDateLabel(data.fecha_inicio)} a ${formatDateLabel(data.fecha_fin)} · Estado real: ${data.estado || "Sin estado"}`
+    "Detalle del horario",
+    "Resumen compacto por día y turno. Despliega sólo los turnos que quieras revisar."
   );
+  setVisibility(qs("[data-schedule-filters]"), false);
   configureScheduleActions(data.estado === "GENERADO" ? "approve" : "readonly");
   const cancelButton = qs("[data-cancel-schedule]:not([data-id])");
   if (cancelButton) {
     const canCancel = ["GENERADO", "APROBADO"].includes(data.estado);
+    cancelButton.dataset.status = data.estado || "";
     cancelButton.disabled = !canCancel;
     cancelButton.classList.toggle("hidden", !canCancel);
   }
-  renderScheduleGrid(asignaciones, "Este horario no tiene asignaciones registradas.");
+  renderScheduleGrid(asignaciones, "Este horario todavía no tiene asignaciones registradas.", data, conflictos, metricas);
   renderScheduleConflicts(conflictos);
 }
 
 function renderSchedulesList(items) {
   configureScheduleActions("list");
   setScheduleTableHead("list");
+  setVisibility(qs("[data-schedule-filters]"), true);
   setVisibility(qs("[data-conflicts-section]"), false);
   setScheduleHeader(
     "Horarios guardados",
@@ -1525,28 +2048,180 @@ function renderSchedulesList(items) {
             <span class="material-symbols-outlined text-[18px]">visibility</span>
             Ver detalle
           </a>
-          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">delete</span>Eliminar</button>` : ""}
+          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Aún no hay horarios generados. Genera una propuesta desde el módulo Generador IA.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Aún no hay horarios generados. Genera una propuesta desde Generar horarios.</td></tr>`;
 }
 
-function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles") {
+function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles", schedule = {}, conflictos = [], metricas = {}) {
   setScheduleTableHead("grid");
   const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
-  const turns = [...new Set(assignments.map((item) => item.turno))];
-  const days = [...new Set(assignments.map((item) => item.fecha))].slice(0, 7);
-  tbody.innerHTML = turns.map((turno) => `
-    <tr>
-      <td class="px-4 py-4 font-extrabold text-slate-900">${escapeHtml(turno)}</td>
-      ${days.map((day) => {
-        const items = assignments.filter((item) => item.turno === turno && item.fecha === day).slice(0, 3);
-        return `<td class="px-3 py-4"><div class="w-52 space-y-2 rounded-xl border ${items.some((item) => item.conflicto) ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-slate-50"} p-3">${items.map((item) => `<button data-assignment-open data-name="${escapeAttr(item.empleado)}" data-role="${escapeAttr(item.cargo)}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(item.turno)}" data-status="${item.conflicto ? "Conflicto" : "Sin conflicto"}" class="w-full rounded-lg bg-white p-2 text-left" type="button"><span class="block font-extrabold text-slate-900">${escapeHtml(item.empleado)}</span><span class="block text-xs font-semibold text-slate-500">${escapeHtml(item.cargo)}</span><span class="block text-xs text-slate-500">${escapeHtml(item.area)}</span></button>`).join("") || "<span class='text-xs font-bold text-slate-400'>Sin asignación</span>"}</div></td>`;
-      }).join("")}
-    </tr>
-  `).join("") || `<tr><td colspan="8" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(emptyMessage)}</td></tr>`;
+  const days = schedule.dias?.length ? schedule.dias : scheduleDaysFromAssignments(assignments);
+  const totalAsignaciones = Number(schedule.total_detalles ?? assignments.length ?? 0);
+  const cobertura = metricas.cobertura_porcentaje !== undefined ? `${metricas.cobertura_porcentaje}%` : "No calculada";
+  const header = `
+    <div class="rounded-xl border border-blue-100 bg-blue-50 p-4">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        ${scheduleSummaryItem("Área", schedule.area_nombre || "Sin área")}
+        ${scheduleSummaryItem("Semana", `${formatDateLabel(schedule.fecha_inicio)} al ${formatDateLabel(schedule.fecha_fin)}`)}
+        ${scheduleSummaryItem("Estado", `<span class="status-pill ${scheduleStatusClass(schedule.estado)}">${escapeHtml(scheduleStatusLabel(schedule.estado))}</span>`, true)}
+        ${scheduleSummaryItem("Total asignaciones", totalAsignaciones)}
+        ${scheduleSummaryItem("Cobertura", cobertura)}
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <a class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" href="/admin/horarios">
+          <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+          Volver al listado
+        </a>
+        <span class="status-pill ${conflictos.length ? "status-warning" : "status-active"}">${conflictos.length ? `${conflictos.length} conflictos` : "Sin conflictos"}</span>
+      </div>
+    </div>
+  `;
+
+  if (!days.length) {
+    tbody.innerHTML = `<tr><td class="px-4 py-4"><div class="grid gap-4">${header}${emptyState(emptyMessage)}</div></td></tr>`;
+    return;
+  }
+
+  const daysHtml = days.map((dia, dayIndex) => {
+    const turnos = [...(dia.turnos || [])].sort((a, b) => (
+      shiftOrder(a.turno) - shiftOrder(b.turno)
+      || String(a.hora_inicio || "").localeCompare(String(b.hora_inicio || ""))
+    ));
+    const turnsHtml = turnos.map((turno, turnIndex) => renderScheduleTurnCard(turno, dia, conflictos, dayIndex, turnIndex)).join("");
+    return `
+      <section class="rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <h3 class="text-base font-extrabold text-slate-950">${escapeHtml(`${dia.nombre_dia || dayName(dia.fecha)} ${dateShort(dia.fecha)}`.trim())}</h3>
+        <div class="mt-4 grid gap-3">${turnsHtml || emptyState("No hay turnos registrados para este día.")}</div>
+      </section>
+    `;
+  }).join("");
+
+  tbody.innerHTML = `<tr><td class="px-4 py-4"><div class="grid gap-4">${header}${daysHtml}</div></td></tr>`;
+}
+
+function scheduleSummaryItem(label, value, html = false) {
+  return `
+    <div class="rounded-lg bg-white/80 p-3">
+      <p class="text-xs font-extrabold uppercase tracking-wide text-blue-700">${escapeHtml(label)}</p>
+      <p class="mt-1 text-sm font-bold text-slate-900">${html ? value : escapeHtml(value)}</p>
+    </div>
+  `;
+}
+
+function renderScheduleTurnCard(turno, dia, conflictos, dayIndex, turnIndex) {
+  const panelId = `schedule-turn-${dayIndex}-${turnIndex}`;
+  const conflictCount = scheduleTurnConflictCount(conflictos, dia.fecha, turno);
+  const totalAsignados = Number(turno.total_asignados ?? turno.cargos?.reduce((total, cargo) => total + (cargo.empleados || []).length, 0) ?? 0);
+  const totalCargos = Number(turno.total_cargos ?? turno.cargos?.length ?? 0);
+  const cargosHtml = (turno.cargos || []).map((cargo) => `
+    <div class="rounded-lg bg-white p-3">
+      <p class="text-sm font-extrabold text-slate-900">${escapeHtml(cargo.cargo || "Sin cargo")}</p>
+      <ul class="mt-2 grid gap-1 text-sm text-slate-700">
+        ${(cargo.empleados || []).map((empleado) => `<li>${escapeHtml(employeeNameLabel(empleado))}</li>`).join("")}
+      </ul>
+    </div>
+  `).join("");
+
+  return `
+    <article class="rounded-xl border ${shiftTone(turno.turno)} p-4">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h4 class="font-extrabold text-slate-950">${escapeHtml(turno.turno || "Sin turno")} <span class="font-semibold text-slate-500">· ${escapeHtml(formatShiftHours(turno))}</span></h4>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <span class="status-pill status-info">${totalAsignados} asignados</span>
+            <span class="status-pill status-active">${totalCargos} cargos</span>
+            <span class="status-pill ${conflictCount ? "status-warning" : "status-active"}">${conflictCount ? `${conflictCount} conflictos` : "Sin conflictos"}</span>
+          </div>
+        </div>
+        <button data-schedule-turn-toggle aria-expanded="false" aria-controls="${panelId}" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700" type="button">
+          <span class="material-symbols-outlined text-[18px]">expand_more</span>
+          <span data-schedule-toggle-label>Ver detalle</span>
+        </button>
+      </div>
+      <div id="${panelId}" data-schedule-turn-detail class="mt-4 hidden">
+        ${totalAsignados ? `<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">${cargosHtml}</div>` : emptyState("No hay empleados asignados en este turno.")}
+      </div>
+    </article>
+  `;
+}
+
+function scheduleDaysFromAssignments(assignments) {
+  const byDay = groupBy(assignments || [], (item) => item.fecha || "Sin fecha");
+  return Object.keys(byDay).sort().map((fecha) => {
+    const byTurn = groupBy(byDay[fecha], (item) => `${item.id_turno || item.turno || "Sin turno"}`);
+    const turnos = Object.keys(byTurn).map((key) => {
+      const itemsTurno = byTurn[key];
+      const sample = itemsTurno[0] || {};
+      const byCargo = groupBy(itemsTurno, (item) => item.cargo || "Sin cargo");
+      const cargos = Object.keys(byCargo).sort().map((cargo) => ({
+        cargo,
+        empleados: byCargo[cargo].map((item) => item.empleado || "Empleado no disponible"),
+      }));
+      return {
+        id_turno: sample.id_turno,
+        turno: sample.turno || "Sin turno",
+        hora_inicio: sample.hora_inicio || "",
+        hora_fin: sample.hora_fin || "",
+        total_asignados: itemsTurno.length,
+        total_cargos: cargos.length,
+        conflictos: itemsTurno.filter((item) => item.conflicto).length,
+        cargos,
+      };
+    });
+    return {
+      fecha,
+      nombre_dia: dayName(fecha),
+      turnos,
+    };
+  });
+}
+
+function scheduleTurnConflictCount(conflictos, fecha, turno) {
+  return (conflictos || []).filter((conflicto) => {
+    const detail = conflicto.detalle || {};
+    const conflictDate = detail.fecha || conflicto.fecha;
+    if (dateShort(conflictDate) !== dateShort(fecha)) return false;
+    const detailTurnId = detail.id_turno ?? conflicto.id_turno;
+    if (detailTurnId && turno.id_turno) return Number(detailTurnId) === Number(turno.id_turno);
+    const detailTurn = detail.turno || detail.turno_nombre || detail.nombre_turno || conflicto.turno;
+    return normalizeText(detailTurn || "") === normalizeText(turno.turno || "");
+  }).length + Number(turno.conflictos || 0);
+}
+
+function employeeNameLabel(value) {
+  if (typeof value === "string") return value;
+  return value?.nombre_completo || value?.empleado || value?.nombre || "Empleado no disponible";
+}
+
+function toggleScheduleTurnDetail(button) {
+  const card = button.closest("article");
+  const detail = card ? qs("[data-schedule-turn-detail]", card) : null;
+  if (!detail) return;
+  const willOpen = detail.classList.contains("hidden");
+  qsa("[data-schedule-turn-detail]").forEach((panel) => {
+    if (panel === detail) return;
+    panel.classList.add("hidden");
+    const otherCard = panel.closest("article");
+    const otherButton = otherCard ? qs("[data-schedule-turn-toggle]", otherCard) : null;
+    if (otherButton) {
+      otherButton.setAttribute("aria-expanded", "false");
+      const otherLabel = qs("[data-schedule-toggle-label]", otherButton);
+      const otherIcon = qs(".material-symbols-outlined", otherButton);
+      if (otherLabel) otherLabel.textContent = "Ver detalle";
+      if (otherIcon) otherIcon.textContent = "expand_more";
+    }
+  });
+  detail.classList.toggle("hidden", !willOpen);
+  const isHidden = !willOpen;
+  button.setAttribute("aria-expanded", String(!isHidden));
+  const label = qs("[data-schedule-toggle-label]", button);
+  if (label) label.textContent = isHidden ? "Ver detalle" : "Ocultar detalle";
+  const icon = qs(".material-symbols-outlined", button);
+  if (icon) icon.textContent = isHidden ? "expand_more" : "expand_less";
 }
 
 function renderScheduleConflicts(conflictos) {
@@ -1568,9 +2243,10 @@ function renderScheduleConflicts(conflictos) {
 async function cancelSchedule(button) {
   const id = button.dataset.id || apiState.horarioId;
   if (!id) return;
-  if (!window.confirm("¿Deseas eliminar/cancelar este horario?")) return;
+  const message = "¿Seguro que deseas anular este horario?\nEsta acción liberará el área y semana para generar una nueva propuesta.";
+  if (!window.confirm(message)) return;
   await apiPatch(`/api/horarios/${id}/cancelar`, {});
-  showToast("Horario eliminado/cancelado correctamente.");
+  showToast("Horario anulado correctamente. Ahora puedes generar una nueva propuesta para esta área y semana.");
   await initSchedules();
 }
 
@@ -1650,7 +2326,7 @@ async function assignConflictCandidate(button) {
       id_empleado: resolution.idEmpleado,
     });
     apiState.conflictResolution = null;
-    closeModal(qs("#modal-resolver-conflicto"));
+    closeModal(qs("#modal-resolver-conflicto"), { force: true });
     showToast("Conflicto resuelto correctamente.");
     await initSchedules();
   } finally {
@@ -1662,7 +2338,7 @@ function setScheduleTableHead(mode) {
   const head = qs("[data-schedule-table-head]");
   if (!head) return;
   head.innerHTML = mode === "grid"
-    ? `<tr><th class="px-4 py-3">Turno</th><th class="px-4 py-3">Lunes</th><th class="px-4 py-3">Martes</th><th class="px-4 py-3">Miércoles</th><th class="px-4 py-3">Jueves</th><th class="px-4 py-3">Viernes</th><th class="px-4 py-3">Sábado</th><th class="px-4 py-3">Domingo</th></tr>`
+    ? `<tr><th class="px-4 py-3">Resumen compacto del horario</th></tr>`
     : `<tr><th class="px-4 py-3">ID</th><th class="px-4 py-3">Rango</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Asignaciones</th><th class="px-4 py-3">Actualización</th><th class="px-4 py-3">Acción</th></tr>`;
 }
 
@@ -1696,18 +2372,20 @@ function configureScheduleActions(mode) {
   if (saveButton) {
     saveButton.disabled = mode === "readonly" || mode === "list";
     saveButton.title = mode === "readonly" ? "No hay acciones de publicación disponibles para este estado" : mode === "list" ? "Selecciona un horario para revisar sus acciones" : "";
-    const label = mode === "approve" ? "Aprobar/publicar" : mode === "draft" ? "Guardar borrador" : "Sin acción disponible";
-    const icon = mode === "approve" ? "publish" : mode === "draft" ? "save" : "block";
+    const label = mode === "approve" ? "Aprobar/publicar" : mode === "draft" ? "Guardar borrador" : mode === "list" ? "Selecciona horario" : "Solo lectura";
+    const icon = mode === "approve" ? "publish" : mode === "draft" ? "save" : mode === "list" ? "event_note" : "lock";
     saveButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">${icon}</span>${label}`;
   }
   if (discardButton) {
     discardButton.disabled = mode !== "draft";
     discardButton.title = mode === "draft" ? "" : "Solo aplica al borrador actual";
+    discardButton.classList.toggle("hidden", mode !== "draft");
   }
   if (cancelButton) {
     const canCancel = mode === "approve" || mode === "readonly";
     cancelButton.disabled = !canCancel;
     cancelButton.classList.toggle("hidden", mode === "list");
+    cancelButton.innerHTML = `<span class="material-symbols-outlined text-[20px]">block</span>Anular horario`;
   }
   if (bannerText) {
     bannerText.textContent = mode === "list"
@@ -1729,17 +2407,18 @@ function configureScheduleActions(mode) {
 
 function scheduleStatusLabel(status) {
   const labels = {
-    GENERADO: "Propuesta generada",
-    APROBADO: "Aprobado / visible para empleados",
+    GENERADO: "Borrador",
+    APROBADO: "Aprobado",
     BORRADOR: "Borrador",
-    CANCELADO: "Cancelado",
+    CANCELADO: "Anulado",
+    PUBLICADO: "Aprobado",
   };
   return labels[status] || status || "Sin estado";
 }
 
 function scheduleStatusClass(status) {
-  if (status === "APROBADO") return "status-active";
-  if (status === "GENERADO") return "status-warning";
+  if (status === "APROBADO" || status === "PUBLICADO") return "status-active";
+  if (status === "GENERADO" || status === "BORRADOR") return "status-warning";
   if (status === "CANCELADO") return "status-danger";
   return "status-info";
 }
@@ -1765,8 +2444,8 @@ async function saveScheduleDraft(button) {
   try {
     if (approving) await apiPut(`/api/horarios/${apiState.horarioId}`, { estado: "APROBADO" });
     else await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
-    closeModal(qs("#modal-guardar-horario"));
-    showToast(approving ? "Horario aprobado y publicado correctamente." : "Borrador guardado correctamente.");
+    closeModal(qs("#modal-guardar-horario"), { force: true });
+    showToast(approving ? "Horario aprobado y disponible para los empleados." : "Horario guardado como borrador correctamente.");
     await initSchedules();
   } finally {
     setLoading(button, false);
@@ -1778,7 +2457,7 @@ async function discardScheduleDraft(button) {
   setLoading(button, true, "Descartando...");
   try {
     await apiPatch(`/api/horarios/${apiState.horarioId}/descartar`, {});
-    closeModal(qs("#modal-descartar-borrador"));
+    closeModal(qs("#modal-descartar-borrador"), { force: true });
     showToast("Borrador descartado correctamente");
     await initSchedules();
   } finally {
@@ -1850,7 +2529,7 @@ async function savePassword(button) {
       confirm_password: confirm,
     });
     qsa("[data-password-field]").forEach((input) => { input.value = ""; });
-    closeModal(qs("#modal-cambiar-password"));
+    closeModal(qs("#modal-cambiar-password"), { force: true });
     showToast("Contraseña actualizada correctamente.");
   } finally {
     setLoading(button, false);
@@ -1886,7 +2565,7 @@ async function saveMyPermission(button) {
       fecha_fin: getValue("[data-my-permission-field='end']"),
       motivo: getValue("[data-my-permission-field='reason']"),
     });
-    closeModal(qs("#modal-mi-permiso"));
+    closeModal(qs("#modal-mi-permiso"), { force: true });
     showToast("Solicitud enviada correctamente. Queda pendiente de revisión.");
     await initMyPermissions();
   } finally {
@@ -1899,7 +2578,7 @@ async function toggleEntityStatus(button) {
   const id = button.dataset.id || button.closest("[data-id]")?.dataset.id;
   const supportedEntities = ["cargo", "empleado", "turno", "area", "disponibilidad", "preferencia", "requerimiento"];
   if (!entity || !id || !supportedEntities.includes(entity)) {
-    showPendingFeature("Esta acción no está conectada a un registro real del backend.");
+    showToast("La acción no está disponible para este registro.", "error");
     return;
   }
   const row = button.closest("[data-active]");
@@ -2008,6 +2687,7 @@ function showTurnoDetail(button) {
 function showEmployeeDetail(button) {
   const empleado = byId(apiState.empleados, "id_empleado", Number(button.dataset.id));
   if (!empleado) return;
+  apiState.employeeDetailId = empleado.id_empleado;
   setText("[data-detail-field='name']", `${empleado.nombres} ${empleado.apellidos}`);
   setText("[data-detail-field='cedula']", empleado.cedula);
   setText("[data-detail-field='phone']", empleado.telefono || "");
@@ -2016,8 +2696,61 @@ function showEmployeeDetail(button) {
   setText("[data-detail-field='hours']", `${empleado.horas_contratadas} h`);
   setText("[data-detail-field='maxHours']", `${empleado.horas_maximas_semana} h`);
   setText("[data-detail-field='status']", empleado.activo ? "Activo" : "Inactivo");
-  setText("[data-detail-field='username']", empleado.usuario?.nombre_usuario || "");
+  setText("[data-detail-field='username']", empleado.usuario?.nombre_usuario || "Sin usuario asociado");
+  setText("[data-detail-field='userRole']", empleado.usuario?.rol?.nombre || "Sin rol");
+  setText("[data-detail-field='userStatus']", empleado.usuario ? (empleado.usuario.activo ? "Activo" : "Inactivo") : "Sin acceso");
+  const accessButton = qs("[data-employee-user-toggle]", qs("#panel-empleado-detalle"));
+  const resetButton = qs("[data-employee-user-reset]", qs("#panel-empleado-detalle"));
+  if (accessButton) {
+    accessButton.dataset.id = empleado.id_empleado;
+    accessButton.disabled = !empleado.usuario;
+    accessButton.dataset.active = empleado.usuario?.activo ? "true" : "false";
+    accessButton.textContent = empleado.usuario?.activo ? "Desactivar acceso" : "Activar acceso";
+  }
+  if (resetButton) {
+    resetButton.dataset.id = empleado.id_empleado;
+    resetButton.disabled = !empleado.usuario;
+  }
   openPanel("panel-empleado-detalle");
+}
+
+async function toggleEmployeeUserAccess(button) {
+  const id = button.dataset.id || apiState.employeeDetailId;
+  const empleado = byId(apiState.empleados, "id_empleado", Number(id));
+  if (!empleado?.usuario) {
+    showToast("Este empleado no tiene usuario asociado.", "error");
+    return;
+  }
+  const nextActive = !empleado.usuario.activo;
+  setLoading(button, true, "Actualizando...");
+  try {
+    await apiPatch(`/api/empleados/${id}/usuario/estado`, { activo: nextActive });
+    showToast(nextActive ? "Acceso de usuario activado." : "Acceso de usuario desactivado.");
+    await initEmployees();
+    const viewButton = document.createElement("button");
+    viewButton.dataset.id = id;
+    showEmployeeDetail(viewButton);
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function resetEmployeeUserPassword(button) {
+  const id = button.dataset.id || apiState.employeeDetailId;
+  const empleado = byId(apiState.empleados, "id_empleado", Number(id));
+  if (!empleado?.usuario) {
+    showToast("Este empleado no tiene usuario asociado.", "error");
+    return;
+  }
+  const password = window.prompt("Nueva contraseña temporal para el usuario asociado:");
+  if (!password) return;
+  setLoading(button, true, "Actualizando...");
+  try {
+    await apiPatch(`/api/empleados/${id}/usuario/reset-password`, { nueva_password: password });
+    showToast("Contraseña del usuario actualizada correctamente.");
+  } finally {
+    setLoading(button, false);
+  }
 }
 
 function showAssignmentDetail(button) {
@@ -2032,7 +2765,6 @@ function showAssignmentDetail(button) {
 }
 
 function showConflictDetail(button) {
-  activeConflictCard = button.closest("[data-conflict-card]") || activeConflictCard;
   setText("[data-conflict-detail='conflict']", button.dataset.conflict);
   setText("[data-conflict-detail='employee']", button.dataset.employee);
   setText("[data-conflict-detail='reason']", button.dataset.reason);
@@ -2041,6 +2773,10 @@ function showConflictDetail(button) {
 }
 
 function showRequirementDetail(button) {
+  if (button.dataset.requirementGroup) {
+    toggleRequirementGroupDetail(button);
+    return;
+  }
   const item = byId(apiState.requerimientos || [], "id_requerimiento", Number(button.dataset.id));
   if (!item) return;
   const area = byId(apiState.areas, "id_area", item.id_area);
@@ -2061,6 +2797,14 @@ function showRequirementDetail(button) {
   );
   setText("[data-requirement-detail='recommendation']", "Revisar empleados activos, cargo, área o cantidad mínima antes de generar el horario.");
   openPanel("panel-requerimiento-problema");
+}
+
+function toggleRequirementGroupDetail(button) {
+  const id = button.dataset.requirementGroup;
+  const row = qs(`[data-requirement-detail='${CSS.escape(id)}']`);
+  if (!row) return;
+  const hidden = row.classList.toggle("hidden");
+  button.textContent = hidden ? "Ver detalle" : "Ocultar detalle";
 }
 
 function initPasswordToggle() {
@@ -2226,6 +2970,37 @@ function splitName(value) {
   return { nombres: parts.slice(0, -1).join(" "), apellidos: parts.at(-1) };
 }
 
+function groupBy(items, keyFn) {
+  return items.reduce((groups, item) => {
+    const key = keyFn(item);
+    groups[key] = groups[key] || [];
+    groups[key].push(item);
+    return groups;
+  }, {});
+}
+
+function shiftOrder(name) {
+  const text = normalizeText(name || "");
+  if (text.includes("manana")) return 1;
+  if (text.includes("tarde")) return 2;
+  if (text.includes("noche")) return 3;
+  return 9;
+}
+
+function shiftTone(name) {
+  const text = normalizeText(name || "");
+  if (text.includes("manana")) return "border-amber-100 bg-amber-50";
+  if (text.includes("tarde")) return "border-teal-100 bg-teal-50";
+  if (text.includes("noche")) return "border-violet-100 bg-violet-50";
+  return "border-slate-100 bg-white";
+}
+
+function formatShiftHours(item) {
+  const start = timeShort(item?.hora_inicio);
+  const end = timeShort(item?.hora_fin);
+  return start || end ? `${start} - ${end}` : "";
+}
+
 function statusPill(active, extra = "") {
   return `<span data-status-pill class="status-pill ${active ? "status-active" : "status-danger"} ${extra}">${active ? "Activo" : "Inactivo"}</span>`;
 }
@@ -2285,8 +3060,8 @@ function dayName(value) {
   return names[date.getDay()];
 }
 
-function emptyRow(cols) {
-  return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">No hay registros disponibles</td></tr>`;
+function emptyRow(cols, message = "No hay registros disponibles") {
+  return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(message)}</td></tr>`;
 }
 
 function emptyState(text) {

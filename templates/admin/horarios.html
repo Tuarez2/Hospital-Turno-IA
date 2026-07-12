@@ -15,8 +15,8 @@
       Descartar borrador
     </button>
     <button data-cancel-schedule class="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-700" type="button">
-      <span class="material-symbols-outlined text-[20px]">delete_forever</span>
-      Eliminar horario
+      <span class="material-symbols-outlined text-[20px]">block</span>
+      Anular horario
     </button>
   </div>
 </section>
@@ -39,9 +39,22 @@
 </section>
 
 <article class="soft-card rounded-xl p-5">
-  <div>
-    <h2 data-schedule-title class="text-lg font-extrabold text-slate-950">Horarios guardados</h2>
-    <p data-schedule-subtitle class="text-sm text-slate-500">Propuestas y horarios publicados registrados en base de datos.</p>
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <h2 data-schedule-title class="text-lg font-extrabold text-slate-950">Horarios guardados</h2>
+      <p data-schedule-subtitle class="text-sm text-slate-500">Propuestas y horarios publicados registrados en base de datos.</p>
+    </div>
+    <div data-schedule-filters class="grid gap-3 sm:grid-cols-3 lg:w-[680px]">
+      <label class="text-sm font-bold text-slate-700">Área<select data-schedule-filter="area" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
+      <label class="text-sm font-bold text-slate-700">Estado<select data-schedule-filter="status" class="mt-2 w-full rounded-lg border-slate-200 text-sm">
+        <option value="">Todos</option>
+        <option value="BORRADOR">Borrador</option>
+        <option value="GENERADO">Propuesta generada</option>
+        <option value="APROBADO">Aprobado</option>
+        <option value="CANCELADO">Cancelado</option>
+      </select></label>
+      <label class="text-sm font-bold text-slate-700">Semana<input data-schedule-filter="week" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="week"/></label>
+    </div>
   </div>
   <div class="mt-5 overflow-x-auto">
     <table class="responsive-table w-full text-left text-sm">

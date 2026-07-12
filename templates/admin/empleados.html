@@ -1,5 +1,5 @@
 {% set page_title = "Empleados" %}
-{% set page_subtitle = "Administración de personal clínico y carga horaria." %}
+{% set page_subtitle = "Administración de personal clínico y acceso asociado." %}
 {% set active_page = "empleados" %}
 {% set primary_action_text = "Agregar empleado" %}
 {% set primary_action_icon = "person_add" %}
@@ -8,10 +8,10 @@
 {% block content %}
 <section class="mb-6 grid gap-4 md:grid-cols-4">
   {% for label, value, icon in [
-    ("Activos", "42", "groups"),
-    ("Horas semanales", "1.640", "timer"),
-    ("Áreas cubiertas", "4", "local_hospital"),
-    ("Pendientes", "3", "pending_actions")
+    ("Activos", "0", "groups"),
+    ("Horas semanales", "0", "timer"),
+    ("Áreas cubiertas", "0", "local_hospital"),
+    ("Pendientes", "0", "pending_actions")
   ] %}
   <article class="soft-card rounded-xl p-4">
     <div class="flex items-center justify-between">
@@ -46,29 +46,10 @@
   <div class="overflow-x-auto">
     <table class="responsive-table w-full text-left text-sm">
       <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-        <tr><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Cédula</th><th class="px-4 py-3">Celular</th><th class="px-4 py-3">Cargo</th><th class="px-4 py-3">Área</th><th class="px-4 py-3">Horas contratadas</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acción</th></tr>
+        <tr><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Cédula</th><th class="px-4 py-3">Cargo</th><th class="px-4 py-3">Área</th><th class="px-4 py-3">Correo de acceso</th><th class="px-4 py-3">Rol</th><th class="px-4 py-3">Empleado</th><th class="px-4 py-3">Usuario</th><th class="px-4 py-3">Acción</th></tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
-        {% for empleado, cedula, celular, correo, usuario, cargo, horas, max_horas, area, estado in [
-          ("Empleado registrado", "Sin datos registrados", "Sin datos registrados", "Sin datos registrados", "Sin datos", "Enfermera", "40", "48", "Emergencia", "Activo"),
-          ("Empleado UCI", "Sin datos registrados", "Sin datos registrados", "Sin datos registrados", "Sin datos", "Médico residente", "36", "44", "UCI", "Activo"),
-          ("Empleado Pediatría", "Sin datos registrados", "Sin datos registrados", "Sin datos registrados", "Sin datos", "Auxiliar", "40", "48", "Pediatría", "Activo"),
-          ("Empleado Hospitalización", "Sin datos registrados", "Sin datos registrados", "Sin datos registrados", "Sin datos", "Enfermero", "40", "40", "Hospitalización", "Inactivo")
-        ] %}
-        <tr>
-          <td class="px-4 py-4 font-bold text-slate-900">{{ empleado }}</td>
-          <td class="px-4 py-4 text-slate-600">{{ cedula }}</td>
-          <td class="px-4 py-4 text-slate-600">{{ celular }}</td>
-          <td class="px-4 py-4 text-slate-600">{{ cargo }}</td>
-          <td class="px-4 py-4 text-slate-600">{{ horas }} h</td>
-          <td class="px-4 py-4"><span data-status-pill class="status-pill {% if estado == 'Activo' %}status-active{% else %}status-danger{% endif %}">{{ estado }}</span></td>
-          <td class="px-4 py-4">
-            <button data-employee-view data-name="{{ empleado }}" data-cedula="{{ cedula }}" data-phone="{{ celular }}" data-email="{{ correo }}" data-username="{{ usuario }}" data-cargo="{{ cargo }}" data-hours="{{ horas }}" data-max-hours="{{ max_horas }}" data-area="{{ area }}" data-status="{{ estado }}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
-            <button data-modal-target="modal-empleado" data-employee-mode="edit" data-name="{{ empleado }}" data-cedula="{{ cedula }}" data-phone="{{ celular }}" data-email="{{ correo }}" data-username="{{ usuario }}" data-cargo="{{ cargo }}" data-hours="{{ horas }}" data-max-hours="{{ max_horas }}" data-area="{{ area }}" data-status="{{ estado }}" class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-            <button data-toggle-status class="table-action" type="button"><span class="material-symbols-outlined text-[20px]">toggle_on</span></button>
-          </td>
-        </tr>
-        {% endfor %}
+        <tr><td class="px-4 py-4 text-center text-sm font-semibold text-slate-500" colspan="9">No existen empleados registrados.</td></tr>
       </tbody>
     </table>
   </div>

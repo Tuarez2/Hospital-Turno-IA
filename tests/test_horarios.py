@@ -201,6 +201,46 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(data["total"], 1)
         self.assertEqual(data["horarios"][0]["nombre"], "Aprobado")
 
+    def test_consultar_horario_existente_para_area_y_semana(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.crear_detalle(creado["id_horario"])
+
+        response = self.client.get(
+            "/api/horarios/existente"
+            f"?id_area={self.area.id_area}"
+            "&fecha_inicio=2026-07-01"
+            "&fecha_fin=2026-07-07"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertTrue(data["existe"])
+        self.assertEqual(data["horario"]["id_horario"], creado["id_horario"])
+        self.assertEqual(data["horario"]["area"], "Emergencia")
+        self.assertEqual(data["horario"]["estado"], "GENERADO")
+        self.assertEqual(data["horario"]["total_asignaciones"], 1)
+
+    def test_consultar_horario_existente_ignora_cancelados(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{creado['id_horario']}/cancelar")
+
+        response = self.client.get(
+            "/api/horarios/existente"
+            f"?id_area={self.area.id_area}"
+            "&fecha_inicio=2026-07-01"
+            "&fecha_fin=2026-07-07"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertFalse(response.get_json()["data"]["existe"])
+        self.assertIsNone(response.get_json()["data"]["horario"])
+
     def test_obtener_horario_por_id(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.get(f"/api/horarios/{creado['id_horario']}")
@@ -221,10 +261,23 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(len(data["asignaciones"]), 1)
         self.assertEqual(data["asignaciones"][0]["empleado"], "Ana Pérez")
         self.assertEqual(data["asignaciones"][0]["turno"], "Mañana")
+        self.assertEqual(data["asignaciones"][0]["hora_inicio"], "06:00")
+        self.assertEqual(data["asignaciones"][0]["hora_fin"], "14:00")
         self.assertEqual(data["asignaciones"][0]["cargo"], "Enfermería")
         self.assertEqual(data["asignaciones"][0]["area"], "Emergencia")
         self.assertEqual(
             data["detalles"][0]["empleado"]["nombre_completo"], "Ana Pérez"
+        )
+        self.assertEqual(len(data["dias"]), 1)
+        self.assertEqual(data["dias"][0]["fecha"], "2026-07-01")
+        self.assertEqual(data["dias"][0]["nombre_dia"], "Miércoles")
+        self.assertEqual(data["dias"][0]["turnos"][0]["turno"], "Mañana")
+        self.assertEqual(data["dias"][0]["turnos"][0]["hora_inicio"], "06:00")
+        self.assertEqual(data["dias"][0]["turnos"][0]["total_asignados"], 1)
+        self.assertEqual(data["dias"][0]["turnos"][0]["total_cargos"], 1)
+        self.assertEqual(
+            data["dias"][0]["turnos"][0]["cargos"][0],
+            {"cargo": "Enfermería", "empleados": ["Ana Pérez"]},
         )
 
     def test_actualizar_horario(self):
