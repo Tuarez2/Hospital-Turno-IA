@@ -1,8 +1,16 @@
+from flask import current_app, has_app_context
 from werkzeug.security import generate_password_hash, check_password_hash
 
 
+TEST_HASH_METHOD = "pbkdf2:sha256:1000"
+DEFAULT_HASH_METHOD = "pbkdf2:sha256"
+
+
 def hash_password(password: str) -> str:
-    return generate_password_hash(password, method="pbkdf2:sha256")
+    method = DEFAULT_HASH_METHOD
+    if has_app_context() and current_app.config.get("TESTING"):
+        method = TEST_HASH_METHOD
+    return generate_password_hash(password, method=method)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
