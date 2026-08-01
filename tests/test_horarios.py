@@ -4,6 +4,7 @@ Este módulo pertenece a la capa de pruebas. Cubre cabeceras, detalles,
 duplicados, filtros y baja lógica de horarios.
 """
 
+import json
 import os
 import sys
 import unittest
@@ -83,6 +84,22 @@ class HorarioApiTestCase(unittest.TestCase):
             cruza_medianoche=False,
             activo=True,
         )
+        self.turno_diez_horas_descanso = Turno(
+            nombre="Diurno 08",
+            hora_inicio=time(8),
+            hora_fin=time(16),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        self.turno_catorce_horas_descanso = Turno(
+            nombre="Diurno 12",
+            hora_inicio=time(12),
+            hora_fin=time(20),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
         db.session.add_all(
             [
                 rol,
@@ -95,6 +112,8 @@ class HorarioApiTestCase(unittest.TestCase):
                 self.empleado,
                 self.turno,
                 self.turno_tarde,
+                self.turno_diez_horas_descanso,
+                self.turno_catorce_horas_descanso,
             ]
         )
         db.session.commit()
@@ -160,6 +179,29 @@ class HorarioApiTestCase(unittest.TestCase):
         db.session.add(permiso)
         db.session.commit()
         return permiso
+
+    def _guardar_reglas_horario(self, id_horario, descanso_minimo_horas=None, legacy=False):
+        horario = db.session.get(Horario, id_horario)
+        payload = {"metricas": {"cobertura_porcentaje": 100}, "conflictos": []}
+        if not legacy:
+            payload["reglas"] = {"descanso_minimo_horas": descanso_minimo_horas}
+        horario.penalizaciones = json.dumps(payload)
+        db.session.commit()
+        return horario
+
+    def _crear_requerimiento_fecha(self, fecha, turno):
+        requerimiento = RequerimientoTurno(
+            fecha=fecha,
+            id_turno=turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+            tipo_requerimiento="FECHA",
+        )
+        db.session.add(requerimiento)
+        db.session.commit()
+        return requerimiento
 
     def test_crear_horario_valido(self):
         response = self.crear_horario()
@@ -440,6 +482,70 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
         self.assertIn("descanso mínimo", response.get_json()["message"])
 
+    def test_descanso_guardado_de_8_horas_permite_asignacion_manual_con_10_horas(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=8)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_diez_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_descanso_guardado_de_16_horas_rechaza_asignacion_manual_con_14_horas(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_catorce_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_horario_antiguo_sin_reglas_usa_12_horas_en_asignacion_manual(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], legacy=True)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_diez_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
     def test_rechaza_detalle_por_exceso_de_horas(self):
         horario = self.crear_horario().get_json()["data"]
         self.empleado.horas_maximas_semana = Decimal("8.00")
@@ -506,6 +612,61 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(data["detalle"]["id_empleado"], self.empleado.id_empleado)
         self.assertEqual(data["cobertura"]["cupos_cubiertos"], 1)
         self.assertEqual(data["cobertura"]["faltantes"], 0)
+
+    def test_consulta_candidatos_usa_descanso_guardado_en_horario(self):
+        horario = self.crear_horario(estado="GENERADO", id_area=self.area.id_area).get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+        requerimiento = self._crear_requerimiento_fecha(
+            date(2026, 7, 2),
+            self.turno_catorce_horas_descanso,
+        )
+
+        response = self.client.get(
+            f"/api/horarios/{horario['id_horario']}/conflictos/candidatos"
+            f"?id_requerimiento={requerimiento.id_requerimiento}"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["empleados_elegibles"], [])
+        self.assertEqual(len(data["empleados_bloqueados"]), 1)
+        self.assertIn("descanso mínimo", data["empleados_bloqueados"][0]["razones"])
+
+    def test_resolver_conflicto_usa_descanso_guardado_en_horario(self):
+        horario = self.crear_horario(estado="GENERADO", id_area=self.area.id_area).get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+        requerimiento = self._crear_requerimiento_fecha(
+            date(2026, 7, 2),
+            self.turno_catorce_horas_descanso,
+        )
+
+        response = self.client.post(
+            f"/api/horarios/{horario['id_horario']}/resolver-conflicto",
+            json={
+                "id_requerimiento": requerimiento.id_requerimiento,
+                "id_empleado": self.empleado.id_empleado,
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
 
     def test_listar_detalles(self):
         horario = self.crear_horario().get_json()["data"]

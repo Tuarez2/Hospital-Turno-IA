@@ -23,6 +23,7 @@ from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
+from services.ia.reglas_generacion import rules_from_stored_payload
 from services.ia.restricciones import normalizar_fecha
 
 
@@ -1036,7 +1037,7 @@ class HorarioService:
         turno_nuevo = db.session.get(Turno, requerimiento.id_turno)
         if turno_nuevo is None:
             return False
-        descanso_minimo = 12
+        descanso_minimo = HorarioService._descanso_minimo_horario(horario)
         nuevo_inicio, nuevo_fin = HorarioService._intervalo_turno(
             requerimiento.fecha,
             turno_nuevo,
@@ -1059,6 +1060,21 @@ class HorarioService:
             if 0 <= descanso_despues < descanso_minimo:
                 return True
         return False
+
+    @staticmethod
+    def _descanso_minimo_horario(horario):
+        reglas = HorarioService._reglas_horario(horario)
+        return int(reglas.get("descanso_minimo_horas", 12) or 12)
+
+    @staticmethod
+    def _reglas_horario(horario):
+        if horario is None or not getattr(horario, "penalizaciones", None):
+            return rules_from_stored_payload(None)
+        try:
+            payload = json.loads(horario.penalizaciones)
+        except (TypeError, ValueError):
+            return rules_from_stored_payload(None)
+        return rules_from_stored_payload(payload)
 
     @staticmethod
     def _intervalo_turno(fecha, turno):

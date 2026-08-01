@@ -24,6 +24,13 @@ from services.ia.data_loader import HorarioDataLoader
 from services.ia.evaluacion import PESOS
 from services.ia.excepciones import HorarioIAServiceError
 from services.ia.algoritmo_genetico import AlgoritmoGenetico
+from services.ia.reglas_generacion import (
+    GenerationRulesValidationError,
+    MANDATORY_RESTRICTIONS,
+    default_generation_rules,
+    normalize_generation_rules,
+    rules_from_stored_payload,
+)
 from services.ia.result_serializer import ResultSerializer
 from services.horario_service import HorarioService as BaseHorarioService
 from utils.datetime_utils import utc_now
@@ -51,6 +58,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         "semilla_random",
         "max_runtime_seconds",
         "early_stop_generations",
+        "reglas",
     }
     CAMPOS_GUARDAR_PROPUESTA = {
         "fecha_inicio",
@@ -60,6 +68,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         "asignaciones",
         "metricas",
         "conflictos",
+        "reglas",
     }
     DEFAULTS = {
         "guardar_resultado": False,
@@ -87,6 +96,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         semilla_random=None,
         max_runtime_seconds=25,
         early_stop_generations=8,
+        reglas=None,
         datos=None,
         actor_id=None,
     ):
@@ -122,6 +132,10 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             early_stop_generations,
             "early_stop_generations",
         )
+        try:
+            self.reglas = normalize_generation_rules(reglas)
+        except GenerationRulesValidationError as exc:
+            raise HorarioIAServiceError(exc.message, exc.error_code, 400) from exc
         self.random = random.Random(semilla_random)
         self.datos = datos
         self.actor_id = actor_id
@@ -163,6 +177,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             fecha_fin=data["fecha_fin"],
             id_area=data["id_area"],
             actor_id=actor_id,
+            reglas=data.get("reglas"),
             **parametros,
         )
 
@@ -355,6 +370,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             id_area=data["id_area"],
             guardar_resultado=False,
             nombre=data.get("nombre"),
+            reglas=data.get("reglas"),
             actor_id=actor_id,
         )
 
@@ -539,6 +555,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             "max_runtime_seconds": data.get("max_runtime_seconds"),
             "early_stop_generations": data.get("early_stop_generations"),
             "semilla_random": data.get("semilla_random"),
+            "reglas": data.get("reglas"),
             "usuario_solicitante": actor_id,
         }
         resultado = {
@@ -567,6 +584,17 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         )
 
     def _parametros_trazabilidad(self):
+        restricciones_consideradas = list(MANDATORY_RESTRICTIONS)
+        if self.reglas["considerar_preferencias"]:
+            restricciones_consideradas.append("preferencias")
+        if self.reglas["priorizar_equidad"]:
+            restricciones_consideradas.extend(
+                [
+                    "equidad_carga",
+                    "max_noches_semana",
+                    "max_turnos_fin_semana",
+                ]
+            )
         return {
             "fecha_inicio": self.fecha_inicio.isoformat(),
             "fecha_fin": self.fecha_fin.isoformat(),
@@ -580,21 +608,9 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             "early_stop_generations": self.early_stop_generations,
             "semilla_random": None,
             "usuario_solicitante": self.actor_id,
+            "reglas": dict(self.reglas),
             "pesos_fitness": PESOS,
-            "restricciones_consideradas": [
-                "empleado_activo",
-                "turno_activo",
-                "empleado_compatible_con_requerimiento",
-                "no_solapamiento_turnos",
-                "no_doble_turno_mismo_dia",
-                "respetar_disponibilidad",
-                "respetar_permisos_aprobados",
-                "cubrir_requerimientos_por_cargo",
-                "no_exceder_horas_maximas",
-                "validar_descanso_minimo",
-                "preferencias",
-                "equidad_carga",
-            ],
+            "restricciones_consideradas": restricciones_consideradas,
         }
 
     def _resumen_resultado(self, resultado=None, mensaje=None, error_code=None):
@@ -753,6 +769,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
                     "metricas": respuesta["metricas"],
                     "conflictos": respuesta["conflictos"],
                     "componentes": evaluacion["componentes"],
+                    "reglas": dict(self.reglas),
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -792,6 +809,18 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
                 500,
             ) from exc
         return horario.id_horario
+
+    @staticmethod
+    def reglas_desde_horario(horario):
+        """Obtiene reglas guardadas en un horario o usa defaults si faltan."""
+
+        if horario is None or not getattr(horario, "penalizaciones", None):
+            return default_generation_rules()
+        try:
+            payload = json.loads(horario.penalizaciones)
+        except (TypeError, ValueError):
+            return default_generation_rules()
+        return rules_from_stored_payload(payload)
 
     @staticmethod
     def _crear_asignacion(requerimiento, empleado):

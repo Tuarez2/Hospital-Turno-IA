@@ -1598,6 +1598,7 @@ function buildAiParams(form, guardarResultado) {
     fecha_fin: range.fecha_fin,
     id_area: idArea,
     guardar_resultado: guardarResultado,
+    reglas: readAiRules(form),
     tamano_poblacion: 12,
     generaciones: 15,
     probabilidad_mutacion: 0.1,
@@ -1605,6 +1606,26 @@ function buildAiParams(form, guardarResultado) {
     max_runtime_seconds: 25,
     early_stop_generations: 8,
     semilla_random: Math.floor(Math.random() * 1000000),
+  };
+}
+
+function defaultAiRules() {
+  return {
+    descanso_minimo_horas: 12,
+    considerar_preferencias: true,
+    priorizar_equidad: true,
+    max_noches_semana: 2,
+    max_turnos_fin_semana: 1,
+  };
+}
+
+function readAiRules(form) {
+  return {
+    descanso_minimo_horas: Number(qs("[data-ai-rule='descanso_minimo_horas']", form)?.value || 12),
+    considerar_preferencias: Boolean(qs("[data-ai-rule='considerar_preferencias']", form)?.checked),
+    priorizar_equidad: Boolean(qs("[data-ai-rule='priorizar_equidad']", form)?.checked),
+    max_noches_semana: Number(qs("[data-ai-rule='max_noches_semana']", form)?.value || 2),
+    max_turnos_fin_semana: Number(qs("[data-ai-rule='max_turnos_fin_semana']", form)?.value || 1),
   };
 }
 
@@ -1690,7 +1711,7 @@ function renderAiResult(data) {
       : "mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800";
   }
 
-  renderAiRulesSummary(metricas, conflictos);
+  renderAiRulesSummary(metricas, conflictos, data.reglas || defaultAiRules());
 
   const summary = qs("[data-ai-conflicts-summary]", result);
   const list = qs("[data-ai-conflicts-list]", result);
@@ -1729,6 +1750,7 @@ async function saveAiProposal(button) {
       asignaciones: apiState.aiLastProposal.asignaciones || [],
       metricas: apiState.aiLastProposal.metricas || {},
       conflictos: apiState.aiLastProposal.conflictos || [],
+      reglas: apiState.aiLastProposal.reglas || defaultAiRules(),
     }, { timeoutMs: 120000 });
     renderAiResult(data);
     showToast("Horario guardado como borrador correctamente.");
@@ -1842,13 +1864,27 @@ function formatBooleanMetric(value, trueLabel, falseLabel) {
   return "Sin datos";
 }
 
-function renderAiRulesSummary(metricas, conflictos) {
+function renderAiRulesSummary(metricas, conflictos, reglas) {
   const list = qs("[data-ai-rules-summary]");
+  const used = qs("[data-ai-rules-used]");
   if (!list) return;
   const uncovered = conflictos.filter(isRequirementUncovered);
   const availabilityOk = !conflictos.some((conflicto) => (
     String(conflicto.tipo || "").toLowerCase().includes("disponibilidad")
   ));
+  const normalizedRules = { ...defaultAiRules(), ...(reglas || {}) };
+  if (used) {
+    const rulesUsed = [
+      `Descanso mínimo: ${normalizedRules.descanso_minimo_horas} h.`,
+      `Preferencias: ${formatBooleanMetric(normalizedRules.considerar_preferencias, "activas", "desactivadas")}.`,
+      `Equidad: ${formatBooleanMetric(normalizedRules.priorizar_equidad, "priorizada", "solo informativa")}.`,
+      `Máximo recomendado de noches: ${normalizedRules.max_noches_semana}.`,
+      `Máximo recomendado de turnos de fin de semana: ${normalizedRules.max_turnos_fin_semana}.`,
+    ];
+    used.innerHTML = rulesUsed.map((item) => (
+      `<li class="flex gap-2"><span class="material-symbols-outlined text-[18px] text-slate-500">tune</span><span>${escapeHtml(item)}</span></li>`
+    )).join("");
+  }
   const items = [
     `Permisos aprobados respetados: ${formatBooleanMetric(metricas.permisos_respetados, "sí", "revisar")}.`,
     `Disponibilidad administrativa respetada: ${availabilityOk ? "sí" : "revisar"}.`,

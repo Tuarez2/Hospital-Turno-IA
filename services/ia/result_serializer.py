@@ -66,6 +66,7 @@ class ResultSerializer:
             "id_area": self.id_area,
             "area_nombre": self.area.nombre,
             "semana": self._semana_iso(self.fecha_inicio),
+            "reglas": dict(getattr(self, "reglas", {}) or {}),
             "metricas": metricas,
             "asignaciones": asignaciones,
             "conflictos": conflictos,

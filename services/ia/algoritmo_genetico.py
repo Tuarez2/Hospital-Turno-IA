@@ -371,6 +371,7 @@ class AlgoritmoGenetico:
         candidatos = self._candidatos_para(requerimiento)
         if aleatorio:
             self.random.shuffle(candidatos)
+        reglas = self.datos.get("reglas") or {}
         id_turno = obtener_valor(requerimiento, "id_turno")
         fecha = normalizar_fecha(obtener_valor(requerimiento, "fecha"))
         preferencias = self.indices.get("preferencias_por_empleado_turno", {})
@@ -381,14 +382,30 @@ class AlgoritmoGenetico:
             id_empleado = obtener_valor(empleado, "id_empleado")
             preferencia = preferencias.get((id_empleado, id_turno))
             preferencia_score = 0
-            if obtener_valor(preferencia, "tipo_preferencia") == "PREFERIDO":
-                preferencia_score = -int(obtener_valor(preferencia, "peso", 1) or 1)
-            elif obtener_valor(preferencia, "tipo_preferencia") == "EVITAR":
-                preferencia_score = int(obtener_valor(preferencia, "peso", 1) or 1)
+            if reglas.get("considerar_preferencias", True):
+                if obtener_valor(preferencia, "tipo_preferencia") == "PREFERIDO":
+                    preferencia_score = -int(obtener_valor(preferencia, "peso", 1) or 1)
+                elif obtener_valor(preferencia, "tipo_preferencia") == "EVITAR":
+                    preferencia_score = int(obtener_valor(preferencia, "peso", 1) or 1)
+            carga_score = (
+                estado["horas_por_empleado"].get(id_empleado, 0.0)
+                if reglas.get("priorizar_equidad", True)
+                else 0.0
+            )
+            noches_score = (
+                estado["noches_por_empleado"].get(id_empleado, 0)
+                if reglas.get("priorizar_equidad", True) and es_noche
+                else 0
+            )
+            fin_semana_score = (
+                estado["fines_semana_por_empleado"].get(id_empleado, 0)
+                if reglas.get("priorizar_equidad", True) and es_fin_semana
+                else 0
+            )
             return (
-                estado["horas_por_empleado"].get(id_empleado, 0.0),
-                estado["noches_por_empleado"].get(id_empleado, 0) if es_noche else 0,
-                estado["fines_semana_por_empleado"].get(id_empleado, 0) if es_fin_semana else 0,
+                carga_score,
+                noches_score,
+                fin_semana_score,
                 preferencia_score,
                 self.random.random() if aleatorio else 0,
                 id_empleado,

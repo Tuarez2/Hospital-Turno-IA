@@ -30,6 +30,7 @@ from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
 from services.ia.horario_ia_service import HorarioIAService
+from services.ia.reglas_generacion import default_generation_rules
 
 
 class IaHorariosApiTestCase(unittest.TestCase):
@@ -280,6 +281,79 @@ class IaHorariosApiTestCase(unittest.TestCase):
         self.assertFalse(data["guardado"])
         self.assertNotIn("id_horario", data)
 
+    def test_generacion_sin_reglas_usa_valores_predeterminados(self):
+        self._requerimiento()
+
+        response = self.client.post("/api/ia/generar-horario", json=self._body())
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["reglas"], default_generation_rules())
+        generacion = GeneracionIA.query.one()
+        parametros = json.loads(generacion.parametros)
+        self.assertEqual(parametros["reglas"], default_generation_rules())
+
+    def test_descanso_minimo_personalizado_llega_al_algoritmo_y_se_aplica(self):
+        self.empleado_b.activo = False
+        self._requerimiento(turno=self.turno_tarde, fecha=date(2026, 7, 1))
+        self._requerimiento(turno=self.turno_manana, fecha=date(2026, 7, 2))
+        db.session.commit()
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(
+                reglas={
+                    **default_generation_rules(),
+                    "descanso_minimo_horas": 8,
+                }
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        asignaciones = response.get_json()["data"]["asignaciones"]
+        self.assertEqual(len(asignaciones), 2)
+        self.assertTrue(
+            all(item["id_empleado"] == self.empleado_a.id_empleado for item in asignaciones)
+        )
+
+    def test_reglas_rechazan_descanso_minimo_fuera_de_rango(self):
+        self._requerimiento()
+
+        for value in (7, 25):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    "/api/ia/generar-horario",
+                    json=self._body(
+                        reglas={
+                            **default_generation_rules(),
+                            "descanso_minimo_horas": value,
+                        }
+                    ),
+                )
+                self.assertEqual(response.status_code, 400, response.get_json())
+                self.assertEqual(response.get_json()["error_code"], "INVALID_RULES")
+                self.assertIn(
+                    "reglas.descanso_minimo_horas",
+                    response.get_json()["message"],
+                )
+
+    def test_reglas_rechazan_booleanos_invalidos(self):
+        self._requerimiento()
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(
+                reglas={
+                    **default_generation_rules(),
+                    "considerar_preferencias": "true",
+                }
+            ),
+        )
+
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "INVALID_RULES")
+        self.assertIn("reglas.considerar_preferencias", response.get_json()["message"])
+
     def test_requerimiento_global_se_expande_por_rango_sin_duplicar_fechas(self):
         db.session.add(
             RequerimientoTurno(
@@ -522,6 +596,46 @@ class IaHorariosApiTestCase(unittest.TestCase):
             any(conflicto["tipo"] == "preferencia_ignorada" for conflicto in data["conflictos"])
         )
 
+    def test_desactivar_preferencias_evita_penalizacion(self):
+        self.empleado_b.activo = False
+        self._requerimiento()
+        db.session.add(
+            PreferenciaTurno(
+                id_empleado=self.empleado_a.id_empleado,
+                id_turno=self.turno_manana.id_turno,
+                tipo_preferencia="EVITAR",
+                peso=3,
+                activo=True,
+            )
+        )
+        db.session.commit()
+
+        con_preferencias = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(),
+        )
+        sin_preferencias = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(
+                reglas={
+                    **default_generation_rules(),
+                    "considerar_preferencias": False,
+                }
+            ),
+        )
+
+        self.assertEqual(con_preferencias.status_code, 200, con_preferencias.get_json())
+        self.assertEqual(sin_preferencias.status_code, 200, sin_preferencias.get_json())
+        data_on = con_preferencias.get_json()["data"]
+        data_off = sin_preferencias.get_json()["data"]
+        self.assertTrue(
+            any(conflicto["tipo"] == "preferencia_ignorada" for conflicto in data_on["conflictos"])
+        )
+        self.assertFalse(
+            any(conflicto["tipo"] == "preferencia_ignorada" for conflicto in data_off["conflictos"])
+        )
+        self.assertLess(data_off["metricas"]["fitness"], data_on["metricas"]["fitness"])
+
     def test_horas_maximas_no_se_superan_si_hay_alternativa(self):
         self.empleado_a.horas_maximas_semana = Decimal("8.00")
         self.empleado_b.horas_maximas_semana = Decimal("8.00")
@@ -560,6 +674,77 @@ class IaHorariosApiTestCase(unittest.TestCase):
             id_horario=data["id_horario"]
         ).all()
         self.assertEqual(len(detalles), len(data["asignaciones"]))
+
+    def test_reglas_quedan_guardadas_en_generacion_y_horario(self):
+        self._requerimiento()
+        reglas = {
+            **default_generation_rules(),
+            "descanso_minimo_horas": 10,
+            "max_noches_semana": 3,
+            "max_turnos_fin_semana": 2,
+        }
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True, reglas=reglas),
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["reglas"], reglas)
+        generacion = GeneracionIA.query.order_by(GeneracionIA.id_generacion.desc()).first()
+        parametros = json.loads(generacion.parametros)
+        self.assertEqual(parametros["reglas"], reglas)
+        self.assertIn("fecha_inicio", parametros)
+        self.assertIn("fecha_fin", parametros)
+        self.assertIn("id_area", parametros)
+        self.assertIn("tamano_poblacion", parametros)
+        self.assertIn("generaciones", parametros)
+        self.assertIn("probabilidad_mutacion", parametros)
+        self.assertIn("elite_size", parametros)
+        self.assertIn("pesos_fitness", parametros)
+        horario = db.session.get(Horario, data["id_horario"])
+        penalizaciones = json.loads(horario.penalizaciones)
+        self.assertEqual(penalizaciones["reglas"], reglas)
+        self.assertIn("metricas", penalizaciones)
+        self.assertIn("conflictos", penalizaciones)
+        self.assertIn("componentes", penalizaciones)
+
+    def test_horarios_antiguos_sin_reglas_siguen_funcionando(self):
+        horario = Horario(
+            nombre="Horario legado",
+            fecha_inicio=date(2026, 7, 1),
+            fecha_fin=date(2026, 7, 7),
+            id_area=self.area.id_area,
+            estado="GENERADO",
+            fitness_score=0,
+            penalizaciones=json.dumps({"metricas": {}, "conflictos": []}),
+            activo=True,
+        )
+        db.session.add(horario)
+        db.session.commit()
+
+        self.assertEqual(
+            HorarioIAService.reglas_desde_horario(horario),
+            default_generation_rules(),
+        )
+
+    def test_reglas_rechazan_intentos_de_desactivar_restricciones_criticas(self):
+        self._requerimiento()
+
+        response = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(
+                reglas={
+                    **default_generation_rules(),
+                    "empleado_activo": False,
+                }
+            ),
+        )
+
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "INVALID_RULES")
+        self.assertIn("Campos no permitidos en reglas", response.get_json()["message"])
 
     def test_permiso_aprobado_bloquea_asignacion_si_hay_alternativa(self):
         self._requerimiento(fecha=date(2026, 7, 1))

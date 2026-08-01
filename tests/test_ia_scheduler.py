@@ -24,6 +24,7 @@ from models.turno import Turno
 from models.usuario import Usuario
 from services.ia.evaluacion import evaluar_horario
 from services.ia.horario_ia_service import HorarioIAService
+from services.ia.reglas_generacion import default_generation_rules
 
 
 class IaSchedulerTestCase(unittest.TestCase):
@@ -63,6 +64,14 @@ class IaSchedulerTestCase(unittest.TestCase):
             cruza_medianoche=False,
             activo=True,
         )
+        self.turno_noche = Turno(
+            nombre="Noche",
+            hora_inicio=time(22),
+            hora_fin=time(6),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=True,
+            activo=True,
+        )
         self.empleado_a = self._empleado("empleado_ia_a", "41000001", True)
         self.empleado_b = self._empleado("empleado_ia_b", "41000002", True)
         self.empleado_inactivo = self._empleado(
@@ -75,6 +84,7 @@ class IaSchedulerTestCase(unittest.TestCase):
                 self.area,
                 self.cargo,
                 self.turno,
+                self.turno_noche,
                 self.empleado_a,
                 self.empleado_b,
                 self.empleado_inactivo,
@@ -125,14 +135,15 @@ class IaSchedulerTestCase(unittest.TestCase):
             activo=activo,
         )
 
-    def _datos(self):
+    def _datos(self, *, turnos=None, reglas=None, requerimientos=None):
         return {
             "empleados": [self.empleado_a, self.empleado_b, self.empleado_inactivo],
-            "turnos": [self.turno],
+            "turnos": turnos or [self.turno],
             "disponibilidades": [],
             "preferencias": [],
-            "requerimientos": [self.requerimiento],
+            "requerimientos": requerimientos or [self.requerimiento],
             "descanso_minimo_horas": 12,
+            "reglas": reglas or default_generation_rules(),
         }
 
     def _asignacion(self, empleado):
@@ -230,6 +241,119 @@ class IaSchedulerTestCase(unittest.TestCase):
 
         self.assertNotIn(self.empleado_inactivo.id_empleado, ids_asignados)
         self.assertIn(self.empleado_b.id_empleado, ids_asignados)
+
+    def test_desactivar_equidad_evita_penalizaciones_y_conserva_metricas(self):
+        segundo_requerimiento = RequerimientoTurno(
+            fecha=date(2026, 7, 2),
+            id_turno=self.turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        db.session.add(segundo_requerimiento)
+        db.session.commit()
+        candidato = [
+            self._asignacion(self.empleado_a),
+            {
+                "id_turno": self.turno.id_turno,
+                "id_empleado": self.empleado_a.id_empleado,
+                "fecha": "2026-07-02",
+                "id_cargo": self.cargo.id_cargo,
+                "id_area": self.area.id_area,
+                "id_requerimiento": segundo_requerimiento.id_requerimiento,
+            },
+        ]
+
+        reglas_default = default_generation_rules()
+        reglas_sin_equidad = {
+            **reglas_default,
+            "priorizar_equidad": False,
+        }
+        requerimientos = [self.requerimiento, segundo_requerimiento]
+        con_equidad = evaluar_horario(
+            candidato,
+            self._datos(reglas=reglas_default, requerimientos=requerimientos),
+        )
+        sin_equidad = evaluar_horario(
+            candidato,
+            self._datos(reglas=reglas_sin_equidad, requerimientos=requerimientos),
+        )
+
+        self.assertGreater(con_equidad["componentes"]["desequilibrio_carga"], 0)
+        self.assertEqual(sin_equidad["componentes"]["desequilibrio_carga"], 0)
+        self.assertEqual(sin_equidad["componentes"]["desviacion_horas_contratadas"], 0)
+        self.assertGreater(sin_equidad["resumen"]["desequilibrio_carga"], 0)
+
+    def test_reglas_blandas_noches_y_fin_semana_influyen_en_evaluacion(self):
+        requerimiento_sabado = RequerimientoTurno(
+            fecha=date(2026, 7, 4),
+            id_turno=self.turno_noche.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        requerimiento_domingo = RequerimientoTurno(
+            fecha=date(2026, 7, 5),
+            id_turno=self.turno_noche.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        db.session.add_all([requerimiento_sabado, requerimiento_domingo])
+        db.session.commit()
+        candidato = [
+            {
+                "id_turno": self.turno_noche.id_turno,
+                "id_empleado": self.empleado_a.id_empleado,
+                "fecha": "2026-07-04",
+                "id_cargo": self.cargo.id_cargo,
+                "id_area": self.area.id_area,
+                "id_requerimiento": requerimiento_sabado.id_requerimiento,
+            },
+            {
+                "id_turno": self.turno_noche.id_turno,
+                "id_empleado": self.empleado_a.id_empleado,
+                "fecha": "2026-07-05",
+                "id_cargo": self.cargo.id_cargo,
+                "id_area": self.area.id_area,
+                "id_requerimiento": requerimiento_domingo.id_requerimiento,
+            },
+        ]
+
+        reglas_estrictas = {
+            **default_generation_rules(),
+            "max_noches_semana": 1,
+            "max_turnos_fin_semana": 0,
+        }
+        reglas_relajadas = {
+            **default_generation_rules(),
+            "max_noches_semana": 7,
+            "max_turnos_fin_semana": 2,
+        }
+        estricta = evaluar_horario(
+            candidato,
+            self._datos(
+                turnos=[self.turno, self.turno_noche],
+                reglas=reglas_estrictas,
+                requerimientos=[requerimiento_sabado, requerimiento_domingo],
+            ),
+        )
+        relajada = evaluar_horario(
+            candidato,
+            self._datos(
+                turnos=[self.turno, self.turno_noche],
+                reglas=reglas_relajadas,
+                requerimientos=[requerimiento_sabado, requerimiento_domingo],
+            ),
+        )
+
+        self.assertGreater(estricta["componentes"]["noches_excesivas"], 0)
+        self.assertGreater(estricta["componentes"]["fines_semana_excesivos"], 0)
+        self.assertEqual(relajada["componentes"]["noches_excesivas"], 0)
+        self.assertEqual(relajada["componentes"]["fines_semana_excesivos"], 0)
 
 
 if __name__ == "__main__":

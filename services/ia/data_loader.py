@@ -113,7 +113,8 @@ class HorarioDataLoader:
                 "preferencias": [],
                 "permisos_aprobados": [],
                 "requerimientos": [],
-                "descanso_minimo_horas": 12,
+                "reglas": dict(self.reglas),
+                "descanso_minimo_horas": self.reglas["descanso_minimo_horas"],
             }
             raise self.ServiceError(
                 "No existen requerimientos globales activos para el área seleccionada.",
@@ -154,7 +155,8 @@ class HorarioDataLoader:
             "requerimientos": requerimientos,
             "requerimientos_globales": requerimientos_globales,
             "requerimientos_fecha": requerimientos_fecha,
-            "descanso_minimo_horas": 12,
+            "reglas": dict(self.reglas),
+            "descanso_minimo_horas": self.reglas["descanso_minimo_horas"],
         }
         inicio = perf_counter()
         self._construir_indices()
