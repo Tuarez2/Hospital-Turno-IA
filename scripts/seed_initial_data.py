@@ -19,7 +19,6 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app import create_app
 from database.connection import db
 from models.area import Area
 from models.cargo import Cargo
@@ -33,13 +32,17 @@ from models.rol import Rol
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
-from scripts.create_admin import create_admin
+from scripts.create_admin import (
+    ADMIN_PASSWORD_ENV,
+    create_admin,
+    resolve_admin_credentials,
+)
 from utils.datetime_utils import utc_now
 
 
 ACADEMIC_WEEK_START = date(2026, 7, 7)
 ACADEMIC_WEEK_START_ENV = "OPTISHIFT_SEED_FECHA_INICIO"
-EMPLOYEE_PASSWORD = "Empleado123!"
+EMPLOYEE_PASSWORD_ENV = "OPTISHIFT_SEED_EMPLOYEE_PASSWORD"
 ACADEMIC_CONTRACTED_HOURS = Decimal("48.00")
 
 ROLES = {
@@ -351,6 +354,25 @@ def _bump(stats, section, action):
     stats[section][action] += 1
 
 
+def require_seed_credentials(env=None):
+    """Obtiene credenciales requeridas del seed antes de modificar datos."""
+
+    env = os.environ if env is None else env
+    missing = [
+        name
+        for name in (ADMIN_PASSWORD_ENV, EMPLOYEE_PASSWORD_ENV)
+        if not env.get(name)
+    ]
+    if missing:
+        raise RuntimeError(
+            "Falta variable de entorno requerida: " + ", ".join(sorted(missing))
+        )
+    return {
+        "admin_password": env[ADMIN_PASSWORD_ENV],
+        "employee_password": env[EMPLOYEE_PASSWORD_ENV],
+    }
+
+
 def _cedula_checksum(first_nine_digits):
     coefficients = (2, 1, 2, 1, 2, 1, 2, 1, 2)
     total = 0
@@ -599,7 +621,7 @@ def upsert_turno(name, start, end, actor_id, stats):
     return turno
 
 
-def upsert_employee(data, roles, cargos, areas, actor_id, stats):
+def upsert_employee(data, roles, cargos, areas, actor_id, stats, employee_password):
     """Crea o actualiza usuario y ficha laboral de empleado académico."""
 
     (
@@ -626,7 +648,7 @@ def upsert_employee(data, roles, cargos, areas, actor_id, stats):
             fecha_creacion=now,
             fecha_actualizacion=now,
         )
-        user.set_password(EMPLOYEE_PASSWORD)
+        user.set_password(employee_password)
         db.session.add(user)
         db.session.flush()
         _bump(stats, "usuarios_empleado", "creados")
@@ -641,7 +663,7 @@ def upsert_employee(data, roles, cargos, areas, actor_id, stats):
         for key, value in values.items():
             setattr(user, key, value)
         if not user.password_hash:
-            user.set_password(EMPLOYEE_PASSWORD)
+            user.set_password(employee_password)
             action = "actualizados"
         if action != "existentes":
             user.fecha_actualizacion = now
@@ -1073,20 +1095,23 @@ def print_summary(stats, fecha_inicio, capacity_rows):
         )
     print("")
     print(f"Diagnóstico: {clasificar_cobertura(capacity_rows)}")
-    print("Administrador disponible: admin@optishift.local / Admin123!")
-    print("Contraseña por defecto de empleados ficticios: Empleado123!")
+    print(
+        "Las credenciales de acceso deben configurarse localmente mediante variables de entorno seguras."
+    )
 
 
 def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
     """Ejecuta la siembra completa dentro de una transacción controlada."""
 
-    create_admin()
+    credentials = require_seed_credentials()
+    create_admin(password=credentials["admin_password"])
+    _, admin_email = resolve_admin_credentials()
     stats = new_stats()
     roles = {
         name: upsert_role(name, description, stats)
         for name, description in ROLES.items()
     }
-    admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
+    admin = Usuario.query.filter_by(correo=admin_email).one()
     areas = {
         name: upsert_named(Area, name, description, admin.id_usuario, stats, "areas")
         for name, description in AREAS.items()
@@ -1100,7 +1125,15 @@ def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
         for name, (start, end) in TURNOS.items()
     }
     employees = {
-        item[0]: upsert_employee(item, roles, cargos, areas, admin.id_usuario, stats)
+        item[0]: upsert_employee(
+            item,
+            roles,
+            cargos,
+            areas,
+            admin.id_usuario,
+            stats,
+            credentials["employee_password"],
+        )
         for item in EMPLOYEES
     }
     seed_requirements(cargos, areas, turnos, admin.id_usuario, stats, fecha_inicio)
@@ -1153,6 +1186,8 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
+    from app import create_app
+
     app = create_app()
     with app.app_context():
         try:

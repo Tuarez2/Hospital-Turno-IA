@@ -25,6 +25,10 @@ from models.usuario import Usuario
 from services.ia.horario_ia_service import HorarioIAService
 
 
+TEST_ADMIN_PASSWORD = "TestAdmin#9472"
+TEST_EMPLOYEE_PASSWORD = "TestEmployee#5831"
+
+
 class AcademicSeedTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -43,11 +47,19 @@ class AcademicSeedTestCase(unittest.TestCase):
 
         cls.seed = importlib.import_module("scripts.seed_initial_data")
         cls.week_start = date(2026, 7, 7)
-        with patch(
-            "models.usuario.hash_password",
-            side_effect=lambda password: f"test-hash:{password}",
+        with patch.dict(
+            os.environ,
+            {
+                "OPTISHIFT_ADMIN_PASSWORD": TEST_ADMIN_PASSWORD,
+                "OPTISHIFT_SEED_EMPLOYEE_PASSWORD": TEST_EMPLOYEE_PASSWORD,
+            },
+            clear=False,
         ):
-            cls.seed.seed_initial_data(cls.week_start)
+            with patch(
+                "models.usuario.hash_password",
+                side_effect=lambda password: f"test-hash:{password}",
+            ):
+                cls.seed.seed_initial_data(cls.week_start)
 
     @classmethod
     def tearDownClass(cls):
@@ -63,11 +75,19 @@ class AcademicSeedTestCase(unittest.TestCase):
         usuarios_antes = Usuario.query.count()
         requerimientos_antes = RequerimientoTurno.query.count()
 
-        with patch(
-            "models.usuario.hash_password",
-            side_effect=lambda password: f"test-hash:{password}",
+        with patch.dict(
+            os.environ,
+            {
+                "OPTISHIFT_ADMIN_PASSWORD": TEST_ADMIN_PASSWORD,
+                "OPTISHIFT_SEED_EMPLOYEE_PASSWORD": TEST_EMPLOYEE_PASSWORD,
+            },
+            clear=False,
         ):
-            self.seed.seed_initial_data(self.week_start)
+            with patch(
+                "models.usuario.hash_password",
+                side_effect=lambda password: f"test-hash:{password}",
+            ):
+                self.seed.seed_initial_data(self.week_start)
 
         self.assertEqual(Empleado.query.count(), empleados_antes)
         self.assertEqual(Usuario.query.count(), usuarios_antes)
@@ -158,6 +178,35 @@ class AcademicSeedTestCase(unittest.TestCase):
                 "empleado_compatible_con_requerimiento",
             }.issubset(restricciones)
         )
+
+    def test_seed_requiere_variables_antes_de_modificar_datos(self):
+        areas_antes = Area.query.count()
+        with self.assertRaises(RuntimeError) as context:
+            with patch.dict(
+                os.environ,
+                {},
+                clear=True,
+            ):
+                self.seed.seed_initial_data(self.week_start)
+        self.assertIn("OPTISHIFT_ADMIN_PASSWORD", str(context.exception))
+        self.assertIn("OPTISHIFT_SEED_EMPLOYEE_PASSWORD", str(context.exception))
+        self.assertEqual(Area.query.count(), areas_antes)
+
+    def test_seed_no_imprime_secretos_en_resumen(self):
+        rows = self.seed.calcular_cobertura_seed(self.week_start)
+        with patch("builtins.print") as print_mock:
+            self.seed.print_summary(self.seed.new_stats(), self.week_start, rows)
+        printed = " ".join(
+            " ".join(str(arg) for arg in call.args)
+            for call in print_mock.call_args_list
+        )
+        self.assertNotIn(TEST_ADMIN_PASSWORD, printed)
+        self.assertNotIn(TEST_EMPLOYEE_PASSWORD, printed)
+
+    def test_seed_no_contiene_passwords_fijas(self):
+        source = open(self.seed.__file__, encoding="utf-8").read()
+        self.assertNotIn("Admin" + "123!", source)
+        self.assertNotIn("Empleado" + "123!", source)
 
 
 if __name__ == "__main__":

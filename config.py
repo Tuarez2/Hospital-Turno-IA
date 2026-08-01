@@ -31,6 +31,7 @@ class Config:
 
     # Configuración de Flask
     SECRET_KEY = os.getenv("SECRET_KEY")
+    FLASK_DEBUG = _env_flag("FLASK_DEBUG")
 
     # Configuración de SQLAlchemy
     SQLALCHEMY_DATABASE_URI = os.getenv("SQLALCHEMY_DATABASE_URI") or os.getenv(
@@ -88,3 +89,9 @@ class Config:
             f"{quote(cls.MYSQL_PASSWORD or '', safe='')}@{cls.MYSQL_HOST}/"
             f"{cls.MYSQL_DB}"
         )
+
+    @staticmethod
+    def flask_debug_enabled():
+        """Activa debug solo mediante una variable explícita y válida."""
+
+        return _env_flag("FLASK_DEBUG")
