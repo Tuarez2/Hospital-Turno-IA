@@ -1,14 +1,23 @@
+"""Utilidades de lectura de requests HTTP.
+
+Este módulo pertenece a utilidades transversales. Evita duplicar validaciones de
+Content-Type y parsing JSON en cada blueprint.
+"""
+
 from flask import request
 
 from utils.response import error_response
 
 
 def is_api_request() -> bool:
+    """Indica si la solicitud pertenece al espacio de API JSON."""
+
     return request.path.startswith("/api/")
 
 
 def parse_json_body():
-    """Retorna (data, error_response) — error_response es None si data es válido."""
+    """Retorna (data, error_response); el error es None si el JSON es válido."""
+
     if not request.is_json:
         return None, error_response(
             "Se requiere Content-Type application/json",

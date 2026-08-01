@@ -1,3 +1,9 @@
+"""Rutas de vistas HTML de OptiShift AI.
+
+Este módulo pertenece a la capa HTTP de frontend server-rendered. Enruta páginas
+Jinja y aplica autorización por rol antes de entregar plantillas privadas.
+"""
+
 from flask import Blueprint, redirect, render_template, url_for
 
 from middleware.auth import role_required
@@ -11,11 +17,15 @@ employee_required = role_required({"Empleado"})
 
 @frontend_bp.route("/")
 def index():
+    """Redirige la raíz hacia el login."""
+
     return redirect(url_for("frontend.login"))
 
 
 @frontend_bp.route("/login")
 def login():
+    """Renderiza la pantalla pública de autenticación."""
+
     return render_template("auth/login.html")
 
 

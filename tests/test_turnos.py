@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de turnos.
+
+Este módulo pertenece a la capa de pruebas. Cubre horarios válidos, turnos que
+cruzan medianoche, duplicados y cambios de estado.
+"""
+
 import os
 import sys
 import unittest

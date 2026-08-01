@@ -1,8 +1,11 @@
-"""Create or update the local initial administrator.
+"""Crea o actualiza el administrador inicial local.
 
-Credentials are intended for academic/local development only.
+Este script pertenece a herramientas operativas. Las credenciales están pensadas
+solo para desarrollo local y demostraciones académicas.
 """
 
+import getpass
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +14,6 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app import create_app
 from database.connection import db
 from models.rol import Rol
 from models.usuario import Usuario
@@ -21,7 +23,9 @@ from utils.validators import validate_email, validate_password, validate_usernam
 
 DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_EMAIL = "admin@optishift.local"
-DEFAULT_ADMIN_PASSWORD = "Admin123!"
+ADMIN_PASSWORD_ENV = "OPTISHIFT_ADMIN_PASSWORD"
+ADMIN_USERNAME_ENV = "OPTISHIFT_ADMIN_USERNAME"
+ADMIN_EMAIL_ENV = "OPTISHIFT_ADMIN_EMAIL"
 
 BASE_ROLES = {
     "Administrador": "Acceso administrativo al sistema",
@@ -31,6 +35,8 @@ BASE_ROLES = {
 
 
 def ensure_base_roles():
+    """Asegura que existan los roles mínimos requeridos por la aplicación."""
+
     roles = {}
     now = utc_now()
     for name, description in BASE_ROLES.items():
@@ -53,10 +59,42 @@ def ensure_base_roles():
     return roles
 
 
-def create_admin():
-    username = DEFAULT_ADMIN_USERNAME
-    email = DEFAULT_ADMIN_EMAIL
-    password = DEFAULT_ADMIN_PASSWORD
+def resolve_admin_credentials(env=None):
+    """Resuelve identidad no secreta del administrador inicial."""
+
+    env = os.environ if env is None else env
+    username = (env.get(ADMIN_USERNAME_ENV) or DEFAULT_ADMIN_USERNAME).strip()
+    email = (env.get(ADMIN_EMAIL_ENV) or DEFAULT_ADMIN_EMAIL).strip().lower()
+    return username, email
+
+
+def resolve_admin_password(password=None, env=None, stdin=None, getpass_fn=None):
+    """Obtiene la contraseña del administrador sin exponerla en argumentos visibles."""
+
+    if password is not None:
+        return password
+    env = os.environ if env is None else env
+    env_password = env.get(ADMIN_PASSWORD_ENV)
+    if env_password:
+        return env_password
+    stdin = stdin or sys.stdin
+    if stdin is None or not stdin.isatty():
+        raise RuntimeError(
+            "Falta variable de entorno requerida: " + ADMIN_PASSWORD_ENV
+        )
+    getpass_fn = getpass_fn or getpass.getpass
+    password = getpass_fn("Contraseña del administrador: ")
+    confirm_password = getpass_fn("Confirmar contraseña: ")
+    if password != confirm_password:
+        raise RuntimeError("La confirmación de la contraseña no coincide")
+    return password
+
+
+def create_admin(password=None, env=None, stdin=None, getpass_fn=None):
+    """Crea o actualiza la cuenta administradora semilla."""
+
+    username, email = resolve_admin_credentials(env)
+    password = resolve_admin_password(password, env, stdin, getpass_fn)
 
     valid, message = validate_username(username)
     if not valid:
@@ -98,10 +136,12 @@ def create_admin():
     db.session.commit()
     print(f"Administrador {action}: {email}")
     print("Rol asignado: Administrador")
-    print("Contraseña actualizada correctamente.")
+    print("Credenciales actualizadas correctamente.")
 
 
 if __name__ == "__main__":
+    from app import create_app
+
     app = create_app()
     with app.app_context():
         try:

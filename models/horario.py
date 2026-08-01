@@ -1,8 +1,16 @@
+"""Modelo principal de horarios generados o gestionados manualmente.
+
+Este módulo pertenece a la capa de datos. Almacena el rango, estado, área y
+métricas globales de un horario; sus asignaciones viven en HorarioDetalle.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Horario(db.Model):
+    """Cabecera de un horario semanal o por rango de fechas."""
+
     __tablename__ = "horarios"
 
     id_horario = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -32,6 +40,7 @@ class Horario(db.Model):
     )
 
     __table_args__ = (
+        # Los estados delimitan el ciclo de vida esperado por API, IA y frontend.
         db.CheckConstraint(
             "estado IN ('BORRADOR', 'GENERADO', 'APROBADO', 'CANCELADO')",
             name="ck_horarios_estado",
@@ -56,9 +65,13 @@ class Horario(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Horario {self.nombre}>"
 
     def to_dict(self):
+        """Serializa la cabecera del horario para listados y detalle."""
+
         return {
             "id_horario": self.id_horario,
             "nombre": self.nombre,

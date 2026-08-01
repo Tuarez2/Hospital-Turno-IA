@@ -1,3 +1,9 @@
+"""Modelo de empleados y sus relaciones operativas.
+
+Este módulo pertenece a la capa de datos. Conecta la identidad de usuario con
+la ficha laboral usada por cargos, áreas, disponibilidad, permisos y horarios.
+"""
+
 from decimal import Decimal
 
 from database.connection import db
@@ -5,6 +11,8 @@ from utils.datetime_utils import utc_now
 
 
 class Empleado(db.Model):
+    """Ficha laboral de una persona planificable en turnos."""
+
     __tablename__ = "empleados"
 
     id_empleado = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -61,9 +69,13 @@ class Empleado(db.Model):
     solicitudes_permiso = db.relationship("SolicitudPermiso", back_populates="empleado", lazy=True)
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Empleado {self.nombres} {self.apellidos}>"
 
     def to_dict(self):
+        """Serializa datos laborales junto con cargo, área y usuario asociado."""
+
         return {
             "id_empleado": self.id_empleado,
             "id_usuario": self.id_usuario,

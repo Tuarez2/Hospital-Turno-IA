@@ -1,3 +1,10 @@
+"""Servicios de métricas para el dashboard administrativo.
+
+Este módulo pertenece a la capa de servicios. Calcula cobertura diaria,
+conflictos, alertas y actividad operativa desde datos reales de horarios,
+requerimientos, permisos y disponibilidad.
+"""
+
 from collections import defaultdict
 from datetime import date
 
@@ -15,10 +22,14 @@ from models.turno import Turno
 
 
 class DashboardService:
+    """Agrega indicadores operativos para la vista principal de administración."""
+
     ESTADOS_HORARIO_VISIBLES = ("GENERADO", "APROBADO")
 
     @staticmethod
     def resumen(fecha=None):
+        """Calcula el estado operativo de una fecha seleccionada."""
+
         hoy = DashboardService._parse_date(fecha) if fecha else date.today()
         empleados_activos = Empleado.query.filter_by(activo=True).count()
         turnos_activos = Turno.query.filter_by(activo=True).count()
@@ -61,6 +72,8 @@ class DashboardService:
             for req in requerimientos_globales_hoy
             if not req.dia_semana or req.dia_semana == hoy.isoweekday()
         ]
+        # Las reglas por fecha pueden complementar plantillas globales, pero no
+        # deben duplicar la misma combinación área-turno-cargo ya cubierta.
         claves_globales = {
             (req.id_area, req.id_turno, req.id_cargo)
             for req in requerimientos_globales_hoy
@@ -252,6 +265,8 @@ class DashboardService:
 
     @staticmethod
     def _conflictos_desde_detalles(detalles, requeridos_hoy, asignados_hoy, hoy):
+        """Deriva conflictos visibles a partir de asignaciones y bloqueos diarios."""
+
         conflictos = []
         faltantes = max(0, int(requeridos_hoy) - asignados_hoy)
         if faltantes:

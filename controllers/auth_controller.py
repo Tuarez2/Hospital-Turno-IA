@@ -1,9 +1,17 @@
+"""Controlador HTTP para autenticación.
+
+Este módulo pertenece a la capa de controladores. Coordina AuthService con
+Flask-Login para crear, consultar y cerrar sesiones.
+"""
+
 from flask_login import login_user, logout_user, current_user
 from services.auth_service import AuthService
 from utils.response import success_response, error_response
 
 
 class AuthController:
+    """Adaptador entre rutas de autenticación y gestión de sesión."""
+
     @staticmethod
     def register(username: str, email: str, password: str, id_rol: int = None):
         """Controlador para registro de nuevo usuario"""

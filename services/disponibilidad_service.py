@@ -1,3 +1,9 @@
+"""Servicios de disponibilidad administrativa.
+
+Este módulo pertenece a la capa de servicios. Gestiona reglas por empleado,
+fecha y turno que pueden habilitar o bloquear asignaciones manuales y de IA.
+"""
+
 from datetime import date, datetime
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -10,6 +16,8 @@ from utils.datetime_utils import utc_now
 
 
 class DisponibilidadServiceError(Exception):
+    """Error controlado del servicio de disponibilidad."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -18,6 +26,8 @@ class DisponibilidadServiceError(Exception):
 
 
 class DisponibilidadService:
+    """Casos de uso para consultar y mantener disponibilidad de empleados."""
+
     CREATE_FIELDS = {
         "id_empleado",
         "id_turno",
@@ -78,6 +88,8 @@ class DisponibilidadService:
 
     @staticmethod
     def crear_disponibilidad(data, actor_id=None):
+        """Crea una regla única de disponibilidad para empleado, fecha y turno."""
+
         DisponibilidadService._validate_fields(
             data,
             DisponibilidadService.CREATE_FIELDS,

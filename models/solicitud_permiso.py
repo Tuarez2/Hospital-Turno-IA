@@ -1,7 +1,15 @@
+"""Modelo de solicitudes de permiso del personal.
+
+Este módulo pertenece a la capa de datos. Los permisos aprobados bloquean
+asignaciones de horario y los pendientes alimentan alertas operativas.
+"""
+
 from database.connection import db
 
 
 class SolicitudPermiso(db.Model):
+    """Solicitud de ausencia o permiso laboral de un empleado."""
+
     __tablename__ = "solicitudes_permiso"
 
     id_permiso = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -27,9 +35,13 @@ class SolicitudPermiso(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<SolicitudPermiso {self.id_empleado} - {self.tipo}>"
 
     def to_dict(self):
+        """Serializa el permiso junto con datos básicos del empleado."""
+
         return {
             "id_permiso": self.id_permiso,
             "id_empleado": self.id_empleado,

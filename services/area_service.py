@@ -1,3 +1,10 @@
+"""Servicios de catálogo para áreas operativas.
+
+Este módulo pertenece a la capa de servicios. Valida reglas de negocio de
+áreas, aplica unicidad de nombres y evita desactivar áreas aún usadas por
+empleados o requerimientos activos.
+"""
+
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -9,6 +16,8 @@ from utils.datetime_utils import utc_now
 
 
 class AreaServiceError(Exception):
+    """Error controlado del servicio de áreas con código HTTP y de negocio."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -17,6 +26,8 @@ class AreaServiceError(Exception):
 
 
 class AreaService:
+    """Operaciones de consulta y mantenimiento del catálogo de áreas."""
+
     CREATE_FIELDS = {"nombre", "descripcion"}
     UPDATE_FIELDS = CREATE_FIELDS
 
@@ -98,6 +109,8 @@ class AreaService:
 
     @staticmethod
     def deactivate_area(id_area):
+        """Desactiva un área solo si no participa en datos operativos activos."""
+
         area = AreaService.get_area_by_id(id_area)
         dependencies = AreaService._active_dependencies(id_area)
         if dependencies:

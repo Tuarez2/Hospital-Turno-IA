@@ -1,6 +1,7 @@
 {% set page_title = "Mi horario" %}
 {% set page_subtitle = "Vista personal de turnos asignados." %}
 {% set active_page = "mi_horario" %}
+{# Vista del empleado autenticado; no muestra información de otros empleados. #}
 {% extends "layouts/base_employee.html" %}
 {% block content %}
 <section class="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">

@@ -1,3 +1,9 @@
+"""Rutas API para roles.
+
+Este módulo pertenece a la capa HTTP. Expone el catálogo de roles a usuarios
+con permisos de catálogo.
+"""
+
 from flask import Blueprint, request
 
 from controllers.roles_controller import RolesController
@@ -13,12 +19,16 @@ catalog_required = role_required({"Administrador", "Planificador"})
 @active_user_required
 @catalog_required
 def require_catalog_role():
+    """Aplica autorización de administrador o planificador a todo el blueprint."""
+
     return None
 
 
 @roles_bp.route("", methods=["GET"])
 @active_user_required
 def listar_roles():
+    """GET /api/roles: lista roles por filtro de estado."""
+
     activo_param = request.args.get("activo", "all").strip().lower()
     filters = {"true": True, "false": False, "all": None}
     if activo_param not in filters:

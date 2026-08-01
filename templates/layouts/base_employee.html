@@ -1,3 +1,4 @@
+{# Layout base para el portal de empleado: navegación privada y bloques comunes. #}
 <!DOCTYPE html>
 <html lang="es" class="light">
 <head>
@@ -24,6 +25,7 @@
   </div>
   {% include "partials/toast.html" %}
   {% include "partials/panels.html" %}
+  {% include "partials/global_dialogs.html" %}
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

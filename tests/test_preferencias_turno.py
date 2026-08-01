@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de preferencias de turno.
+
+Este módulo pertenece a la capa de pruebas. Cubre preferencias activas,
+duplicados lógicos y filtros usados por la IA.
+"""
+
 import os
 import sys
 import unittest

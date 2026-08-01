@@ -1,8 +1,16 @@
+"""Modelo de turnos planificables.
+
+Este módulo pertenece a la capa de datos. Define ventanas horarias, duración y
+si el turno cruza medianoche para cálculos de solapamiento y descanso.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Turno(db.Model):
+    """Turno operativo asignable a requerimientos y empleados."""
+
     __tablename__ = "turnos"
 
     id_turno = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -47,9 +55,13 @@ class Turno(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Turno {self.nombre}>"
 
     def to_dict(self):
+        """Serializa el turno con datos horarios derivados."""
+
         return {
             "id_turno": self.id_turno,
             "nombre": self.nombre,

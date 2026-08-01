@@ -1,3 +1,9 @@
+"""Controlador HTTP para requerimientos de cobertura.
+
+Este módulo pertenece a la capa de controladores. Expone CRUD y resúmenes de
+requerimientos usados por planificación e IA.
+"""
+
 from flask_login import current_user
 
 from services.requerimiento_service import (
@@ -8,6 +14,8 @@ from utils.response import error_response, success_response
 
 
 class RequerimientosController:
+    """Adaptador entre rutas de requerimientos y RequerimientoService."""
+
     @staticmethod
     def listar_requerimientos(filtros=None):
         try:

@@ -1,3 +1,4 @@
+{# Layout base para vistas administrativas: sidebar, header, scripts y bloques comunes. #}
 <!DOCTYPE html>
 <html lang="es" class="light">
 <head>
@@ -24,6 +25,7 @@
   </div>
   {% include "partials/toast.html" %}
   {% include "partials/panels.html" %}
+  {% include "partials/global_dialogs.html" %}
   {% block modals %}{% endblock %}
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>

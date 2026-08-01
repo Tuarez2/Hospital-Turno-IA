@@ -1,3 +1,10 @@
+"""Punto de entrada y fábrica de aplicación de OptiShift AI.
+
+Este módulo pertenece a la capa de arranque. Inicializa Flask, extensiones de
+base de datos, gestión de sesión y blueprints para conectar las capas HTTP,
+controladores, servicios y modelos del sistema.
+"""
+
 from flask import Flask
 from flask_login import LoginManager
 
@@ -6,6 +13,14 @@ from database.connection import db, migrate
 
 
 def create_app():
+    """Construye una instancia Flask lista para servir vistas y API.
+
+    La fábrica centraliza la validación de configuración, registra todos los
+    modelos antes de activar migraciones y expone los blueprints activos del
+    sistema. Mantener este flujo en un solo lugar evita que pruebas y ejecución
+    local inicialicen la aplicación de formas distintas.
+    """
+
     Config.validate_required_env()
 
     app = Flask(__name__)
@@ -14,11 +29,13 @@ def create_app():
     db.init_app(app)
     migrate.init_app(app, db)
 
-    # Registrar todos los modelos
+    # Importa el paquete completo para que SQLAlchemy conozca todas las tablas
+    # antes de que Flask-Migrate calcule o ejecute migraciones.
     import models
     from models.usuario import Usuario
 
-    # Inicializar Flask-Login
+    # Flask-Login conserva la identidad entre peticiones y delega la carga real
+    # del usuario al modelo persistido en base de datos.
     login_manager = LoginManager()
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
@@ -27,9 +44,12 @@ def create_app():
 
     @login_manager.user_loader
     def load_user(id_usuario):
+        """Recupera el usuario autenticado almacenado en la sesión."""
+
         return db.session.get(Usuario, int(id_usuario))
 
-    # Registrar blueprints
+    # Las rutas se importan dentro de la fábrica para evitar ciclos de importación
+    # con controladores, modelos y extensiones durante el arranque.
     from routes.auth_routes import auth_bp
     from routes.areas_routes import areas_bp
     from routes.cargos_routes import cargos_bp
@@ -70,5 +90,5 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=Config.flask_debug_enabled())
 

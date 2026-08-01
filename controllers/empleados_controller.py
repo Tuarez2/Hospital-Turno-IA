@@ -1,3 +1,9 @@
+"""Controlador HTTP para empleados.
+
+Este módulo pertenece a la capa de controladores. Maneja respuestas para ficha
+laboral, registro completo y administración de acceso asociado.
+"""
+
 from flask_login import current_user
 
 from services.empleado_service import EmpleadoService, EmpleadoServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class EmpleadosController:
+    """Adaptador entre rutas de empleados y EmpleadoService."""
+
     @staticmethod
     def list_empleados(activo=True):
         try:
