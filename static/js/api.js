@@ -1,3 +1,11 @@
+/**
+ * Cliente HTTP compartido de OptiShift AI.
+ *
+ * Pertenece a la capa frontend. Centraliza fetch, serialización JSON, manejo de
+ * sesión expirada, timeouts y mensajes de error para que las pantallas usen un
+ * contrato uniforme con la API Flask.
+ */
+
 async function apiRequest(url, options = {}) {
   const timeoutMs = options.timeoutMs;
   const externalSignal = options.signal;
@@ -22,6 +30,7 @@ async function apiRequest(url, options = {}) {
   }
 
   if (config.body && !(config.body instanceof FormData)) {
+    // Los endpoints del backend esperan JSON salvo cargas explícitas FormData.
     config.headers["Content-Type"] = "application/json";
     config.body = JSON.stringify(config.body);
   }
@@ -47,6 +56,8 @@ async function apiRequest(url, options = {}) {
       displayMessage = "Tu sesión expiró. Inicia sesión nuevamente.";
     }
     if (error.name === "AbortError") {
+      // El generador de IA puede tardar más que el CRUD; se comunica como
+      // timeout de usuario, no como error técnico genérico.
       displayMessage = "La generación tardó demasiado. Intenta con una semana con menos requerimientos o revisa la pestaña Network.";
       error.status = 408;
     }

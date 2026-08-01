@@ -1,3 +1,9 @@
+"""Pruebas de configuración de entorno.
+
+Este módulo pertenece a la capa de pruebas. Asegura mensajes claros cuando
+faltan variables obligatorias para arrancar la aplicación.
+"""
+
 import unittest
 
 from config import Config

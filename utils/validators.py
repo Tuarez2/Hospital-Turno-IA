@@ -1,8 +1,16 @@
+"""Validadores reutilizables de datos de usuario.
+
+Este módulo pertenece a utilidades transversales. Centraliza reglas de formato
+para nombre de usuario, correo y contraseña usadas por autenticación y empleados.
+"""
+
 import re
 from typing import Tuple
 
 
 def validate_username(username: str) -> Tuple[bool, str]:
+    """Valida longitud y caracteres permitidos para nombres de usuario."""
+
     if not username or len(username) < 3:
         return False, "El nombre de usuario debe tener al menos 3 caracteres"
     if len(username) > 50:
@@ -13,6 +21,8 @@ def validate_username(username: str) -> Tuple[bool, str]:
 
 
 def validate_email(email: str) -> Tuple[bool, str]:
+    """Valida formato y tamaño del correo electrónico."""
+
     if not email or len(email) < 5:
         return False, "El correo electrónico no es válido"
     if len(email) > 100:
@@ -24,6 +34,8 @@ def validate_email(email: str) -> Tuple[bool, str]:
 
 
 def validate_password(password: str) -> Tuple[bool, str]:
+    """Valida la política mínima de contraseña del sistema."""
+
     if not password or len(password) < 8:
         return False, "La contraseña debe tener al menos 8 caracteres"
     if len(password) > 255:

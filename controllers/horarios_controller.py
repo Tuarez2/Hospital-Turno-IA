@@ -1,3 +1,9 @@
+"""Controlador HTTP para horarios.
+
+Este módulo pertenece a la capa de controladores. Normaliza respuestas de
+Horarios, detalles y flujos de resolución de conflictos.
+"""
+
 from flask_login import current_user
 
 from services.horario_borrador_service import HorarioBorradorService
@@ -6,6 +12,8 @@ from utils.response import error_response, success_response
 
 
 class HorariosController:
+    """Adaptador entre rutas de horarios y HorarioService."""
+
     @staticmethod
     def listar_horarios(filtros=None):
         try:

@@ -1,4 +1,10 @@
 
+"""Modelos SQLAlchemy activos de OptiShift AI.
+
+Este paquete importa las entidades persistentes para que Flask-Migrate y la
+fábrica de aplicación registren todas las tablas y relaciones.
+"""
+
 from .rol import Rol
 from .usuario import Usuario
 from .area import Area

@@ -1,3 +1,10 @@
+"""Servicios de horarios y asignaciones.
+
+Este módulo pertenece a la capa de servicios. Coordina el ciclo de vida de
+horarios, sus detalles, validaciones de elegibilidad y resolución manual de
+conflictos detectados por la IA o el tablero.
+"""
+
 import json
 from datetime import date, datetime
 from datetime import timedelta
@@ -20,7 +27,11 @@ from services.ia.restricciones import normalizar_fecha
 
 
 class RequerimientoRuntime:
+    """Adaptador temporal para tratar plantillas globales como requerimientos fechados."""
+
     def __init__(self, base, fecha):
+        """Materializa una plantilla global para una fecha concreta."""
+
         self.id_requerimiento = base.id_requerimiento
         self.fecha = fecha
         self.id_turno = base.id_turno
@@ -35,6 +46,8 @@ class RequerimientoRuntime:
         self.area = base.area
 
     def to_dict(self):
+        """Serializa el requerimiento materializado sin persistirlo."""
+
         return {
             "id_requerimiento": self.id_requerimiento,
             "fecha": self.fecha.isoformat() if self.fecha else None,
@@ -50,6 +63,8 @@ class RequerimientoRuntime:
 
 
 class HorarioServiceError(Exception):
+    """Error controlado del servicio de horarios con datos opcionales."""
+
     def __init__(self, message, error_code, status_code, data=None):
         super().__init__(message)
         self.message = message
@@ -59,6 +74,8 @@ class HorarioServiceError(Exception):
 
 
 class HorarioService:
+    """Casos de uso para horarios, detalles y resolución de cobertura."""
+
     ESTADOS_VALIDOS = {"BORRADOR", "GENERADO", "APROBADO", "CANCELADO"}
     ESTADOS_BLOQUEANTES = {"BORRADOR", "GENERADO", "APROBADO", "PUBLICADO"}
     CREATE_FIELDS = {
@@ -115,6 +132,8 @@ class HorarioService:
 
     @staticmethod
     def consultar_horario_existente(filtros):
+        """Busca horarios bloqueantes para evitar duplicados por área y rango."""
+
         HorarioService._validate_fields(
             filtros,
             {"id_area", "fecha_inicio", "fecha_fin"},
@@ -152,6 +171,8 @@ class HorarioService:
 
     @staticmethod
     def horario_bloqueante(id_area, fecha_inicio, fecha_fin):
+        """Retorna un horario activo que reserva una misma área y semana."""
+
         return Horario.query.filter(
             Horario.id_area == id_area,
             Horario.fecha_inicio == fecha_inicio,
@@ -384,6 +405,8 @@ class HorarioService:
 
     @staticmethod
     def agregar_detalle_horario(id_horario, data, actor_id=None):
+        """Agrega una asignación manual validando rango, empleado, cargo y área."""
+
         HorarioService._validate_fields(data, HorarioService.DETAIL_FIELDS)
         missing = HorarioService.DETAIL_REQUIRED_FIELDS - set(data)
         if missing:
@@ -475,6 +498,8 @@ class HorarioService:
 
     @staticmethod
     def listar_candidatos_conflicto(id_horario, filtros=None):
+        """Clasifica empleados elegibles y bloqueados para cubrir un requerimiento."""
+
         horario = HorarioService.obtener_horario_por_id(id_horario)
         requerimiento = HorarioService._requerimiento_desde_filtros(
             filtros or {}, horario
@@ -515,6 +540,8 @@ class HorarioService:
 
     @staticmethod
     def resolver_conflicto(id_horario, data, actor_id=None):
+        """Crea una asignación correctiva si el empleado supera todas las reglas."""
+
         HorarioService._validate_fields(data, {"id_requerimiento", "id_empleado"})
         missing = {"id_requerimiento", "id_empleado"} - set(data)
         if missing:
@@ -667,6 +694,8 @@ class HorarioService:
 
     @staticmethod
     def _detalles_to_dias(detalles):
+        """Agrupa asignaciones en una estructura por día, turno y cargo."""
+
         dias = []
         dias_index = {}
         for detalle in detalles:
@@ -767,6 +796,8 @@ class HorarioService:
 
     @staticmethod
     def _requerimiento_desde_filtros(filtros, horario):
+        """Reconstruye un requerimiento específico o materializa una plantilla global."""
+
         required = {"fecha", "id_turno", "id_area", "id_cargo"}
         id_req = filtros.get("id_requerimiento")
         if id_req:
@@ -832,6 +863,8 @@ class HorarioService:
 
     @staticmethod
     def _razones_bloqueo(horario, requerimiento, empleado):
+        """Enumera las reglas que impiden asignar un empleado a un requerimiento."""
+
         razones = []
         if not empleado.activo:
             razones.append("empleado inactivo")

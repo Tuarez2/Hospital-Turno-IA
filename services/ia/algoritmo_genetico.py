@@ -1,4 +1,9 @@
-"""Algoritmo genetico oficial para generar candidatos de horario."""
+"""Algoritmo genético oficial para generar candidatos de horario.
+
+Este módulo pertenece a la capa de IA. Implementa la búsqueda evolutiva sobre
+asignaciones candidatas, separada de la carga de datos y de la serialización
+para que las reglas de negocio puedan evaluarse de forma aislada.
+"""
 
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -9,7 +14,11 @@ from services.ia.evaluacion import evaluar_horario
 
 
 class AlgoritmoGenetico:
+    """Mezcla de métodos evolutivos usada por HorarioIAService."""
+
     def generar_poblacion_inicial(self):
+        """Crea una población inicial combinando un candidato voraz y variantes."""
+
         self._asegurar_datos()
         inicio = perf_counter()
         poblacion = [self._generar_candidato_greedy()]
@@ -19,6 +28,8 @@ class AlgoritmoGenetico:
         return poblacion
 
     def evaluar_poblacion(self, poblacion):
+        """Evalúa y ordena candidatos usando la función objetivo central."""
+
         inicio = perf_counter()
         evaluada = []
         for candidato in poblacion:
@@ -31,11 +42,15 @@ class AlgoritmoGenetico:
         return sorted(evaluada, key=lambda item: item[1]["fitness"])
 
     def seleccionar_padres(self, poblacion_evaluada):
+        """Selecciona padres por torneo para equilibrar calidad y diversidad."""
+
         cantidad = min(3, len(poblacion_evaluada))
         torneo = self.random.sample(poblacion_evaluada, cantidad)
         return min(torneo, key=lambda item: item[1]["fitness"])[0]
 
     def cruzar(self, padre_a, padre_b):
+        """Combina dos candidatos y repara el resultado antes de evaluarlo."""
+
         if not padre_a:
             return [dict(item) for item in padre_b]
         if not padre_b:
@@ -46,6 +61,8 @@ class AlgoritmoGenetico:
         return self.reparar_candidato(hijo)
 
     def mutar(self, candidato):
+        """Introduce cambios controlados para explorar nuevas asignaciones."""
+
         mutado = [dict(item) for item in candidato]
         if self.random.random() > self.probabilidad_mutacion:
             return mutado
@@ -117,6 +134,8 @@ class AlgoritmoGenetico:
         return reparado
 
     def ejecutar(self):
+        """Ejecuta el ciclo evolutivo completo y devuelve la mejor propuesta."""
+
         inicio_total = perf_counter()
         if self.datos is None:
             self.cargar_datos()
@@ -305,6 +324,8 @@ class AlgoritmoGenetico:
         return candidato
 
     def _generar_candidato_greedy(self, aleatorio=False):
+        """Construye una solución priorizando requerimientos y empleados elegibles."""
+
         asignaciones = []
         estado = self._estado_asignacion_vacio()
         requerimientos = list(
@@ -345,6 +366,8 @@ class AlgoritmoGenetico:
         ]
 
     def _ordenar_candidatos(self, requerimiento, estado, aleatorio=False):
+        """Ordena empleados por carga, noches, fines de semana y preferencias."""
+
         candidatos = self._candidatos_para(requerimiento)
         if aleatorio:
             self.random.shuffle(candidatos)
@@ -396,6 +419,8 @@ class AlgoritmoGenetico:
         return inicio, fin
 
     def _puede_asignar_fast(self, asignacion, estado):
+        """Valida restricciones duras con índices precalculados para ganar tiempo."""
+
         id_empleado = obtener_valor(asignacion, "id_empleado")
         id_turno = obtener_valor(asignacion, "id_turno")
         fecha = normalizar_fecha(obtener_valor(asignacion, "fecha"))

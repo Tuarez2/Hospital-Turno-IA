@@ -1,8 +1,17 @@
+"""Modelo de disponibilidad administrativa por empleado, fecha y turno.
+
+Este módulo pertenece a la capa de datos. Registra bloqueos o habilitaciones
+explícitas que el algoritmo y los flujos manuales deben respetar al asignar
+personal.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Disponibilidad(db.Model):
+    """Disponibilidad declarada para un empleado en una fecha y turno concretos."""
+
     __tablename__ = "disponibilidades"
 
     id_disponibilidad = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -29,6 +38,8 @@ class Disponibilidad(db.Model):
     )
 
     __table_args__ = (
+        # Un empleado solo puede tener una regla administrativa para el mismo
+        # día y turno; esto evita decisiones ambiguas al validar elegibilidad.
         db.UniqueConstraint(
             "id_empleado",
             "fecha",
@@ -53,9 +64,13 @@ class Disponibilidad(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Disponibilidad {self.id_empleado} - {self.fecha}>"
 
     def to_dict(self):
+        """Serializa la disponibilidad para API administrativa y frontend."""
+
         return {
             "id_disponibilidad": self.id_disponibilidad,
             "id_empleado": self.id_empleado,

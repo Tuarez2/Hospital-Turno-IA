@@ -1,3 +1,9 @@
+"""Pruebas API e integración del generador IA.
+
+Este módulo pertenece a la capa de pruebas. Protege generación, guardado,
+trazabilidad, duplicados y restricciones principales del algoritmo.
+"""
+
 import os
 import sys
 import unittest

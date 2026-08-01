@@ -1,6 +1,15 @@
+/**
+ * Comportamiento principal del frontend de OptiShift AI.
+ *
+ * Pertenece a la capa frontend. Orquesta modales, paneles, formularios,
+ * catálogos administrativos, generación IA, horarios guardados y portal de
+ * empleado consumiendo el cliente HTTP definido en api.js.
+ */
+
 const qs = (selector, scope = document) => scope.querySelector(selector);
 const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
+// Utilidades visuales transversales usadas por todas las pantallas.
 function showToast(message = "Operación completada correctamente.", type = "success") {
   const toast = qs("[data-toast]");
   if (!toast) return;
@@ -90,6 +99,8 @@ function setLoading(button, isLoading, loadingText = "Procesando...") {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Inicializa interacciones globales que existen en múltiples plantillas:
+  // notificaciones, modales, paneles laterales y menú móvil.
   const notificationToggle = qs("[data-notification-toggle]");
   const notificationDropdown = qs("[data-notification-dropdown]");
   if (notificationToggle && notificationDropdown) {
@@ -569,6 +580,8 @@ document.addEventListener("click", (event) => {
 });
 
 async function loadCatalogs() {
+  // Los catálogos se cargan juntos para poblar selects y tarjetas sin repetir
+  // peticiones por cada modal o pantalla.
   const [user, cargos, areas, turnos, empleados, roles] = await Promise.all([
     apiGet("/api/auth/me"),
     apiGet("/api/cargos?activo=all"),
@@ -646,6 +659,8 @@ async function handleLogin(form) {
 }
 
 async function initDashboard() {
+  // El dashboard opera sobre una fecha local seleccionable para no depender del
+  // día UTC del navegador.
   const dateInput = qs("[data-dashboard-date]");
   if (dateInput && !dateInput.value) dateInput.value = todayISO();
   if (dateInput && dateInput.dataset.bound !== "true") {
@@ -700,7 +715,7 @@ function renderDashboardShifts(items, emptyMessage) {
             -->
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <span data-shift-status class="status-pill ${statusClassName}">Estado: ${escapeHtml(item.estado || "Sin estado")}</span>
+            <span data-shift-status class="status-pill ${statusClassName}"> ${escapeHtml(item.estado || "Sin estado")}</span>
             <button data-shift-view data-name="${escapeAttr(empleados)}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button" title="Ver resumen"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
             <a href="${scheduleHref}" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" aria-label="Ver horario"><span class="material-symbols-outlined text-[18px]">event_note</span>Ver horario</a>
             ${isConflict ? `<button data-conflict-open data-conflict="Revisión pendiente en ${escapeAttr(item.area)}" data-employee="${escapeAttr(empleados || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de aprobar el horario.")}" data-suggestion="Revisar disponibilidad y requerimientos del área ${escapeAttr(item.area)}." class="table-action" type="button" title="Revisar"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
@@ -1515,6 +1530,8 @@ function clearAiProposalForParamChange() {
 }
 
 async function handleAiGeneration(form, triggerButton = null) {
+  // La generación puede tardar; el estado local evita dobles envíos mientras el
+  // backend busca o persiste una propuesta.
   if (!form) return;
   const button = triggerButton || qs("[data-ai-button]", form) || qs("[data-ai-run]");
   if (button?.disabled || apiState.aiGenerating || apiState.aiCheckingExisting) return;
@@ -2056,6 +2073,8 @@ function renderSchedulesList(items) {
 }
 
 function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles", schedule = {}, conflictos = [], metricas = {}) {
+  // La grilla acepta asignaciones normalizadas desde IA o detalles persistidos;
+  // convertirlas a días mantiene una vista consistente.
   setScheduleTableHead("grid");
   const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
@@ -3038,8 +3057,17 @@ function dateShort(value) {
   return String(value || "").slice(0, 10);
 }
 
+function obtenerFechaLocal(date = new Date()) {
+  // Los input[type=date] interpretan cadenas como fechas locales; toISOString()
+  // puede desplazar el día en zonas horarias negativas.
+  const anio = date.getFullYear();
+  const mes = String(date.getMonth() + 1).padStart(2, "0");
+  const dia = String(date.getDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+}
+
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return obtenerFechaLocal();
 }
 
 function nextDayISO(day) {
@@ -3050,7 +3078,7 @@ function nextDayISO(day) {
     const diff = (target - date.getDay() + 7) % 7;
     date.setDate(date.getDate() + diff);
   }
-  return date.toISOString().slice(0, 10);
+  return obtenerFechaLocal(date);
 }
 
 function dayName(value) {

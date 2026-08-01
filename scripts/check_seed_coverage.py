@@ -1,4 +1,8 @@
-"""Read-only coverage diagnostic for the academic seed scenario."""
+"""Diagnóstico de solo lectura para cobertura del seed académico.
+
+Este script pertenece a herramientas operativas. Calcula si los datos semilla
+tienen capacidad suficiente para cubrir los requerimientos de la semana base.
+"""
 
 import argparse
 import os
@@ -21,6 +25,8 @@ from scripts.seed_initial_data import (
 
 
 def parse_fecha_inicio(value):
+    """Valida la fecha base recibida por CLI."""
+
     try:
         return date.fromisoformat(value)
     except (TypeError, ValueError) as exc:
@@ -30,8 +36,10 @@ def parse_fecha_inicio(value):
 
 
 def parse_args():
+    """Define argumentos de línea de comandos del diagnóstico."""
+
     parser = argparse.ArgumentParser(
-        description="Diagnostica la cobertura del seed academico sin modificar datos."
+        description="Diagnostica la cobertura del seed académico sin modificar datos."
     )
     parser.add_argument(
         "--fecha-inicio",
@@ -50,6 +58,8 @@ def parse_args():
 
 
 def main():
+    """Imprime el diagnóstico de cobertura sin modificar la base de datos."""
+
     args = parse_args()
     fecha_fin = args.fecha_inicio + timedelta(days=6)
     app = create_app()

@@ -1,3 +1,9 @@
+"""Pruebas del escenario académico semilla.
+
+Este módulo pertenece a la capa de pruebas. Verifica que los scripts de seed
+produzcan datos coherentes para demos y generación de horarios.
+"""
+
 import importlib
 import json
 import os

@@ -1,4 +1,4 @@
-"""Funcion objetivo para el MVP academico de optimizacion.
+"""Función objetivo para el MVP académico de optimización.
 
 El fitness es una penalizacion: mientras menor sea el puntaje, mejor es la
 solucion. Los pesos quedan centralizados para facilitar ajustes posteriores.
@@ -41,6 +41,8 @@ PESOS = {
 
 
 def evaluar_horario(candidato, datos):
+    """Calcula fitness, componentes y detalle de restricciones del candidato."""
+
     empleados_activos = empleado_activo(candidato, datos)
     turnos_activos = turno_activo(candidato, datos)
     compatibilidad = empleado_compatible_con_requerimiento(candidato, datos)
@@ -116,6 +118,8 @@ def evaluar_horario(candidato, datos):
 
 
 def _evaluar_preferencias(candidato, datos):
+    """Penaliza preferencias EVITAR y reconoce PREFERIDO como señal blanda."""
+
     preferencias = {}
     for preferencia in datos.get("preferencias", []) or []:
         if not obtener_valor(preferencia, "activo", True):
@@ -164,6 +168,8 @@ def _evaluar_preferencias(candidato, datos):
 
 
 def _calcular_equidad_carga(candidato, datos):
+    """Mide balance de horas, noches y fines de semana entre empleados activos."""
+
     empleados = [
         empleado
         for empleado in datos.get("empleados", []) or []

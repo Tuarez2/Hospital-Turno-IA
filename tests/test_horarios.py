@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de horarios.
+
+Este módulo pertenece a la capa de pruebas. Cubre cabeceras, detalles,
+duplicados, filtros y baja lógica de horarios.
+"""
+
 import os
 import sys
 import unittest

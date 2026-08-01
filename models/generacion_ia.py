@@ -1,3 +1,9 @@
+"""Modelo de trazabilidad de generaciones de horarios por IA.
+
+Este módulo pertenece a la capa de datos. Conserva parámetros, métricas,
+resultado y estado de cada ejecución para auditoría, historial y diagnóstico.
+"""
+
 import json
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -7,6 +13,8 @@ from utils.datetime_utils import utc_now
 
 
 class GeneracionIA(db.Model):
+    """Registro persistente de una ejecución del generador inteligente."""
+
     __tablename__ = "generaciones_ia"
 
     id_generacion = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -44,10 +52,14 @@ class GeneracionIA(db.Model):
     horario = db.relationship("Horario", lazy=True)
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<GeneracionIA {self.id_generacion} - {self.estado}>"
 
     @staticmethod
     def _json_or_none(value):
+        """Convierte campos JSON históricos o nativos sin romper compatibilidad."""
+
         if not value:
             return None
         if isinstance(value, (dict, list, int, float, bool)):
@@ -59,6 +71,8 @@ class GeneracionIA(db.Model):
 
     @staticmethod
     def _decimal_or_none(value):
+        """Normaliza valores Decimal a float para respuestas JSON."""
+
         try:
             return float(value) if value is not None else None
         except (TypeError, ValueError):
@@ -66,11 +80,15 @@ class GeneracionIA(db.Model):
 
     @staticmethod
     def _iso_or_none(value):
+        """Convierte fechas o datetimes a texto ISO cuando existen."""
+
         if value is None:
             return None
         return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
     def _relation_attr(self, relation_name, attr_name):
+        """Obtiene atributos relacionados sin fallar ante sesiones incompletas."""
+
         try:
             relation = getattr(self, relation_name, None)
             return getattr(relation, attr_name, None) if relation else None
@@ -78,6 +96,8 @@ class GeneracionIA(db.Model):
             return None
 
     def to_dict(self, incluir_resultado=True):
+        """Serializa el registro de IA, opcionalmente omitiendo el resultado pesado."""
+
         data = {
             "id_generacion": self.id_generacion,
             "id_usuario": self.id_usuario,

@@ -1,4 +1,9 @@
-"""Load a realistic academic scheduling scenario for local development."""
+"""Carga un escenario académico realista para desarrollo local.
+
+Este script pertenece a herramientas operativas. Crea roles, catálogos,
+empleados, requerimientos, permisos y preferencias suficientes para demostrar
+el flujo completo de planificación e IA.
+"""
 
 import argparse
 import os
@@ -368,6 +373,8 @@ def _fake_phone(index):
 
 
 def build_academic_employees():
+    """Genera empleados sintéticos balanceados por área y cargo."""
+
     total_needed = sum(sum(cargos.values()) for cargos in STAFFING_PLAN.values())
     if len(NAME_POOL) < total_needed:
         raise RuntimeError("NAME_POOL no tiene suficientes empleados ficticios.")
@@ -406,6 +413,8 @@ EMPLOYEES = build_academic_employees()
 
 
 def expected_weekly_requirements():
+    """Calcula horas requeridas por semana desde el plan de dotación."""
+
     total = 0
     for shifts in REQUIREMENT_TEMPLATE.values():
         for cargos in shifts.values():
@@ -483,6 +492,8 @@ def _merge_catalog_duplicate(model, source, target):
 
 
 def upsert_role(name, description, stats):
+    """Crea o actualiza un rol conservando identificadores existentes."""
+
     role = Rol.query.filter_by(nombre=name).first()
     now = utc_now()
     if role is None:
@@ -511,6 +522,8 @@ def upsert_role(name, description, stats):
 
 
 def upsert_named(model, name, description, actor_id, stats, section):
+    """Crea o actualiza catálogos nombrados como áreas y cargos."""
+
     canonical = _normalized_name(name)
     matches = [
         item
@@ -553,6 +566,8 @@ def upsert_named(model, name, description, actor_id, stats, section):
 
 
 def upsert_turno(name, start, end, actor_id, stats):
+    """Crea o actualiza un turno calculando duración y cruce de medianoche."""
+
     turno = Turno.query.filter_by(nombre=name).first()
     now = utc_now()
     values = {
@@ -585,6 +600,8 @@ def upsert_turno(name, start, end, actor_id, stats):
 
 
 def upsert_employee(data, roles, cargos, areas, actor_id, stats):
+    """Crea o actualiza usuario y ficha laboral de empleado académico."""
+
     (
         username,
         email,
@@ -703,6 +720,8 @@ def get_or_create_requirement(turno, cargo, area, amount, actor_id, stats):
 
 
 def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
+    """Crea requerimientos globales y fechados del escenario académico."""
+
     expected_keys = set()
     expected_week_dates = {
         fecha_inicio + timedelta(days=offset)
@@ -772,6 +791,8 @@ def seed_requirements(cargos, areas, turnos, actor_id, stats, fecha_inicio):
 
 
 def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_inicio):
+    """Carga preferencias y permisos que prueban restricciones de IA."""
+
     preference_rows = [
         ("ana.zambrano", "Mañana", "PREFERIDO", 3),
         ("carlos.mendoza", "Noche", "PREFERIDO", 2),
@@ -862,7 +883,7 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_in
             fecha_fin=end,
         ).first()
         stable_values = {
-            "motivo": "Registro academico ficticio para validar restricciones",
+            "motivo": "Registro académico ficticio para validar restricciones",
             "estado": status,
             "aprobado_por": actor_id if status == "APROBADO" else None,
             "observaciones": "Aprobado para validar restricciones de IA" if status == "APROBADO" else None,
@@ -902,6 +923,8 @@ def seed_preferences_and_exceptions(employees, turnos, actor_id, stats, fecha_in
 
 
 def calcular_cobertura_seed(fecha_inicio, dias=7):
+    """Calcula capacidad disponible frente a demanda requerida del seed."""
+
     fecha_fin = fecha_inicio + timedelta(days=dias - 1)
     rows = defaultdict(
         lambda: {
@@ -1005,6 +1028,8 @@ def print_capacity_warnings(rows):
 
 
 def print_summary(stats, fecha_inicio, capacity_rows):
+    """Imprime un resumen humano del resultado del seed."""
+
     fecha_fin = fecha_inicio + timedelta(days=6)
     role_empleado = Rol.query.filter_by(nombre="Empleado").first()
     empleados_activos = Empleado.query.filter(Empleado.activo.is_(True)).count()
@@ -1053,6 +1078,8 @@ def print_summary(stats, fecha_inicio, capacity_rows):
 
 
 def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
+    """Ejecuta la siembra completa dentro de una transacción controlada."""
+
     create_admin()
     stats = new_stats()
     roles = {
@@ -1092,6 +1119,8 @@ def seed_initial_data(fecha_inicio=ACADEMIC_WEEK_START):
 
 
 def parse_fecha_inicio(value):
+    """Convierte la fecha de inicio recibida por CLI."""
+
     try:
         return date.fromisoformat(value)
     except (TypeError, ValueError) as exc:
@@ -1101,8 +1130,10 @@ def parse_fecha_inicio(value):
 
 
 def parse_args():
+    """Define argumentos del comando de seed académico."""
+
     parser = argparse.ArgumentParser(
-        description="Carga datos academicos ficticios para OptiShift AI."
+        description="Carga datos académicos ficticios para OptiShift AI."
     )
     parser.add_argument(
         "--fecha-inicio",

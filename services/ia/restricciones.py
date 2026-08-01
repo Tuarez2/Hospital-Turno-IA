@@ -1,8 +1,8 @@
 """Restricciones testeables para evaluar candidatos de horarios.
 
-Cada funcion retorna un diccionario uniforme para que el fitness pueda sumar
-penalizaciones y el controlador pueda explicar por que una propuesta no es
-ideal.
+Este módulo pertenece a la capa de IA. Cada función retorna un diccionario
+uniforme para que el fitness pueda sumar penalizaciones y la API pueda explicar
+por qué una propuesta no es ideal.
 """
 
 from collections import Counter, defaultdict
@@ -10,12 +10,16 @@ from datetime import date, datetime, time, timedelta
 
 
 def obtener_valor(entidad, campo, predeterminado=None):
+    """Lee atributos de modelos SQLAlchemy o claves de diccionarios por igual."""
+
     if isinstance(entidad, dict):
         return entidad.get(campo, predeterminado)
     return getattr(entidad, campo, predeterminado)
 
 
 def normalizar_fecha(valor):
+    """Convierte fechas de entrada al tipo date usado por restricciones."""
+
     if isinstance(valor, datetime):
         return valor.date()
     if isinstance(valor, date):
@@ -26,6 +30,8 @@ def normalizar_fecha(valor):
 
 
 def _normalizar_candidato(candidato):
+    """Acepta un candidato individual o una lista y devuelve siempre lista."""
+
     if candidato is None:
         return []
     if isinstance(candidato, dict):
@@ -34,6 +40,8 @@ def _normalizar_candidato(candidato):
 
 
 def _resultado(valido, penalizacion, mensaje, **extra):
+    """Construye el contrato común que consume la función de evaluación."""
+
     data = {
         "valido": bool(valido),
         "penalizacion": float(penalizacion),
@@ -48,6 +56,8 @@ def _indice_por_id(items, campo):
 
 
 def _turno_intervalo(fecha, turno):
+    """Calcula intervalo real de un turno, incluyendo cruces de medianoche."""
+
     inicio = datetime.combine(fecha, obtener_valor(turno, "hora_inicio", time(0)))
     fin = datetime.combine(fecha, obtener_valor(turno, "hora_fin", time(0)))
     if obtener_valor(turno, "cruza_medianoche", False) or fin <= inicio:

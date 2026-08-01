@@ -1,8 +1,16 @@
+"""Controlador HTTP para áreas.
+
+Este módulo pertenece a la capa de controladores. Traduce resultados y errores
+de AreaService al contrato JSON estándar usado por las rutas.
+"""
+
 from services.area_service import AreaService, AreaServiceError
 from utils.response import error_response, success_response
 
 
 class AreasController:
+    """Adaptador entre rutas de áreas y el servicio de negocio."""
+
     @staticmethod
     def list_areas(incluir_inactivos=False):
         try:

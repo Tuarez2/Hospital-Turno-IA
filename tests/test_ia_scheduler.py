@@ -1,3 +1,9 @@
+"""Pruebas unitarias del planificador IA.
+
+Este módulo pertenece a la capa de pruebas. Evalúa fitness, restricciones y
+estructura básica de propuestas del algoritmo.
+"""
+
 import os
 import sys
 import unittest

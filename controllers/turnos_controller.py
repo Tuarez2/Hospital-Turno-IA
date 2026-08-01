@@ -1,3 +1,9 @@
+"""Controlador HTTP para turnos.
+
+Este módulo pertenece a la capa de controladores. Expone el catálogo de turnos
+y sus cambios de estado.
+"""
+
 from flask_login import current_user
 
 from services.turno_service import TurnoService, TurnoServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class TurnosController:
+    """Adaptador entre rutas de turnos y TurnoService."""
+
     @staticmethod
     def list_turnos(activo=True):
         try:

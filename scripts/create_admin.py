@@ -1,6 +1,7 @@
-"""Create or update the local initial administrator.
+"""Crea o actualiza el administrador inicial local.
 
-Credentials are intended for academic/local development only.
+Este script pertenece a herramientas operativas. Las credenciales están pensadas
+solo para desarrollo local y demostraciones académicas.
 """
 
 import sys
@@ -31,6 +32,8 @@ BASE_ROLES = {
 
 
 def ensure_base_roles():
+    """Asegura que existan los roles mínimos requeridos por la aplicación."""
+
     roles = {}
     now = utc_now()
     for name, description in BASE_ROLES.items():
@@ -54,6 +57,8 @@ def ensure_base_roles():
 
 
 def create_admin():
+    """Crea o actualiza la cuenta administradora semilla."""
+
     username = DEFAULT_ADMIN_USERNAME
     email = DEFAULT_ADMIN_EMAIL
     password = DEFAULT_ADMIN_PASSWORD

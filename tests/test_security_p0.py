@@ -1,3 +1,9 @@
+"""Pruebas P0 de seguridad y autorización.
+
+Este módulo pertenece a la capa de pruebas. Asegura que roles y sesiones no
+puedan acceder a recursos fuera de su alcance.
+"""
+
 import os
 import sys
 import unittest

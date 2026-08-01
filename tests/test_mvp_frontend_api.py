@@ -1,3 +1,9 @@
+"""Pruebas de integración entre frontend renderizado y API MVP.
+
+Este módulo pertenece a la capa de pruebas. Recorre flujos administrativos y de
+empleado que atraviesan vistas, endpoints y persistencia.
+"""
+
 import os
 import sys
 import unittest

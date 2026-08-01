@@ -1,3 +1,10 @@
+"""Servicios de empleados y fichas laborales.
+
+Este módulo pertenece a la capa de servicios. Valida la información laboral,
+relaciona empleados con usuarios de acceso y mantiene coherencia entre cargo,
+área, horas contratadas y estado activo.
+"""
+
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -15,6 +22,8 @@ from utils.validators import validate_email, validate_password, validate_usernam
 
 
 class EmpleadoServiceError(Exception):
+    """Error controlado del servicio de empleados."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -23,6 +32,8 @@ class EmpleadoServiceError(Exception):
 
 
 class EmpleadoService:
+    """Casos de uso para crear, actualizar y administrar empleados."""
+
     CREATE_FIELDS = {
         "id_usuario",
         "id_cargo",
@@ -64,6 +75,8 @@ class EmpleadoService:
 
     @staticmethod
     def create_empleado(data, actor_id):
+        """Crea una ficha laboral asociada a un usuario ya existente."""
+
         EmpleadoService._validate_fields(data, EmpleadoService.CREATE_FIELDS)
         missing_fields = EmpleadoService.REQUIRED_FIELDS - set(data)
         if missing_fields:
@@ -224,6 +237,8 @@ class EmpleadoService:
 
     @staticmethod
     def change_status(id_empleado, activo, actor_id):
+        """Actualiza estado laboral y desactiva acceso si el empleado deja de operar."""
+
         if not isinstance(activo, bool):
             raise EmpleadoServiceError(
                 "El campo activo debe ser booleano",
@@ -249,6 +264,8 @@ class EmpleadoService:
 
     @staticmethod
     def change_user_access(id_empleado, activo, actor_id):
+        """Administra el acceso del usuario vinculado desde la ficha de empleado."""
+
         if not isinstance(activo, bool):
             raise EmpleadoServiceError(
                 "El campo activo debe ser booleano",
@@ -283,6 +300,8 @@ class EmpleadoService:
 
     @staticmethod
     def reset_user_password(id_empleado, data, actor_id):
+        """Restablece la contraseña del usuario asociado a un empleado."""
+
         empleado = EmpleadoService.get_empleado_by_id(id_empleado)
         if empleado.usuario is None:
             raise EmpleadoServiceError(
@@ -305,6 +324,8 @@ class EmpleadoService:
 
     @staticmethod
     def registrar_empleado_completo(data, actor_id):
+        """Crea usuario y ficha laboral en una sola transacción administrativa."""
+
         allowed_fields = EmpleadoService.CREATE_FIELDS | {
             "activo",
             "correo",
@@ -551,6 +572,8 @@ class EmpleadoService:
 
     @staticmethod
     def _split_full_name(value):
+        """Divide un nombre completo recibido desde formularios simplificados."""
+
         if not isinstance(value, str) or not value.strip():
             return None, None
         parts = value.strip().split()
@@ -662,6 +685,8 @@ class EmpleadoService:
 
     @staticmethod
     def _validate_hours_relation(horas_contratadas, horas_maximas_semana):
+        """Evita contratos imposibles para la posterior planificación de turnos."""
+
         if horas_contratadas > horas_maximas_semana:
             raise EmpleadoServiceError(
                 "Las horas contratadas no pueden superar las horas máximas semanales",

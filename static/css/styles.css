@@ -1,3 +1,11 @@
+/*
+ * Estilos base de OptiShift AI.
+ *
+ * Pertenece a la capa frontend. Complementa Tailwind con tokens visuales,
+ * componentes compartidos, estados de carga y comportamiento responsive usado
+ * por las plantillas administrativas y del portal de empleado.
+ */
+
 :root {
   color-scheme: light;
 }

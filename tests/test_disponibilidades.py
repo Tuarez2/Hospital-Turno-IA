@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de disponibilidad.
+
+Este módulo pertenece a la capa de pruebas. Cubre filtros, unicidad y validación
+de reglas administrativas por empleado, fecha y turno.
+"""
+
 import os
 import sys
 import unittest

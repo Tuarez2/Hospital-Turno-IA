@@ -1,3 +1,9 @@
+"""Servicios de catálogo para cargos laborales.
+
+Este módulo pertenece a la capa de servicios. Controla validaciones,
+normalización, auditoría de usuario y persistencia del catálogo de cargos.
+"""
+
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -6,6 +12,8 @@ from models.cargo import Cargo, utc_now
 
 
 class CargoServiceError(Exception):
+    """Error controlado del servicio de cargos con código HTTP y de negocio."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -14,6 +22,8 @@ class CargoServiceError(Exception):
 
 
 class CargoService:
+    """Operaciones de consulta y mantenimiento del catálogo de cargos."""
+
     CREATE_FIELDS = {"nombre", "descripcion"}
     UPDATE_FIELDS = CREATE_FIELDS
 
@@ -90,6 +100,8 @@ class CargoService:
 
     @staticmethod
     def change_status(id_cargo, activo, actor_id=None):
+        """Activa o desactiva un cargo conservando historial y auditoría."""
+
         if not isinstance(activo, bool):
             raise CargoServiceError(
                 "El campo activo debe ser booleano",

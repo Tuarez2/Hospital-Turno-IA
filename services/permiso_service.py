@@ -1,3 +1,10 @@
+"""Servicios de solicitudes de permiso.
+
+Este módulo pertenece a la capa de servicios. Gestiona permisos de empleados y
+su cambio de estado, información que luego bloquea asignaciones en horarios e
+IA cuando está aprobada.
+"""
+
 from datetime import date
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,6 +16,8 @@ from utils.datetime_utils import utc_now
 
 
 class PermisoServiceError(Exception):
+    """Error controlado del servicio de permisos."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -17,6 +26,8 @@ class PermisoServiceError(Exception):
 
 
 class PermisoService:
+    """Casos de uso para crear, listar y resolver permisos laborales."""
+
     ESTADOS = {"PENDIENTE", "APROBADO", "RECHAZADO"}
 
     @staticmethod
@@ -111,6 +122,8 @@ class PermisoService:
 
     @staticmethod
     def _cambiar_estado(id_permiso, estado, actor_id, observaciones=None):
+        """Centraliza aprobación y rechazo con usuario responsable y fecha."""
+
         permiso = PermisoService.obtener_permiso(id_permiso)
         permiso.estado = estado
         permiso.aprobado_por = actor_id

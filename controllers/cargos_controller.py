@@ -1,3 +1,9 @@
+"""Controlador HTTP para cargos.
+
+Este módulo pertenece a la capa de controladores. Convierte operaciones de
+CargoService en respuestas JSON y asocia auditoría al usuario autenticado.
+"""
+
 from flask_login import current_user
 
 from services.cargo_service import CargoService, CargoServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class CargosController:
+    """Adaptador entre rutas de cargos y el servicio de negocio."""
+
     @staticmethod
     def list_cargos(activo=True):
         try:

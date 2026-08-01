@@ -1,4 +1,8 @@
-"""Serializacion de resultados internos de IA para API y frontend."""
+"""Serialización de resultados internos de IA para API y frontend.
+
+Este módulo pertenece a la capa de IA. Convierte candidatos, restricciones y
+métricas en una respuesta estable y explicable para pantallas administrativas.
+"""
 
 from models.area import Area
 from models.cargo import Cargo
@@ -6,7 +10,11 @@ from services.ia.restricciones import obtener_valor
 
 
 class ResultSerializer:
+    """Mezcla que transforma resultados del algoritmo en estructuras JSON."""
+
     def _formatear_respuesta(self, candidato, evaluacion):
+        """Construye la respuesta pública de una propuesta generada."""
+
         turnos = {
             obtener_valor(turno, "id_turno"): turno
             for turno in self.datos.get("turnos", [])
@@ -64,6 +72,8 @@ class ResultSerializer:
         }
 
     def _calcular_metricas(self, candidato, evaluacion, conflictos):
+        """Resume cobertura, conflictos, balance y cumplimiento de reglas."""
+
         restricciones = evaluacion["restricciones"]
         faltantes = restricciones["cubrir_requerimientos_por_cargo"].get(
             "faltantes", []
@@ -126,6 +136,8 @@ class ResultSerializer:
         }
 
     def _formatear_conflictos(self, evaluacion):
+        """Normaliza conflictos técnicos en mensajes consumibles por frontend."""
+
         restricciones = evaluacion["restricciones"]
         conflictos = []
         turnos = {
