@@ -202,7 +202,9 @@ class HorariosController:
     @staticmethod
     def guardar_borrador(id_horario):
         try:
-            horario = HorarioBorradorService.guardar_borrador(id_horario)
+            horario = HorarioBorradorService.guardar_borrador(
+                id_horario, current_user.id_usuario
+            )
             if horario is None:
                 raise HorarioServiceError(
                     "El horario no existe",
@@ -222,7 +224,9 @@ class HorariosController:
     @staticmethod
     def descartar_borrador(id_horario):
         try:
-            horario = HorarioBorradorService.descartar(id_horario)
+            horario = HorarioBorradorService.descartar(
+                id_horario, current_user.id_usuario
+            )
             if horario is None:
                 raise HorarioServiceError(
                     "El horario no existe",

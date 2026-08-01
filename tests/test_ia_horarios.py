@@ -974,6 +974,41 @@ class IaHorariosApiTestCase(unittest.TestCase):
             guardado.get_json()["data"]["id_horario"],
         )
 
+    def test_generar_bloquea_si_existe_solapamiento_parcial(self):
+        db.session.add(
+            RequerimientoTurno(
+                fecha=None,
+                tipo_requerimiento="GLOBAL",
+                id_turno=self.turno_manana.id_turno,
+                id_cargo=self.cargo.id_cargo,
+                id_area=self.area.id_area,
+                cantidad_requerida=1,
+                activo=True,
+            )
+        )
+        db.session.commit()
+        guardado = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(guardar_resultado=True),
+        )
+
+        preview = self.client.post(
+            "/api/ia/generar-horario",
+            json=self._body(
+                fecha_inicio="2026-07-05",
+                fecha_fin="2026-07-11",
+                guardar_resultado=False,
+            ),
+        )
+
+        self.assertEqual(guardado.status_code, 200, guardado.get_json())
+        self.assertEqual(preview.status_code, 409, preview.get_json())
+        self.assertEqual(preview.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(
+            preview.get_json()["data"]["horario"]["id_horario"],
+            guardado.get_json()["data"]["id_horario"],
+        )
+
     def test_cancelar_horario_libera_area_semana(self):
         self._requerimiento()
         primero = self.client.post(

@@ -113,6 +113,7 @@ class HorarioService:
 
     ESTADOS_VALIDOS = {"BORRADOR", "GENERADO", "APROBADO", "CANCELADO"}
     ESTADOS_BLOQUEANTES = {"BORRADOR", "GENERADO", "APROBADO", "PUBLICADO"}
+    ESTADOS_NO_REACTIVABLES = {"APROBADO", "CANCELADO", "PUBLICADO"}
     CREATE_FIELDS = {
         "nombre",
         "fecha_inicio",
@@ -167,7 +168,7 @@ class HorarioService:
 
     @staticmethod
     def consultar_horario_existente(filtros):
-        """Busca horarios bloqueantes para evitar duplicados por área y rango."""
+        """Busca horarios bloqueantes superpuestos por área y rango."""
 
         HorarioService._validate_fields(
             filtros,
@@ -206,15 +207,35 @@ class HorarioService:
 
     @staticmethod
     def horario_bloqueante(id_area, fecha_inicio, fecha_fin):
-        """Retorna un horario activo que reserva una misma área y semana."""
+        """Retorna un horario activo y bloqueante que se solapa con el rango."""
 
-        return Horario.query.filter(
+        return HorarioService.buscar_horario_superpuesto(
+            id_area,
+            fecha_inicio,
+            fecha_fin,
+        )
+
+    @staticmethod
+    def buscar_horario_superpuesto(
+        id_area,
+        fecha_inicio,
+        fecha_fin,
+        id_horario_excluir=None,
+    ):
+        """Busca un horario bloqueante activo que se solape con el rango solicitado."""
+
+        if id_area is None:
+            return None
+        query = Horario.query.filter(
             Horario.id_area == id_area,
-            Horario.fecha_inicio == fecha_inicio,
-            Horario.fecha_fin == fecha_fin,
             Horario.activo.is_(True),
             Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
-        ).first()
+            Horario.fecha_inicio <= fecha_fin,
+            Horario.fecha_fin >= fecha_inicio,
+        )
+        if id_horario_excluir is not None:
+            query = query.filter(Horario.id_horario != id_horario_excluir)
+        return query.order_by(Horario.fecha_inicio.asc(), Horario.id_horario.asc()).first()
 
     @staticmethod
     def obtener_horario_por_id(id_horario):
@@ -291,7 +312,7 @@ class HorarioService:
         id_area = HorarioService._validate_optional_area(data.get("id_area"))
         if id_area is not None:
             HorarioService._get_active_area(id_area)
-            HorarioService._ensure_no_active_duplicate(
+            HorarioService._ensure_no_schedule_overlap(
                 id_area,
                 fecha_inicio,
                 fecha_fin,
@@ -365,7 +386,7 @@ class HorarioService:
                 HorarioService._get_active_area(id_area)
             horario.id_area = id_area
         if horario.id_area is not None:
-            HorarioService._ensure_no_active_duplicate(
+            HorarioService._ensure_no_schedule_overlap(
                 horario.id_area,
                 fecha_inicio,
                 fecha_fin,
@@ -396,19 +417,42 @@ class HorarioService:
 
     @staticmethod
     def cancelar_horario(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "cancelar",
+            actor_id,
+        )
+
+    @staticmethod
+    def guardar_borrador(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "guardar_borrador",
+            actor_id,
+        )
+
+    @staticmethod
+    def descartar_horario(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "descartar",
+            actor_id,
+        )
+
+    @staticmethod
+    def transicionar_horario(id_horario, accion, actor_id=None):
         horario = HorarioService.obtener_horario_por_id(id_horario)
-        if horario.estado not in HorarioService.ESTADOS_BLOQUEANTES:
-            raise HorarioServiceError(
-                "Solo se pueden anular horarios activos",
-                "SCHEDULE_CANCEL_NOT_ALLOWED",
-                400,
-            )
-        horario.estado = "CANCELADO"
-        horario.activo = False
-        horario.actualizado_por = actor_id
-        horario.fecha_actualizacion = utc_now()
-        HorarioService._commit("No fue posible cancelar el horario")
-        return horario
+        if accion == "guardar_borrador":
+            return HorarioService._transicion_guardar_borrador(horario, actor_id)
+        if accion == "descartar":
+            return HorarioService._transicion_descartar(horario, actor_id)
+        if accion == "cancelar":
+            return HorarioService._transicion_cancelar(horario, actor_id)
+        raise HorarioServiceError(
+            "La transición solicitada no es válida",
+            "INVALID_SCHEDULE_TRANSITION",
+            400,
+        )
 
     @staticmethod
     def listar_detalles_horario(id_horario, filtros=None):
@@ -1298,35 +1342,124 @@ class HorarioService:
             )
 
     @staticmethod
-    def _ensure_no_active_duplicate(
+    def _ensure_no_schedule_overlap(
         id_area,
         fecha_inicio,
         fecha_fin,
         estado,
         exclude_id=None,
     ):
-        if estado not in HorarioService.ESTADOS_BLOQUEANTES:
+        if not HorarioService._is_blocking_state(estado, activo=True):
             return
-        query = Horario.query.filter(
-            Horario.id_area == id_area,
-            Horario.fecha_inicio == fecha_inicio,
-            Horario.fecha_fin == fecha_fin,
-            Horario.activo.is_(True),
-            Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
+        existente = HorarioService.buscar_horario_superpuesto(
+            id_area,
+            fecha_inicio,
+            fecha_fin,
+            id_horario_excluir=exclude_id,
         )
-        if exclude_id is not None:
-            query = query.filter(Horario.id_horario != exclude_id)
-        existente = query.first()
         if existente is not None:
-            raise HorarioServiceError(
-                "Ya existe un horario activo para esta área y semana.",
-                "SCHEDULE_ALREADY_EXISTS",
-                409,
-                data={
-                    "id_horario": existente.id_horario,
-                    "horario": HorarioService.horario_existente_to_dict(existente),
-                },
+            HorarioService._raise_schedule_overlap(
+                existente,
+                id_area,
+                fecha_inicio,
+                fecha_fin,
             )
+
+    @staticmethod
+    def _raise_schedule_overlap(existente, id_area, fecha_inicio, fecha_fin):
+        raise HorarioServiceError(
+            "Ya existe un horario activo superpuesto para esta área y rango.",
+            "SCHEDULE_ALREADY_EXISTS",
+            409,
+            data={
+                "id_horario": existente.id_horario,
+                "id_horario_existente": existente.id_horario,
+                "id_area": id_area,
+                "fecha_inicio_existente": existente.fecha_inicio.isoformat(),
+                "fecha_fin_existente": existente.fecha_fin.isoformat(),
+                "fecha_inicio_solicitada": fecha_inicio.isoformat(),
+                "fecha_fin_solicitada": fecha_fin.isoformat(),
+                "reason": "RANGE_OVERLAP",
+                "horario": HorarioService.horario_existente_to_dict(existente),
+            },
+        )
+
+    @staticmethod
+    def _is_blocking_state(estado, activo=True):
+        return bool(activo and estado in HorarioService.ESTADOS_BLOQUEANTES)
+
+    @staticmethod
+    def _update_schedule_audit(horario, actor_id):
+        horario.actualizado_por = actor_id
+        horario.fecha_actualizacion = utc_now()
+
+    @staticmethod
+    def _transicion_guardar_borrador(horario, actor_id=None):
+        estado = horario.estado
+        if estado not in HorarioService.ESTADOS_VALIDOS and estado != "PUBLICADO":
+            raise HorarioServiceError(
+                "El estado actual del horario no es válido para esta operación",
+                "INVALID_SCHEDULE_STATE",
+                400,
+            )
+        if estado in HorarioService.ESTADOS_NO_REACTIVABLES:
+            raise HorarioServiceError(
+                "No se puede guardar este horario como borrador desde su estado actual",
+                "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED",
+                400,
+            )
+        if estado == "BORRADOR" and horario.activo:
+            return horario
+        if horario.id_area is not None:
+            HorarioService._ensure_no_schedule_overlap(
+                horario.id_area,
+                horario.fecha_inicio,
+                horario.fecha_fin,
+                "BORRADOR",
+                exclude_id=horario.id_horario,
+            )
+        horario.estado = "BORRADOR"
+        horario.activo = True
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible guardar el borrador")
+        return horario
+
+    @staticmethod
+    def _transicion_descartar(horario, actor_id=None):
+        estado = horario.estado
+        if estado not in HorarioService.ESTADOS_VALIDOS and estado != "PUBLICADO":
+            raise HorarioServiceError(
+                "El estado actual del horario no es válido para esta operación",
+                "INVALID_SCHEDULE_STATE",
+                400,
+            )
+        if estado in {"APROBADO", "PUBLICADO"}:
+            raise HorarioServiceError(
+                "Este horario debe anularse mediante el flujo de cancelación explícita",
+                "SCHEDULE_DISCARD_NOT_ALLOWED",
+                400,
+            )
+        if estado == "CANCELADO" and not horario.activo:
+            return horario
+        horario.estado = "CANCELADO"
+        horario.activo = False
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible descartar el horario")
+        return horario
+
+    @staticmethod
+    def _transicion_cancelar(horario, actor_id=None):
+        if not HorarioService._is_blocking_state(horario.estado, horario.activo):
+            raise HorarioServiceError(
+                "Solo se pueden anular horarios activos",
+                "SCHEDULE_CANCEL_NOT_ALLOWED",
+                400,
+            )
+        horario.estado = "CANCELADO"
+        horario.activo = False
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible cancelar el horario")
+        return horario
 
     @staticmethod
     def _cobertura_desde_horario(horario):

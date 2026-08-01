@@ -11,6 +11,8 @@ import unittest
 from datetime import date, time
 from decimal import Decimal
 
+from sqlalchemy import text
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import Config
@@ -318,6 +320,24 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertFalse(response.get_json()["data"]["existe"])
         self.assertIsNone(response.get_json()["data"]["horario"])
 
+    def test_consultar_horario_existente_detecta_solapamiento_parcial(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.get(
+            "/api/horarios/existente"
+            f"?id_area={self.area.id_area}"
+            "&fecha_inicio=2026-07-05"
+            "&fecha_fin=2026-07-11"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertTrue(data["existe"])
+        self.assertEqual(data["horario"]["id_horario"], creado["id_horario"])
+
     def test_obtener_horario_por_id(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.get(f"/api/horarios/{creado['id_horario']}")
@@ -369,6 +389,72 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(data["estado"], "APROBADO")
         self.assertEqual(data["fitness_score"], 95.5)
 
+    def test_actualizar_horario_no_se_detecta_a_si_mismo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{creado['id_horario']}",
+            json={
+                "nombre": "Horario mismo rango",
+                "fecha_inicio": "2026-07-01",
+                "fecha_fin": "2026-07-07",
+                "estado": "GENERADO",
+                "id_area": self.area.id_area,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["id_horario"], creado["id_horario"])
+
+    def test_actualizar_horario_rechaza_solapamiento_con_otro(self):
+        primero = self.crear_horario(
+            nombre="Horario 1",
+            fecha_inicio="2026-07-01",
+            fecha_fin="2026-07-07",
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        segundo = self.crear_horario(
+            nombre="Horario 2",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{segundo['id_horario']}",
+            json={
+                "nombre": "Horario 2",
+                "fecha_inicio": "2026-07-05",
+                "fecha_fin": "2026-07-11",
+                "estado": "GENERADO",
+                "id_area": self.area.id_area,
+            },
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(
+            response.get_json()["data"]["id_horario_existente"],
+            primero["id_horario"],
+        )
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_actualizar_horario_no_permite_publicado(self):
+        creado = self.crear_horario().get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{creado['id_horario']}",
+            json={"estado": "PUBLICADO"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_STATUS")
+
     def test_desactivar_horario_con_baja_logica(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.patch(f"/api/horarios/{creado['id_horario']}/desactivar")
@@ -376,6 +462,130 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertFalse(response.get_json()["data"]["activo"])
         self.assertIsNotNone(db.session.get(Horario, creado["id_horario"]))
         self.assertEqual(self.client.get("/api/horarios").get_json()["data"]["total"], 0)
+
+    def test_misma_area_y_solapamiento_parcial_se_rechaza(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Solapado parcial",
+            fecha_inicio="2026-07-05",
+            fecha_fin="2026-07-11",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_misma_area_y_rango_identico_se_rechaza(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.crear_horario(
+            nombre="Rango idéntico",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(
+            response.get_json()["data"]["id_horario_existente"],
+            creado["id_horario"],
+        )
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_misma_area_y_rango_contiguo_se_permite(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Semana siguiente",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_areas_diferentes_mismo_rango_se_permite(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Otra área",
+            estado="BORRADOR",
+            id_area=self.otra_area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_horario_cancelado_no_bloquea_nuevo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{creado['id_horario']}/cancelar")
+
+        response = self.crear_horario(
+            nombre="Nuevo tras cancelación",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_horario_inactivo_no_bloquea_nuevo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{creado['id_horario']}/desactivar")
+
+        response = self.crear_horario(
+            nombre="Nuevo tras baja lógica",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_publicado_legacy_activo_si_bloquea(self):
+        legacy = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        db.session.execute(text("PRAGMA ignore_check_constraints = 1"))
+        db.session.execute(
+            text(
+                "UPDATE horarios SET estado = 'PUBLICADO' WHERE id_horario = :id_horario"
+            ),
+            {"id_horario": legacy["id_horario"]},
+        )
+        db.session.commit()
+        db.session.execute(text("PRAGMA ignore_check_constraints = 0"))
+
+        response = self.crear_horario(
+            nombre="Nuevo rango legado",
+            fecha_inicio="2026-07-05",
+            fecha_fin="2026-07-11",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
 
     def test_agregar_detalle_valido(self):
         horario = self.crear_horario().get_json()["data"]
@@ -667,6 +877,162 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
         self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_generado_a_borrador_funciona_sin_conflicto(self):
+        horario = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_borrador_a_borrador_es_idempotente(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_reactivar_borrador_sin_conflicto_se_permite(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
+        horario_model = db.session.get(Horario, horario["id_horario"])
+        horario_model.activo = False
+        db.session.commit()
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_reactivar_borrador_con_solapamiento_se_rechaza(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+        horario = self.crear_horario(
+            nombre="Borrador inactivo",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
+        horario_model = db.session.get(Horario, horario["id_horario"])
+        horario_model.fecha_inicio = date(2026, 7, 5)
+        horario_model.fecha_fin = date(2026, 7, 11)
+        horario_model.activo = False
+        db.session.commit()
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_cancelado_a_borrador_se_rechaza(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{horario['id_horario']}/cancelar")
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED")
+
+    def test_aprobado_a_borrador_se_rechaza(self):
+        horario = self.crear_horario(
+            estado="APROBADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED")
+
+    def test_descartar_borrador_lo_deja_cancelado_e_inactivo(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_generado_lo_cancela(self):
+        horario = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_cancelado_es_idempotente(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{horario['id_horario']}/descartar")
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_no_puede_cancelar_aprobado(self):
+        horario = self.crear_horario(
+            estado="APROBADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_DISCARD_NOT_ALLOWED")
 
     def test_listar_detalles(self):
         horario = self.crear_horario().get_json()["data"]
