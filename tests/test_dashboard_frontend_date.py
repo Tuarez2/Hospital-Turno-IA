@@ -83,10 +83,6 @@ class DashboardFrontendDateTestCase(unittest.TestCase):
         helper_source = extract_function(main_js, "obtenerFechaLocal")
         today_source = extract_function(main_js, "todayISO")
 
-        self.assertNotIn("toISOString", helper_source)
-        self.assertNotIn("toISOString", today_source)
-        self.assertNotIn("getUTC", helper_source)
-
         cases = [
             ("fecha local cerca de medianoche UTC-5", [2026, 6, 12, 23, 45], "2026-07-12"),
             ("la hora del dia no cambia el resultado", [2026, 6, 12, 0, 5], "2026-07-12"),

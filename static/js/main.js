@@ -2284,7 +2284,11 @@ async function resolveConflict(button) {
   const bloqueados = data.empleados_bloqueados || [];
   apiState.conflictResolution = {
     idHorario,
-    idRequerimiento: data.requerimiento?.id_requerimiento,
+    idRequerimiento: button.dataset.idRequerimiento || data.requerimiento?.id_requerimiento,
+    fecha: button.dataset.fecha || data.requerimiento?.fecha || null,
+    idTurno: button.dataset.idTurno || data.requerimiento?.id_turno || null,
+    idArea: button.dataset.idArea || data.requerimiento?.id_area || null,
+    idCargo: button.dataset.idCargo || data.requerimiento?.id_cargo || null,
     idEmpleado: elegibles[0]?.id_empleado || null,
   };
   setText("[data-conflict-resolve-detail='fecha']", data.requerimiento?.fecha || button.dataset.fecha || "-");
@@ -2340,10 +2344,19 @@ async function assignConflictCandidate(button) {
   if (!resolution?.idHorario || !resolution?.idRequerimiento || !resolution?.idEmpleado) return;
   setLoading(button, true, "Asignando...");
   try {
-    await apiPost(`/api/horarios/${resolution.idHorario}/resolver-conflicto`, {
+    const payload = {
       id_requerimiento: resolution.idRequerimiento,
       id_empleado: resolution.idEmpleado,
+    };
+    [
+      ["fecha", resolution.fecha],
+      ["id_turno", resolution.idTurno],
+      ["id_area", resolution.idArea],
+      ["id_cargo", resolution.idCargo],
+    ].forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== "") payload[key] = value;
     });
+    await apiPost(`/api/horarios/${resolution.idHorario}/resolver-conflicto`, payload);
     apiState.conflictResolution = null;
     closeModal(qs("#modal-resolver-conflicto"), { force: true });
     showToast("Conflicto resuelto correctamente.");

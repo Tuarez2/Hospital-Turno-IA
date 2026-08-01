@@ -45,6 +45,40 @@ class RequerimientoRuntime:
         self.cargo = base.cargo
         self.area = base.area
 
+    @classmethod
+    def from_values(
+        cls,
+        *,
+        fecha,
+        id_turno,
+        id_cargo,
+        id_area,
+        cantidad_requerida=1,
+        id_requerimiento=None,
+        activo=True,
+        tipo_requerimiento="FECHA",
+        dia_semana=None,
+        turno=None,
+        cargo=None,
+        area=None,
+    ):
+        """Crea un requerimiento temporal desde valores ya validados."""
+
+        runtime = cls.__new__(cls)
+        runtime.id_requerimiento = id_requerimiento
+        runtime.fecha = fecha
+        runtime.id_turno = id_turno
+        runtime.id_cargo = id_cargo
+        runtime.id_area = id_area
+        runtime.cantidad_requerida = cantidad_requerida
+        runtime.activo = activo
+        runtime.tipo_requerimiento = tipo_requerimiento
+        runtime.dia_semana = dia_semana
+        runtime.turno = turno
+        runtime.cargo = cargo
+        runtime.area = area
+        return runtime
+
     def to_dict(self):
         """Serializa el requerimiento materializado sin persistirlo."""
 
@@ -439,27 +473,17 @@ class HorarioService:
             data["id_cargo"], "id_cargo", "INVALID_POSITION_ID"
         )
         id_area = HorarioService._validate_optional_area(data.get("id_area"))
-        HorarioService._get_active_shift(id_turno)
         empleado = HorarioService._get_active_employee(id_empleado)
-        HorarioService._get_active_position(id_cargo)
-        if id_area is not None:
-            HorarioService._get_active_area(id_area)
-        elif empleado.id_area is not None:
-            id_area = empleado.id_area
-        if empleado.id_cargo != id_cargo:
-            raise HorarioServiceError(
-                "El empleado no pertenece al cargo indicado",
-                "EMPLOYEE_POSITION_MISMATCH",
-                400,
-            )
-        if empleado.id_area is not None and id_area != empleado.id_area:
-            raise HorarioServiceError(
-                "El empleado no pertenece al área indicada",
-                "EMPLOYEE_AREA_MISMATCH",
-                400,
-            )
         HorarioService._ensure_unique_detail(
             id_horario, fecha, id_turno, id_empleado
+        )
+        id_area = HorarioService._validar_elegibilidad_asignacion(
+            horario,
+            fecha,
+            id_turno,
+            empleado,
+            id_cargo,
+            id_area,
         )
 
         now = utc_now()
@@ -542,8 +566,18 @@ class HorarioService:
     def resolver_conflicto(id_horario, data, actor_id=None):
         """Crea una asignación correctiva si el empleado supera todas las reglas."""
 
-        HorarioService._validate_fields(data, {"id_requerimiento", "id_empleado"})
-        missing = {"id_requerimiento", "id_empleado"} - set(data)
+        HorarioService._validate_fields(
+            data,
+            {
+                "id_requerimiento",
+                "id_empleado",
+                "fecha",
+                "id_turno",
+                "id_cargo",
+                "id_area",
+            },
+        )
+        missing = {"id_empleado"} - set(data)
         if missing:
             raise HorarioServiceError(
                 "Campos obligatorios faltantes: " + ", ".join(sorted(missing)),
@@ -551,20 +585,7 @@ class HorarioService:
                 400,
             )
         horario = HorarioService.obtener_horario_por_id(id_horario)
-        requerimiento = db.session.get(
-            RequerimientoTurno,
-            HorarioService._validate_id(
-                data["id_requerimiento"],
-                "id_requerimiento",
-                "INVALID_REQUIREMENT_ID",
-            ),
-        )
-        if requerimiento is None or not requerimiento.activo:
-            raise HorarioServiceError(
-                "El requerimiento no existe o está inactivo",
-                "REQUIREMENT_NOT_FOUND",
-                404,
-            )
+        requerimiento = HorarioService._requerimiento_desde_filtros(data, horario)
         if (
             requerimiento.fecha < horario.fecha_inicio
             or requerimiento.fecha > horario.fecha_fin
@@ -575,21 +596,20 @@ class HorarioService:
                 "REQUIREMENT_OUT_OF_SCHEDULE",
                 400,
             )
-        empleado = db.session.get(
-            Empleado,
+        empleado = HorarioService._get_active_employee(
             HorarioService._validate_id(
                 data["id_empleado"], "id_empleado", "INVALID_EMPLOYEE_ID"
-            ),
-        )
-        if empleado is None:
-            raise HorarioServiceError("El empleado no existe", "EMPLEADO_NOT_FOUND", 404)
-        razones = HorarioService._razones_bloqueo(horario, requerimiento, empleado)
-        if razones:
-            raise HorarioServiceError(
-                "El empleado no es elegible: " + ", ".join(razones),
-                "EMPLOYEE_NOT_ELIGIBLE",
-                400,
             )
+        )
+        id_area = HorarioService._validar_elegibilidad_asignacion(
+            horario,
+            requerimiento.fecha,
+            requerimiento.id_turno,
+            empleado,
+            requerimiento.id_cargo,
+            requerimiento.id_area,
+            mismatch_as_error=False,
+        )
         detalle = HorarioService.agregar_detalle_horario(
             id_horario,
             {
@@ -597,7 +617,7 @@ class HorarioService:
                 "id_turno": requerimiento.id_turno,
                 "id_empleado": empleado.id_empleado,
                 "id_cargo": requerimiento.id_cargo,
-                "id_area": requerimiento.id_area,
+                "id_area": id_area,
             },
             actor_id,
         )
@@ -888,6 +908,59 @@ class HorarioService:
         if HorarioService._excede_horas_maximas(horario, empleado, requerimiento):
             razones.append("horas máximas")
         return razones
+
+    @staticmethod
+    def _validar_elegibilidad_asignacion(
+        horario,
+        fecha,
+        id_turno,
+        empleado,
+        id_cargo,
+        id_area,
+        mismatch_as_error=True,
+    ):
+        """Aplica las mismas reglas de elegibilidad usadas en candidatos y resolución."""
+
+        turno = HorarioService._get_active_shift(id_turno)
+        cargo = HorarioService._get_active_position(id_cargo)
+        area = None
+        if id_area is not None:
+            area = HorarioService._get_active_area(id_area)
+        elif empleado.id_area is not None:
+            id_area = empleado.id_area
+            area = empleado.area
+
+        if mismatch_as_error and empleado.id_cargo != id_cargo:
+            raise HorarioServiceError(
+                "El empleado no pertenece al cargo indicado",
+                "EMPLOYEE_POSITION_MISMATCH",
+                400,
+            )
+        if mismatch_as_error and empleado.id_area is not None and id_area != empleado.id_area:
+            raise HorarioServiceError(
+                "El empleado no pertenece al área indicada",
+                "EMPLOYEE_AREA_MISMATCH",
+                400,
+            )
+
+        requerimiento = RequerimientoRuntime.from_values(
+            fecha=fecha,
+            id_turno=id_turno,
+            id_cargo=id_cargo,
+            id_area=id_area,
+            cantidad_requerida=1,
+            turno=turno,
+            cargo=cargo,
+            area=area,
+        )
+        razones = HorarioService._razones_bloqueo(horario, requerimiento, empleado)
+        if razones:
+            raise HorarioServiceError(
+                "El empleado no es elegible: " + ", ".join(razones),
+                "EMPLOYEE_NOT_ELIGIBLE",
+                400,
+            )
+        return id_area
 
     @staticmethod
     def _tiene_permiso_aprobado(empleado, fecha):
