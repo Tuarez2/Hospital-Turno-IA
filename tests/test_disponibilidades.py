@@ -298,6 +298,25 @@ class DisponibilidadApiTestCase(unittest.TestCase):
         self.assertEqual(data["fecha"], "2026-07-03")
         self.assertEqual(data["actualizado_por"], int(self.user_id))
 
+    def test_crear_y_editar_disponibilidad_conserva_fecha_explicita(self):
+        created = self.create_disponibilidad(fecha="2026-07-10").get_json()["data"]
+
+        response = self.client.put(
+            f"/api/disponibilidades/{created['id_disponibilidad']}",
+            json={
+                "id_empleado": self.empleado_activo.id_empleado,
+                "id_turno": self.turno_activo.id_turno,
+                "fecha": "2026-07-10",
+                "disponible": True,
+                "motivo": "Ajuste sin mover fecha",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()["data"]
+        self.assertEqual(created["fecha"], "2026-07-10")
+        self.assertEqual(data["fecha"], "2026-07-10")
+
     def test_elimina_disponibilidad_y_deja_de_encontrarla(self):
         created = self.create_disponibilidad().get_json()["data"]
         path = f"/api/disponibilidades/{created['id_disponibilidad']}"
