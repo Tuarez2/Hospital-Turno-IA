@@ -18,6 +18,7 @@ MAIN_JS_PATH = os.path.join(ROOT_DIR, "static", "js", "main.js")
 BASE_ADMIN_PATH = os.path.join(ROOT_DIR, "templates", "layouts", "base_admin.html")
 BASE_EMPLOYEE_PATH = os.path.join(ROOT_DIR, "templates", "layouts", "base_employee.html")
 GLOBAL_DIALOGS_PATH = os.path.join(ROOT_DIR, "templates", "partials", "global_dialogs.html")
+PANELS_PATH = os.path.join(ROOT_DIR, "templates", "partials", "panels.html")
 
 
 def read_file(path):
@@ -76,6 +77,148 @@ class FrontendDialogsTestCase(unittest.TestCase):
         matches = active_native_dialog_matches(source)
         self.assertEqual(matches, [])
 
+    def test_horarios_clasifican_vistas_con_fecha_local_y_busqueda(self):
+        source = read_file(MAIN_JS_PATH)
+        helper_source = source[
+            source.index("const scheduleViewConfig"):
+            source.index("async function initSchedules")
+        ]
+        script = "\n".join([
+            'const assert = require("assert");',
+            'function normalizeText(value) { return String(value).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase(); }',
+            'function dateShort(value) { return String(value || "").slice(0, 10); }',
+            'function scheduleStatusLabel(status) { const labels = { GENERADO: "Borrador", APROBADO: "Aprobado", BORRADOR: "Borrador", CANCELADO: "Anulado", PUBLICADO: "Aprobado" }; return labels[status] || status || "Sin estado"; }',
+            'function obtenerFechaLocal(date = new Date()) { const anio = date.getFullYear(); const mes = String(date.getMonth() + 1).padStart(2, "0"); const dia = String(date.getDate()).padStart(2, "0"); return `${anio}-${mes}-${dia}`; }',
+            'function todayISO() { return obtenerFechaLocal(); }',
+            'const apiState = { scheduleFilters: { view: "vigentes", search: "" } };',
+            'const helpers = (() => {',
+            helper_source,
+            'return { scheduleViewFor, scheduleMatchesView, scheduleViewCounts, filterSchedulesForCurrentView, scheduleEmptyMessage, scheduleSearchText };',
+            '})();',
+            'const today = "2026-08-02";',
+            'const items = [',
+            '  { id_horario: 1, estado: "APROBADO", activo: true, fecha_inicio: "2026-07-27", fecha_fin: "2026-08-02", area_nombre: "Norte" },',
+            '  { id_horario: 2, estado: "GENERADO", activo: true, fecha_inicio: "2026-08-03", fecha_fin: "2026-08-09", area_nombre: "Futuro" },',
+            '  { id_horario: 3, estado: "APROBADO", activo: true, fecha_inicio: "2026-07-20", fecha_fin: "2026-08-01", area_nombre: "Caja" },',
+            '  { id_horario: 4, estado: "CANCELADO", activo: true, fecha_inicio: "2026-08-03", fecha_fin: "2026-08-09", area_nombre: "Norte" },',
+            '  { id_horario: 5, estado: "APROBADO", activo: false, fecha_inicio: "2026-08-03", fecha_fin: "2026-08-09", area_nombre: "Caja" },',
+            '];',
+            'assert.strictEqual(helpers.scheduleViewFor(items[0], today), "vigentes");',
+            'assert.strictEqual(helpers.scheduleViewFor(items[1], today), "vigentes");',
+            'assert.strictEqual(helpers.scheduleViewFor(items[2], today), "historial");',
+            'assert.strictEqual(helpers.scheduleViewFor(items[3], today), "anulados");',
+            'assert.strictEqual(helpers.scheduleViewFor(items[4], today), "anulados");',
+            'assert.strictEqual(helpers.scheduleMatchesView(items[2], "vigentes", today), false);',
+            'assert.strictEqual(helpers.scheduleMatchesView(items[3], "vigentes", today), false);',
+            'assert.deepStrictEqual(helpers.scheduleViewCounts(items, today), { vigentes: 2, historial: 1, anulados: 2, todos: 5 });',
+            'apiState.scheduleFilters = { view: "todos", search: "" };',
+            'assert.strictEqual(helpers.filterSchedulesForCurrentView(items, today).length, 5);',
+            'assert.deepStrictEqual(helpers.filterSchedulesForCurrentView(items, today).map((item) => helpers.scheduleViewFor(item, today)), ["vigentes", "vigentes", "historial", "anulados", "anulados"]);',
+            'apiState.scheduleFilters = { view: "vigentes", search: "caja" };',
+            'assert.deepStrictEqual(helpers.filterSchedulesForCurrentView(items, today).map((item) => item.id_horario), []);',
+            'assert.deepStrictEqual(helpers.scheduleViewCounts(items, today), { vigentes: 2, historial: 1, anulados: 2, todos: 5 });',
+            'apiState.scheduleFilters = { view: "historial", search: "caja" };',
+            'assert.deepStrictEqual(helpers.filterSchedulesForCurrentView(items, today).map((item) => item.id_horario), [3]);',
+            'assert.deepStrictEqual(helpers.scheduleViewCounts(items, today), { vigentes: 2, historial: 1, anulados: 2, todos: 5 });',
+            'const cancelledItems = items.map((item) => item.id_horario === 1 ? { ...item, estado: "CANCELADO", activo: false } : item);',
+            'assert.deepStrictEqual(helpers.scheduleViewCounts(cancelledItems, today), { vigentes: 1, historial: 1, anulados: 3, todos: 5 });',
+            'apiState.scheduleFilters = { view: "vigentes", search: "1" };',
+            'assert.deepStrictEqual(helpers.filterSchedulesForCurrentView(cancelledItems, today).map((item) => item.id_horario), []);',
+            'apiState.scheduleFilters = { view: "anulados", search: "1" };',
+            'assert.deepStrictEqual(helpers.filterSchedulesForCurrentView(cancelledItems, today).map((item) => item.id_horario), [1]);',
+            'assert.strictEqual(helpers.scheduleEmptyMessage("vigentes"), "No hay horarios vigentes.");',
+            'assert.strictEqual(helpers.scheduleEmptyMessage("historial"), "No hay horarios anteriores.");',
+            'assert.strictEqual(helpers.scheduleEmptyMessage("anulados"), "No hay horarios anulados.");',
+            'assert.strictEqual(helpers.scheduleEmptyMessage("todos"), "No hay horarios registrados.");',
+            'assert.strictEqual(obtenerFechaLocal(new Date(2026, 7, 2, 23, 30)), "2026-08-02");',
+        ])
+        self.run_node(script)
+
+    def test_panel_conflicto_formatea_codigos_y_oculta_empleado_sin_dato(self):
+        source = read_file(MAIN_JS_PATH)
+        helper_source = source[
+            source.index("const conflictTypeLabels"):
+            source.index("function aiConflictMessage")
+        ]
+        show_source = extract_function(source, "showConflictDetail")
+        script = textwrap.dedent(
+            f"""
+            const assert = require("assert");
+            function normalizeText(value) {{
+              return String(value).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+            }}
+            function formatDateLabel(value) {{ return `fecha:${{value}}`; }}
+            function makeClassList() {{
+              const values = new Set();
+              return {{
+                toggle(name, force) {{ if (force) values.add(name); else values.delete(name); }},
+                contains(name) {{ return values.has(name); }},
+              }};
+            }}
+            function makeElement() {{
+              return {{ textContent: "", dataset: {{}}, scrollTop: 9, classList: makeClassList() }};
+            }}
+            const elements = {{
+              "[data-conflict-detail='conflict']": makeElement(),
+              "[data-conflict-detail-card='employee']": makeElement(),
+              "[data-conflict-detail='employee']": makeElement(),
+              "[data-conflict-detail='reason']": makeElement(),
+              "[data-conflict-detail='suggestion']": makeElement(),
+              "[data-conflict-context-item='date']": makeElement(),
+              "[data-conflict-detail='date']": makeElement(),
+              "[data-conflict-context-item='shift']": makeElement(),
+              "[data-conflict-detail='shift']": makeElement(),
+              "[data-conflict-context-item='area']": makeElement(),
+              "[data-conflict-detail='area']": makeElement(),
+              "[data-conflict-context-item='role']": makeElement(),
+              "[data-conflict-detail='role']": makeElement(),
+              "[data-conflict-panel-body]": makeElement(),
+            }};
+            function qs(selector) {{ return elements[selector] || null; }}
+            function setText(selector, value) {{ if (elements[selector] && value !== undefined) elements[selector].textContent = value; }}
+            function setVisibility(element, visible) {{ if (element) element.classList.toggle("hidden", !visible); }}
+            let openedPanel = "";
+            function openPanel(id) {{ openedPanel = id; }}
+            {helper_source}
+            {show_source}
+
+            const original = {{ tipo: "turno_sin_cubrir" }};
+            assert.strictEqual(formatConflictType(original.tipo), "Turno sin cubrir");
+            assert.strictEqual(original.tipo, "turno_sin_cubrir");
+            assert.strictEqual(formatConflictType("codigo_desconocido_largo"), "Codigo Desconocido Largo");
+            assert.strictEqual(formatConflictType("REQUIREMENT_UNCOVERED"), "Turno sin cubrir");
+
+            showConflictDetail({{ dataset: {{
+              conflictCode: "turno_sin_cubrir",
+              conflict: "turno_sin_cubrir",
+              hasEmployee: "false",
+              reason: "Turno sin cubrir",
+              suggestion: "Revisar cobertura.",
+              date: "2026-08-02",
+              shift: "Mañana",
+              area: "Caja",
+              role: "Cajero",
+            }} }});
+            assert.strictEqual(elements["[data-conflict-detail='conflict']"].textContent, "Turno sin cubrir");
+            assert.strictEqual(elements["[data-conflict-detail='conflict']"].dataset.conflictCode, "turno_sin_cubrir");
+            assert.strictEqual(elements["[data-conflict-detail='reason']"].textContent, "Requiere revisión manual.");
+            assert.strictEqual(elements["[data-conflict-detail-card='employee']"].classList.contains("hidden"), true);
+            assert.strictEqual(elements["[data-conflict-panel-body]"].scrollTop, 0);
+            assert.strictEqual(openedPanel, "panel-conflicto");
+
+            showConflictDetail({{ dataset: {{
+              conflictCode: "doble_turno",
+              hasEmployee: "true",
+              employee: "Ana Perez",
+              reason: "Asignada en dos turnos.",
+            }} }});
+            assert.strictEqual(elements["[data-conflict-detail-card='employee']"].classList.contains("hidden"), false);
+            assert.strictEqual(elements["[data-conflict-detail='employee']"].textContent, "Ana Perez");
+            assert.strictEqual(elements["[data-conflict-detail='conflict']"].textContent, "Doble turno");
+            """
+        )
+        self.run_node(script)
+
     def test_layouts_incluyen_dialogos_globales(self):
         self.assertIn('partials/global_dialogs.html', read_file(BASE_ADMIN_PATH))
         self.assertIn('partials/global_dialogs.html', read_file(BASE_EMPLOYEE_PATH))
@@ -88,6 +231,27 @@ class FrontendDialogsTestCase(unittest.TestCase):
         self.assertIn('aria-modal="true"', markup)
         self.assertIn('data-dialog-prompt-input', markup)
         self.assertIn('data-dialog-prompt-toggle', markup)
+
+    def test_panel_conflicto_tiene_un_solo_cierre_inferior_y_dialogo_accesible(self):
+        markup = read_file(PANELS_PATH)
+        panel = markup[markup.index('id="panel-conflicto"'):]
+        panel = panel[:panel.index("</aside>")]
+        self.assertIn('role="dialog"', panel)
+        self.assertIn('aria-modal="true"', panel)
+        self.assertIn('aria-labelledby="panel-conflicto-title"', panel)
+        self.assertIn('aria-label="Cerrar panel de conflicto"', panel)
+        self.assertIn('aria-hidden="true"', panel)
+        self.assertIn("inert", panel)
+        self.assertIn("h-[100dvh]", panel)
+        self.assertIn("flex-col", panel)
+        self.assertIn("overflow-hidden", panel.split(">")[0])
+        self.assertIn("data-conflict-panel-body", panel)
+        self.assertIn("flex-1", panel)
+        self.assertIn("overflow-y-auto", panel)
+        self.assertIn("mt-auto", panel)
+        self.assertEqual(panel.count(">Cerrar</button>"), 1)
+        footer = panel[panel.rindex('<div class="mt-auto'):]
+        self.assertEqual(footer.count("data-panel-close"), 1)
 
     def test_flujos_activos_usan_dialogos_propios_y_no_nativos(self):
         source = read_file(MAIN_JS_PATH)

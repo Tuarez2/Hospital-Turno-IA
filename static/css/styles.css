@@ -221,6 +221,18 @@ textarea {
   transform: translateX(0);
 }
 
+.conflict-side-panel {
+  width: min(440px, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+}
+
+@media (max-width: 640px) {
+  .conflict-side-panel {
+    width: 100%;
+  }
+}
+
 .mobile-sidebar {
   transform: translateX(-105%);
   transition: transform 0.25s ease;

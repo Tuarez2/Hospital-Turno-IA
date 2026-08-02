@@ -68,6 +68,58 @@ class FrontendVisualAuditTestCase(unittest.TestCase):
         script = read("static/js/main.js")
         self.assertIn("data-schedule-kpi-label", template)
         self.assertIn("function setScheduleKpiLabels", script)
+        self.assertIn('data-schedule-view="vigentes"', template)
+        self.assertIn('data-schedule-view="historial"', template)
+        self.assertIn('data-schedule-view="anulados"', template)
+        self.assertIn('data-schedule-view="todos"', template)
+        self.assertIn('aria-pressed="true"', template)
+        self.assertIn('data-schedule-filter="search"', template)
+        self.assertNotIn('data-schedule-filter="status"', template)
+        self.assertIn("No hay horarios vigentes.", script)
+        self.assertIn("No hay horarios anteriores.", script)
+        self.assertIn("No hay horarios anulados.", script)
+        self.assertIn("No hay horarios registrados.", script)
+        self.assertIn("function scheduleViewFor", script)
+        query_function = script[script.index("function scheduleListQuery"):script.index("function renderStoredSchedule")]
+        self.assertIn('params.set("id_area", area)', query_function)
+        self.assertIn('params.set("fecha_inicio", range.fecha_inicio)', query_function)
+        self.assertIn('params.set("fecha_fin", range.fecha_fin)', query_function)
+        self.assertNotIn('params.set("estado"', query_function)
+        self.assertNotIn("[data-schedule-filter='status']", query_function)
+
+    def test_panel_conflicto_usa_estructura_scroll_y_codigos_legibles(self):
+        panel = read("templates/partials/panels.html")
+        script = read("static/js/main.js")
+        css = read("static/css/styles.css")
+        conflict_panel = panel[panel.index('id="panel-conflicto"'):panel.index("</aside>", panel.index('id="panel-conflicto"'))]
+        self.assertIn("conflict-side-panel", conflict_panel)
+        self.assertIn('data-conflict-detail-card="employee" class="hidden"', conflict_panel)
+        self.assertIn('data-conflict-context-item="date" class="hidden"', conflict_panel)
+        self.assertIn('data-conflict-context-item="shift" class="hidden"', conflict_panel)
+        self.assertIn('data-conflict-context-item="area" class="hidden"', conflict_panel)
+        self.assertIn('data-conflict-context-item="role" class="hidden"', conflict_panel)
+        self.assertIn("width: min(440px, 100vw);", css)
+        self.assertIn("max-width: 100%;", css)
+        self.assertIn("height: 100dvh;", css)
+        self.assertIn("@media (max-width: 640px)", css)
+        self.assertIn("function formatConflictType", script)
+        self.assertIn('turno_sin_cubrir: "Turno sin cubrir"', script)
+        self.assertIn('REQUIREMENT_UNCOVERED: "Turno sin cubrir"', script)
+        self.assertIn('descanso_insuficiente: "Descanso insuficiente"', script)
+        self.assertIn('horas_excedidas: "Límite de horas excedido"', script)
+        self.assertIn('permiso_aprobado: "Empleado con permiso aprobado"', script)
+        self.assertIn('doble_turno: "Doble turno"', script)
+        self.assertIn('solapamiento: "Solapamiento de turnos"', script)
+        self.assertIn("function conflictOpenAttrs", script)
+        self.assertIn("function conflictListMeta", script)
+        self.assertIn('["conflict-code", code]', script)
+        self.assertIn('conflictTitle.dataset.conflictCode = rawCode;', script)
+        self.assertIn('qsa(".side-panel[aria-modal=\'true\'].is-open").length', script)
+        self.assertIn('panel.addEventListener("keydown", (event) => trapFocus(event, panel));', script)
+        render_block = script[script.index("function renderScheduleConflicts"):script.index("async function cancelSchedule")]
+        self.assertIn("formatConflictType(conflictRawCode(conflicto))", render_block)
+        self.assertIn("conflictListMeta(conflicto, index)", render_block)
+        self.assertNotIn("Sin empleado específico", render_block)
 
     def test_mi_perfil_actualiza_avatar_y_mailto(self):
         template = read("templates/empleado/mi_perfil.html")
@@ -98,6 +150,14 @@ class FrontendVisualAuditTestCase(unittest.TestCase):
         script = read("static/js/main.js")
         self.assertIn('data-date="${item.fecha}"', script)
         self.assertIn("formatDateLabel(item.fecha)", script)
+        self.assertIn("todayISO()", script)
+        self.assertNotIn("toISOString()", script[script.index("function scheduleViewFor"):script.index("async function initSchedules")])
+
+    def test_horarios_no_persisten_estado_finalizado(self):
+        service = read("services/horario_service.py")
+        model = read("models/horario.py")
+        self.assertNotIn("FINALIZADO", service)
+        self.assertNotIn("FINALIZADO", model)
 
 
 class EmployeePagesRenderTestCase(unittest.TestCase):

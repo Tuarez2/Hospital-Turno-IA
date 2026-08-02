@@ -23,7 +23,9 @@ function isGlobalDialogRoot(element) {
 }
 
 function updateBodyScrollLock() {
-  const hasBlockingLayer = qsa(".modal.is-open").length || Boolean(qs("[data-mobile-sidebar].is-open"));
+  const hasBlockingLayer = qsa(".modal.is-open").length
+    || qsa(".side-panel[aria-modal='true'].is-open").length
+    || Boolean(qs("[data-mobile-sidebar].is-open"));
   document.body.classList.toggle("overflow-hidden", hasBlockingLayer);
 }
 
@@ -118,6 +120,7 @@ function openPanel(id) {
   panel.classList.add("is-open");
   panel.setAttribute("aria-hidden", "false");
   panel.removeAttribute("inert");
+  updateBodyScrollLock();
   focusFirstElement(panel);
 }
 
@@ -126,6 +129,7 @@ function closePanel(panel) {
   panel.classList.remove("is-open");
   panel.setAttribute("aria-hidden", "true");
   panel.setAttribute("inert", "");
+  updateBodyScrollLock();
   const previousFocus = panelFocusState.get(panel);
   if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
   panelFocusState.delete(panel);
@@ -271,6 +275,7 @@ document.addEventListener("DOMContentLoaded", () => {
   qsa(".side-panel").forEach((panel) => {
     panel.setAttribute("aria-hidden", "true");
     panel.setAttribute("inert", "");
+    panel.addEventListener("keydown", (event) => trapFocus(event, panel));
   });
 
   qsa("[data-availability-cancel]").forEach((button) => {
@@ -828,7 +833,8 @@ const apiState = {
   usersFilter: { search: "", role: "", status: "" },
   requirementsVisible: 10,
   requirementsLastData: null,
-  scheduleFilters: { area: "", status: "", week: "" },
+  horarios: [],
+  scheduleFilters: { area: "", week: "", search: "", view: "vigentes" },
 };
 
 document.addEventListener("submit", (event) => {
@@ -2309,6 +2315,95 @@ function isRequirementUncovered(conflicto) {
     || String(conflicto?.tipo || "").toUpperCase() === "REQUIREMENT_UNCOVERED";
 }
 
+const conflictTypeLabels = {
+  turno_sin_cubrir: "Turno sin cubrir",
+  REQUIREMENT_UNCOVERED: "Turno sin cubrir",
+  descanso_insuficiente: "Descanso insuficiente",
+  horas_excedidas: "Límite de horas excedido",
+  permiso_aprobado: "Empleado con permiso aprobado",
+  doble_turno: "Doble turno",
+  solapamiento: "Solapamiento de turnos",
+};
+
+function formatConflictType(code) {
+  const raw = String(code || "").trim();
+  if (!raw) return "Conflicto pendiente de revisión";
+  const exactLabel = conflictTypeLabels[raw] || conflictTypeLabels[raw.toLowerCase()];
+  if (exactLabel) return exactLabel;
+  const readable = raw.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  return readable.replace(/(^|\s)(\S)/g, (_match, space, letter) => `${space}${letter.toUpperCase()}`);
+}
+
+function conflictRawCode(conflicto) {
+  return conflicto?.tipo || conflicto?.codigo || conflicto?.type || "";
+}
+
+function firstConflictValue(conflicto, keys) {
+  const detail = conflicto?.detalle || {};
+  for (const key of keys) {
+    const value = detail[key] ?? conflicto?.[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+  }
+  return "";
+}
+
+function conflictEmployeeLabel(conflicto) {
+  const label = firstConflictValue(conflicto, [
+    "empleado",
+    "empleado_nombre",
+    "nombre_empleado",
+    "colaborador",
+    "nombre_colaborador",
+  ]);
+  if (label && !normalizeText(label).includes("sin empleado")) return String(label);
+  const id = firstConflictValue(conflicto, ["id_empleado"]);
+  return id ? `Empleado #${id}` : "";
+}
+
+function conflictContext(conflicto) {
+  return {
+    date: firstConflictValue(conflicto, ["fecha"]),
+    shift: firstConflictValue(conflicto, ["turno", "turno_nombre", "nombre_turno"]),
+    area: firstConflictValue(conflicto, ["area", "area_nombre", "nombre_area"]),
+    role: firstConflictValue(conflicto, ["cargo", "cargo_nombre", "nombre_cargo"]),
+  };
+}
+
+function conflictReason(conflicto) {
+  const reason = conflicto?.descripcion || conflicto?.mensaje || conflicto?.motivo || "";
+  const type = formatConflictType(conflictRawCode(conflicto));
+  return reason && normalizeText(reason) !== normalizeText(type) ? reason : "Requiere revisión manual.";
+}
+
+function conflictOpenAttrs(conflicto) {
+  const code = conflictRawCode(conflicto);
+  const context = conflictContext(conflicto);
+  const employee = conflictEmployeeLabel(conflicto);
+  return [
+    ["conflict", formatConflictType(code)],
+    ["conflict-code", code],
+    ["employee", employee],
+    ["has-employee", employee ? "true" : "false"],
+    ["reason", conflictReason(conflicto)],
+    ["suggestion", "Revisar manualmente antes de aprobar el horario."],
+    ["date", context.date],
+    ["shift", context.shift],
+    ["area", context.area],
+    ["role", context.role],
+  ].map(([key, value]) => `data-${key}="${escapeAttr(value || "")}"`).join(" ");
+}
+
+function conflictListMeta(conflicto, index) {
+  const context = conflictContext(conflicto);
+  const items = [
+    context.date ? formatDateLabel(context.date) : "",
+    context.shift,
+    context.role,
+    context.area,
+  ].filter(Boolean);
+  return items.length ? items.join(" · ") : `Conflicto ${index + 1}`;
+}
+
 function aiConflictMessage(conflicto) {
   if (isRequirementUncovered(conflicto)) {
     const detail = conflicto.detalle || {};
@@ -2400,6 +2495,92 @@ function formatDateRange(start, end) {
   return `${start || "?"} a ${end || "?"}`;
 }
 
+const scheduleViewConfig = {
+  vigentes: { label: "Vigentes", empty: "No hay horarios vigentes." },
+  historial: { label: "Historial", empty: "No hay horarios anteriores." },
+  anulados: { label: "Anulados", empty: "No hay horarios anulados." },
+  todos: { label: "Todos", empty: "No hay horarios registrados." },
+};
+
+function normalizedScheduleStatus(item) {
+  return String(item?.estado || "").toUpperCase();
+}
+
+function scheduleIsInactive(item) {
+  return item?.activo === false || String(item?.activo).toLowerCase() === "false";
+}
+
+function scheduleViewFor(item, today = todayISO()) {
+  const status = normalizedScheduleStatus(item);
+  if (status === "CANCELADO" || scheduleIsInactive(item)) return "anulados";
+  const endDate = dateShort(item?.fecha_fin);
+  if (endDate && endDate < today) return "historial";
+  return "vigentes";
+}
+
+function scheduleMatchesView(item, view, today = todayISO()) {
+  if (view === "todos") return true;
+  return scheduleViewFor(item, today) === view;
+}
+
+function scheduleSearchText(item, today = todayISO()) {
+  return normalizeText([
+    item?.id_horario ? `#${item.id_horario}` : "",
+    item?.id_horario || "",
+    item?.nombre || "",
+    item?.area_nombre || "Sin área",
+    item?.estado || "",
+    scheduleStatusLabel(item?.estado),
+    scheduleViewFor(item, today),
+    item?.fecha_inicio || "",
+    item?.fecha_fin || "",
+  ].join(" "));
+}
+
+function scheduleMatchesSearch(item, search, today = todayISO()) {
+  const term = normalizeText(search || "").trim();
+  return !term || scheduleSearchText(item, today).includes(term);
+}
+
+function scheduleViewCounts(items, today = todayISO()) {
+  const counts = { vigentes: 0, historial: 0, anulados: 0, todos: (items || []).length };
+  (items || []).forEach((item) => {
+    const view = scheduleViewFor(item, today);
+    counts[view] = (counts[view] || 0) + 1;
+  });
+  return counts;
+}
+
+function activeScheduleView() {
+  const view = apiState.scheduleFilters.view;
+  return scheduleViewConfig[view] ? view : "vigentes";
+}
+
+function filterSchedulesForCurrentView(items, today = todayISO()) {
+  const view = activeScheduleView();
+  const search = apiState.scheduleFilters.search || "";
+  return (items || [])
+    .filter((item) => scheduleMatchesView(item, view, today))
+    .filter((item) => scheduleMatchesSearch(item, search, today));
+}
+
+function scheduleEmptyMessage(view = activeScheduleView()) {
+  return scheduleViewConfig[view]?.empty || scheduleViewConfig.vigentes.empty;
+}
+
+function renderScheduleViewControls(counts, activeView) {
+  qsa("[data-schedule-view]").forEach((button) => {
+    const view = button.dataset.scheduleView;
+    const config = scheduleViewConfig[view];
+    if (!config) return;
+    button.textContent = `${config.label} (${counts[view] ?? 0})`;
+    const selected = view === activeView;
+    button.setAttribute("aria-pressed", String(selected));
+    ["border-blue-600", "bg-blue-600", "text-white"].forEach((className) => button.classList.toggle(className, selected));
+    ["border-slate-200", "bg-white", "text-slate-700"].forEach((className) => button.classList.toggle(className, !selected));
+  });
+}
+
 async function initSchedules() {
   await loadCatalogs();
   initScheduleFilters();
@@ -2414,16 +2595,27 @@ async function initSchedules() {
   const query = scheduleListQuery();
   const data = await apiGet(`/api/horarios?${query.toString()}`);
   apiState.horarioId = null;
-  renderSchedulesList(data.horarios || []);
+  apiState.horarios = data.horarios || [];
+  renderSchedulesList(apiState.horarios);
 }
 
 function initScheduleFilters() {
   qsa("[data-schedule-filter]").forEach((input) => {
     if (input.dataset.bound === "true") return;
     input.dataset.bound = "true";
-    input.addEventListener("change", async () => {
-      apiState.scheduleFilters[input.dataset.scheduleFilter] = input.value;
-      await initSchedules();
+    const filter = input.dataset.scheduleFilter;
+    input.addEventListener(filter === "search" ? "input" : "change", async () => {
+      apiState.scheduleFilters[filter] = input.value;
+      if (filter === "search") renderSchedulesList(apiState.horarios || []);
+      else await initSchedules();
+    });
+  });
+  qsa("[data-schedule-view]").forEach((button) => {
+    if (button.dataset.bound === "true") return;
+    button.dataset.bound = "true";
+    button.addEventListener("click", () => {
+      apiState.scheduleFilters.view = button.dataset.scheduleView || "vigentes";
+      renderSchedulesList(apiState.horarios || []);
     });
   });
 }
@@ -2431,10 +2623,8 @@ function initScheduleFilters() {
 function scheduleListQuery() {
   const params = new URLSearchParams({ activo: "all" });
   const area = getValue("[data-schedule-filter='area']");
-  const status = getValue("[data-schedule-filter='status']");
   const week = getValue("[data-schedule-filter='week']");
   if (area) params.set("id_area", area);
-  if (status) params.set("estado", status);
   const range = weekToDateRange(week);
   if (range) {
     params.set("fecha_inicio", range.fecha_inicio);
@@ -2485,6 +2675,12 @@ function renderSchedulesList(items) {
   setScheduleTableHead("list");
   setVisibility(qs("[data-schedule-filters]"), true);
   setVisibility(qs("[data-conflicts-section]"), false);
+  const today = todayISO();
+  const activeView = activeScheduleView();
+  apiState.scheduleFilters.view = activeView;
+  const counts = scheduleViewCounts(items, today);
+  const visibleItems = filterSchedulesForCurrentView(items, today);
+  renderScheduleViewControls(counts, activeView);
   setScheduleHeader(
     "Horarios guardados",
     "Propuestas y horarios publicados registrados en base de datos."
@@ -2496,21 +2692,26 @@ function renderSchedulesList(items) {
     "Asignaciones",
   ]);
   setScheduleKpis([
-    items.length,
-    items.filter((item) => item.estado === "GENERADO").length,
-    items.filter((item) => item.estado === "APROBADO").length,
-    items.reduce((total, item) => total + Number(item.cantidad_asignaciones ?? item.total_detalles ?? 0), 0),
+    visibleItems.length,
+    visibleItems.filter((item) => item.estado === "GENERADO").length,
+    visibleItems.filter((item) => item.estado === "APROBADO").length,
+    visibleItems.reduce((total, item) => total + Number(item.cantidad_asignaciones ?? item.total_detalles ?? 0), 0),
   ]);
 
   const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = items.map((item) => {
+  tbody.innerHTML = visibleItems.map((item) => {
     const count = item.cantidad_asignaciones ?? item.total_detalles ?? 0;
+    const view = scheduleViewFor(item, today);
+    const canCancel = !scheduleIsInactive(item) && ["GENERADO", "APROBADO"].includes(item.estado);
     return `
       <tr>
         <td class="px-4 py-4 font-extrabold text-slate-900">#${item.id_horario}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area_nombre || "Sin área")} · ${escapeHtml(formatDateLabel(item.fecha_inicio))} a ${escapeHtml(formatDateLabel(item.fecha_fin))}</td>
-        <td class="px-4 py-4"><span class="status-pill ${scheduleStatusClass(item.estado)}">${escapeHtml(scheduleStatusLabel(item.estado))}</span></td>
+        <td class="px-4 py-4">
+          <span class="status-pill ${scheduleStatusClass(item.estado)}">${escapeHtml(scheduleStatusLabel(item.estado))}</span>
+          ${view === "historial" ? `<span class="status-pill status-info ml-2">Finalizado</span>` : ""}
+        </td>
         <td class="px-4 py-4 text-slate-600">${count}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(formatDateLabel(item.fecha_actualizacion || item.fecha_creacion))}</td>
         <td class="px-4 py-4">
@@ -2518,11 +2719,11 @@ function renderSchedulesList(items) {
             <span class="material-symbols-outlined text-[18px]">visibility</span>
             Ver detalle
           </a>
-          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
+          ${canCancel ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Aún no hay horarios generados. Genera una propuesta desde Generar horarios.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(scheduleEmptyMessage(activeView))}</td></tr>`;
 }
 
 function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles", schedule = {}, conflictos = [], metricas = {}) {
@@ -2701,11 +2902,15 @@ function renderScheduleConflicts(conflictos) {
   const list = qs("[data-conflicts-list]");
   if (!section || !list) return;
   setVisibility(section, true);
-  list.innerHTML = conflictos.map((conflicto) => `
-    <div class="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-sm font-semibold text-slate-700">${escapeHtml(conflicto.descripcion || conflicto.tipo || "Conflicto pendiente de revisión")}</p>
-      <div class="flex gap-2">
-        <button data-conflict-open data-conflict="${escapeAttr(conflicto.tipo || "Conflicto detectado")}" data-employee="${escapeAttr(conflicto.id_empleado || "Sin empleado específico")}" data-reason="${escapeAttr(conflicto.descripcion || "Requiere revisión manual.")}" data-suggestion="Revisar manualmente antes de aprobar el horario." class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
+  list.innerHTML = conflictos.map((conflicto, index) => `
+    <div class="flex flex-col gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
+        <p class="text-sm font-extrabold text-slate-800">${escapeHtml(formatConflictType(conflictRawCode(conflicto)))}</p>
+        <p class="mt-1 text-xs font-semibold text-slate-500">${escapeHtml(conflictListMeta(conflicto, index))}</p>
+        <p class="mt-2 text-sm font-semibold text-slate-600">${escapeHtml(conflictReason(conflicto))}</p>
+      </div>
+      <div class="flex gap-2 sm:shrink-0">
+        <button data-conflict-open ${conflictOpenAttrs(conflicto)} class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
         ${isRequirementUncovered(conflicto) ? `<button data-conflict-resolve ${aiConflictAttrs(conflicto)} class="rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-bold text-blue-700" type="button">Resolver</button>` : ""}
       </div>
     </div>
@@ -3281,10 +3486,33 @@ function showAssignmentDetail(button) {
 }
 
 function showConflictDetail(button) {
-  setText("[data-conflict-detail='conflict']", button.dataset.conflict);
-  setText("[data-conflict-detail='employee']", button.dataset.employee);
-  setText("[data-conflict-detail='reason']", button.dataset.reason);
-  setText("[data-conflict-detail='suggestion']", button.dataset.suggestion);
+  const rawCode = button.dataset.conflictCode || button.dataset.conflict || "";
+  const conflictLabel = formatConflictType(rawCode);
+  const reason = button.dataset.reason && normalizeText(button.dataset.reason) !== normalizeText(conflictLabel)
+    ? button.dataset.reason
+    : "Requiere revisión manual.";
+  const conflictTitle = qs("[data-conflict-detail='conflict']");
+  if (conflictTitle) {
+    conflictTitle.textContent = conflictLabel;
+    conflictTitle.dataset.conflictCode = rawCode;
+  }
+  const employee = button.dataset.employee || "";
+  const hasEmployee = button.dataset.hasEmployee === "true" && employee.trim() !== "";
+  setVisibility(qs("[data-conflict-detail-card='employee']"), hasEmployee);
+  if (hasEmployee) setText("[data-conflict-detail='employee']", employee);
+  setText("[data-conflict-detail='reason']", reason);
+  setText("[data-conflict-detail='suggestion']", button.dataset.suggestion || "Revisar manualmente antes de aprobar el horario.");
+  [
+    ["date", button.dataset.date ? formatDateLabel(button.dataset.date) : ""],
+    ["shift", button.dataset.shift],
+    ["area", button.dataset.area],
+    ["role", button.dataset.role],
+  ].forEach(([key, value]) => {
+    setVisibility(qs(`[data-conflict-context-item='${key}']`), Boolean(value));
+    setText(`[data-conflict-detail='${key}']`, value || "");
+  });
+  const body = qs("[data-conflict-panel-body]");
+  if (body) body.scrollTop = 0;
   openPanel("panel-conflicto");
 }
 
