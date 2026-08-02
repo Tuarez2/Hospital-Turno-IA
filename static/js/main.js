@@ -15,6 +15,7 @@ const globalDialogs = {
   prompt: null,
   active: null,
 };
+const modalFocusState = new WeakMap();
 
 // Utilidades visuales transversales usadas por todas las pantallas.
 function showToast(message = "Operación completada correctamente.", type = "success") {
@@ -48,7 +49,13 @@ async function openModal(id) {
   if (!modal) return;
   if (!(await closeAllModals())) return;
   modal.dataset.dirty = "false";
+   prepareModalAccessibility(modal);
   modal.classList.add("is-open");
+  modal.setAttribute("aria-hidden", "false");
+  modal.removeAttribute("inert");
+  modalFocusState.set(modal, document.activeElement);
+  document.body.classList.add("overflow-hidden");
+  focusFirstElement(modal);
 }
 
 async function closeModal(modal, options = {}) {
@@ -66,11 +73,17 @@ async function closeModal(modal, options = {}) {
     if (!discard) return false;
   }
   target.classList.remove("is-open");
+  target.setAttribute("aria-hidden", "true");
+  target.setAttribute("inert", "");
   target.dataset.dirty = "false";
   qsa(".loader", target).forEach((loader) => {
     const button = loader.closest("button");
     if (button) setLoading(button, false);
   });
+  if (!qsa(".modal.is-open").length) document.body.classList.remove("overflow-hidden");
+  const previousFocus = modalFocusState.get(target);
+  if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+  modalFocusState.delete(target);
   return true;
 }
 
@@ -91,10 +104,15 @@ function openPanel(id) {
   if (!panel) return;
   closeAllPanels();
   panel.classList.add("is-open");
+  panel.setAttribute("aria-hidden", "false");
+  panel.removeAttribute("inert");
 }
 
 function closePanel(panel) {
-  if (panel) panel.classList.remove("is-open");
+  if (!panel) return;
+  panel.classList.remove("is-open");
+  panel.setAttribute("aria-hidden", "true");
+  panel.setAttribute("inert", "");
 }
 
 function closeAllPanels() {
@@ -137,9 +155,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   qsa(".modal").forEach((modal) => {
+    modal.setAttribute("aria-hidden", "true");
+    modal.setAttribute("inert", "");
     modal.addEventListener("click", async (event) => {
       if (event.target === modal) await closeModal(modal, { trigger: document.activeElement });
     });
+    modal.addEventListener("keydown", (event) => trapFocus(event, modal));
     modal.addEventListener("input", (event) => {
       if (event.target.matches("input, select, textarea")) modal.dataset.dirty = "true";
     });
@@ -190,12 +211,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const openMobileSidebar = () => {
     if (!mobileSidebar) return;
     mobileSidebar.classList.add("is-open");
+    mobileSidebar.setAttribute("aria-hidden", "false");
+    mobileSidebar.removeAttribute("inert");
     if (mobileBackdrop) mobileBackdrop.classList.remove("hidden");
     document.body.classList.add("overflow-hidden");
   };
   const closeMobileSidebar = () => {
     if (!mobileSidebar) return;
     mobileSidebar.classList.remove("is-open");
+    mobileSidebar.setAttribute("aria-hidden", "true");
+    mobileSidebar.setAttribute("inert", "");
     if (mobileBackdrop) mobileBackdrop.classList.add("hidden");
     document.body.classList.remove("overflow-hidden");
   };
@@ -208,6 +233,14 @@ document.addEventListener("DOMContentLoaded", () => {
   if (mobileBackdrop) {
     mobileBackdrop.addEventListener("click", closeMobileSidebar);
   }
+  if (mobileSidebar) {
+    mobileSidebar.setAttribute("aria-hidden", "true");
+    mobileSidebar.setAttribute("inert", "");
+  }
+  qsa(".side-panel").forEach((panel) => {
+    panel.setAttribute("aria-hidden", "true");
+    panel.setAttribute("inert", "");
+  });
 
   qsa("[data-availability-cancel]").forEach((button) => {
     button.addEventListener("click", resetAvailabilityForm);
@@ -244,6 +277,48 @@ function initGlobalDialogs() {
     close: qs("[data-dialog-prompt-close]"),
     toggle: qs("[data-dialog-prompt-toggle]"),
   };
+}
+
+function prepareModalAccessibility(modal) {
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild;
+  if (!dialog) return;
+  if (!dialog.getAttribute("role")) dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  if (!dialog.getAttribute("tabindex")) dialog.setAttribute("tabindex", "-1");
+  if (!dialog.getAttribute("aria-labelledby")) {
+    const title = qs("h1, h2, h3", dialog);
+    if (title) {
+      if (!title.id) title.id = `dialog-title-${modal.id || Math.random().toString(36).slice(2, 8)}`;
+      dialog.setAttribute("aria-labelledby", title.id);
+    }
+  }
+}
+
+function focusFirstElement(modal) {
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild || modal;
+  const focusable = getFocusableElements(dialog);
+  (focusable[0] || dialog).focus?.();
+}
+
+function getFocusableElements(scope) {
+  return qsa("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])", scope)
+    .filter((element) => !element.disabled && !element.hasAttribute("inert"));
+}
+
+function trapFocus(event, modal) {
+  if (event.key !== "Tab") return;
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild || modal;
+  const focusable = getFocusableElements(dialog);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 function openConfirmDialog({ title, message, confirmText, cancelText, variant = "normal", trigger = null }) {
@@ -619,7 +694,7 @@ function fillShiftModal(data) {
 function fillAvailabilityForm(data, mode) {
   setText("[data-availability-title]", mode === "edit" ? "Editar disponibilidad" : "Nuevo registro");
   setValue("[data-availability-field='employee']", data.employee);
-  setValue("[data-availability-field='day']", data.day);
+  setValue("[data-availability-field='date']", data.date);
   setValue("[data-availability-field='shift']", data.shift);
   setValue("[data-availability-field='status']", data.status);
   setValue("[data-availability-field='note']", data.note);
@@ -634,7 +709,7 @@ function fillAvailabilityForm(data, mode) {
 function resetAvailabilityForm() {
   fillAvailabilityForm({
     employee: "",
-    day: "Lunes",
+    date: todayISO(),
     shift: "",
     status: "Disponible",
     note: "",
@@ -646,9 +721,7 @@ function fillPreferenceForm(data, mode) {
   setValue("[data-preference-field='employee']", data.employee);
   setValue("[data-preference-field='type']", data.type);
   setValue("[data-preference-field='shift']", data.shift);
-  setValue("[data-preference-field='day']", data.day);
   setValue("[data-preference-field='priority']", data.priority);
-  setValue("[data-preference-field='note']", data.note);
   const save = qs("[data-preference-save]");
   if (save) {
     save.dataset.mode = mode;
@@ -660,11 +733,9 @@ function fillPreferenceForm(data, mode) {
 function resetPreferenceForm() {
   fillPreferenceForm({
     employee: "",
-    type: "Preferencia de turno",
+    type: "Preferir turno",
     shift: "",
-    day: "Lunes",
     priority: "Alta",
-    note: "",
   }, "add");
 }
 
@@ -822,7 +893,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   const trigger = event.target.closest("[data-modal-target]");
   if (!trigger) return;
   const page = document.body.dataset.page;
@@ -841,7 +912,7 @@ document.addEventListener("click", (event) => {
     setValue("[data-requirement-field='shift']", "");
     setValue("[data-requirement-field='minimum']", "1");
   }
-  openModal(trigger.dataset.modalTarget);
+  await openModal(trigger.dataset.modalTarget);
 });
 
 async function loadCatalogs() {
@@ -1092,7 +1163,7 @@ async function saveUser(button) {
   setLoading(button, true, "Guardando borrador...");
   try {
     await apiPost("/api/usuarios", payload);
-    closeModal(qs("#modal-usuario"), { force: true });
+    await closeModal(qs("#modal-usuario"), { force: true });
     showToast("Usuario creado correctamente.");
     await initUsers();
   } finally {
@@ -1100,12 +1171,12 @@ async function saveUser(button) {
   }
 }
 
-function openUserResetModal(button) {
+async function openUserResetModal(button) {
   const saveButton = qs("[data-user-reset-save]");
   if (saveButton) saveButton.dataset.id = button.dataset.id;
   setValue("[data-user-reset-field='password']", "");
   setText("[data-user-reset-label]", `Nueva contraseña para ${button.dataset.name || "usuario"}.`);
-  openModal("modal-reset-password");
+  await openModal("modal-reset-password");
 }
 
 async function resetUserPassword(button) {
@@ -1120,7 +1191,7 @@ async function resetUserPassword(button) {
     await apiPatch(`/api/usuarios/${id}/reset-password`, {
       nueva_password: nuevaPassword,
     });
-    closeModal(qs("#modal-reset-password"), { force: true });
+    await closeModal(qs("#modal-reset-password"), { force: true });
     showToast("Contraseña actualizada correctamente.");
   } finally {
     setLoading(button, false);
@@ -1212,7 +1283,7 @@ async function saveArea(button) {
       showToast("Área registrada correctamente.");
     }
     apiState.areaEditId = null;
-    closeModal(qs("#modal-area"), { force: true });
+    await closeModal(qs("#modal-area"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -1242,7 +1313,7 @@ async function saveCargo(button) {
       }
       showToast("Cargo registrado correctamente.");
     }
-    closeModal(qs("#modal-cargo"), { force: true });
+    await closeModal(qs("#modal-cargo"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -1326,7 +1397,7 @@ async function saveTurno(button) {
       }
       showToast("Turno registrado correctamente.");
     }
-    closeModal(qs("#modal-turno-catalogo"), { force: true });
+    await closeModal(qs("#modal-turno-catalogo"), { force: true });
     await initTurnos();
   } finally {
     setLoading(button, false);
@@ -1410,7 +1481,7 @@ async function saveEmployee(button) {
         confirm_password: getValue("[data-employee-field='confirmPassword']"),
       });
     }
-    closeModal(qs("#modal-empleado"), { force: true });
+    await closeModal(qs("#modal-empleado"), { force: true });
     showToast(id ? "Empleado actualizado correctamente." : "Empleado registrado correctamente.");
     await initEmployees();
   } finally {
@@ -1420,6 +1491,7 @@ async function saveEmployee(button) {
 
 async function initAvailability() {
   await loadCatalogs();
+  if (!getValue("[data-availability-field='date']")) resetAvailabilityForm();
   const data = await apiGet("/api/disponibilidades");
   renderAvailability(data.disponibilidades || []);
 }
@@ -1438,11 +1510,11 @@ function renderAvailability(items) {
     const name = empleado ? `${empleado.nombres} ${empleado.apellidos}` : "Empleado";
     return `
       <div data-card data-id="${item.id_disponibilidad}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
-        <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="text-sm text-slate-500">${dayName(item.fecha)} · ${escapeHtml(turno?.nombre || "")}</p></div>
+        <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="text-sm text-slate-500">${escapeHtml(formatDateLabel(item.fecha))} · ${escapeHtml(turno?.nombre || "")}</p></div>
         <div class="flex items-center gap-2">
-          <span data-status-pill class="status-pill ${item.disponible ? "status-active" : "status-danger"}">${item.disponible ? "Activo" : "Inactivo"}</span>
-          <button data-availability-edit data-id="${item.id_disponibilidad}" data-employee="${item.id_empleado}" data-day="${dayName(item.fecha)}" data-shift="${item.id_turno}" data-status="${item.disponible ? "Disponible" : "No disponible"}" data-note="${escapeAttr(item.motivo || "")}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-          <button data-toggle-status data-entity="disponibilidad" data-id="${item.id_disponibilidad}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">delete</span></button>
+          <span data-status-pill class="status-pill ${item.disponible ? "status-active" : "status-danger"}">${item.disponible ? "Disponible" : "No disponible"}</span>
+          <button data-availability-edit data-id="${item.id_disponibilidad}" data-employee="${item.id_empleado}" data-date="${item.fecha}" data-shift="${item.id_turno}" data-status="${item.disponible ? "Disponible" : "No disponible"}" data-note="${escapeAttr(item.motivo || "")}" class="table-action bg-white" type="button" aria-label="Editar disponibilidad"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status data-entity="disponibilidad" data-id="${item.id_disponibilidad}" class="table-action bg-white" type="button" aria-label="Eliminar disponibilidad"><span class="material-symbols-outlined text-[20px]">delete</span></button>
         </div>
       </div>
     `;
@@ -1453,7 +1525,7 @@ async function saveAvailability(button) {
   setLoading(button, true, "Guardando...");
   const payload = {
     id_empleado: numberValue("[data-availability-field='employee']"),
-    fecha: nextDayISO(getValue("[data-availability-field='day']")),
+    fecha: getValue("[data-availability-field='date']"),
     id_turno: numberValue("[data-availability-field='shift']"),
     disponible: getValue("[data-availability-field='status']") === "Disponible",
     motivo: getValue("[data-availability-field='note']"),
@@ -1471,6 +1543,7 @@ async function saveAvailability(button) {
 
 async function initPreferences() {
   await loadCatalogs();
+  if (!getValue("[data-preference-field='type']")) resetPreferenceForm();
   const data = await apiGet("/api/preferencias-turno?activo=all");
   renderPreferences(data.preferencias || []);
 }
@@ -1493,8 +1566,8 @@ function renderPreferences(items) {
         <div class="flex items-start justify-between gap-3">
           <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="mt-1 text-sm text-slate-500">${escapeHtml(detail)}</p></div>
           <div class="flex gap-2">
-            <button data-preference-edit data-id="${item.id_preferencia}" data-employee="${item.id_empleado}" data-type="${item.tipo_preferencia}" data-shift="${item.id_turno}" data-priority="${item.peso}" data-note="${escapeAttr(detail)}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-            <button data-toggle-status data-entity="preferencia" data-id="${item.id_preferencia}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
+            <button data-preference-edit data-id="${item.id_preferencia}" data-employee="${item.id_empleado}" data-type="${item.tipo_preferencia}" data-shift="${item.id_turno}" data-priority="${item.peso}" class="table-action bg-slate-50" type="button" aria-label="Editar preferencia"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status data-entity="preferencia" data-id="${item.id_preferencia}" class="table-action bg-slate-50" type="button" aria-label="Cambiar estado de preferencia"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
           </div>
         </div>
         ${statusPill(item.activo, "mt-3")}
@@ -1655,7 +1728,7 @@ async function saveRequirement(button) {
     if (apiState.requerimientoEditId) await apiPut(`/api/requerimientos/${apiState.requerimientoEditId}`, payload);
     else await apiPost("/api/requerimientos", payload);
     apiState.requerimientoEditId = null;
-    closeModal(qs("#modal-requerimiento"), { force: true });
+    await closeModal(qs("#modal-requerimiento"), { force: true });
     showToast("Registro guardado correctamente");
     await initRequirements();
   } finally {
@@ -1705,7 +1778,7 @@ async function showPermissionDetail(button) {
   setText("[data-permission-detail='status']", titleCase(permiso.estado || "PENDIENTE"));
   setText("[data-permission-detail='reason']", permiso.motivo || "Sin motivo registrado.");
   setText("[data-permission-detail='resolution']", permiso.observaciones || "Sin observación/resolución registrada.");
-  openModal("modal-permiso-detalle");
+  await openModal("modal-permiso-detalle");
 }
 
 async function changePermissionStatus(button) {
@@ -1727,7 +1800,7 @@ async function savePermission(button) {
       motivo: getValue("[data-permission-field='reason']"),
       estado: getValue("[data-permission-field='status']") || "PENDIENTE",
     });
-    closeModal(qs("#modal-permiso-admin"), { force: true });
+    await closeModal(qs("#modal-permiso-admin"), { force: true });
     showToast("Solicitud de permiso registrada correctamente.");
     await initPermissions();
   } finally {
@@ -2319,6 +2392,12 @@ function renderStoredSchedule(data) {
   const empleadosAsignados = new Set(
     asignaciones.map((item) => item.id_empleado).filter(Boolean)
   ).size;
+  setScheduleKpiLabels([
+    "Estado",
+    "Cobertura",
+    "Conflictos",
+    "Empleados",
+  ]);
   setScheduleKpis([
     data.estado || "GENERADO",
     metricas.cobertura_porcentaje !== undefined ? `${metricas.cobertura_porcentaje}%` : "No calculada",
@@ -2351,6 +2430,12 @@ function renderSchedulesList(items) {
     "Horarios guardados",
     "Propuestas y horarios publicados registrados en base de datos."
   );
+  setScheduleKpiLabels([
+    "Horarios",
+    "Propuestas",
+    "Aprobados",
+    "Asignaciones",
+  ]);
   setScheduleKpis([
     items.length,
     items.filter((item) => item.estado === "GENERADO").length,
@@ -2622,7 +2707,7 @@ async function resolveConflict(button) {
   );
   setText("[data-conflict-resolve-detail='motivo']", button.dataset.motivo || "Requerimiento sin cubrir.");
   renderConflictCandidates(elegibles, bloqueados);
-  openModal("modal-resolver-conflicto");
+  await openModal("modal-resolver-conflicto");
 }
 
 function renderConflictCandidates(elegibles, bloqueados) {
@@ -2679,7 +2764,7 @@ async function assignConflictCandidate(button) {
     });
     await apiPost(`/api/horarios/${resolution.idHorario}/resolver-conflicto`, payload);
     apiState.conflictResolution = null;
-    closeModal(qs("#modal-resolver-conflicto"), { force: true });
+    await closeModal(qs("#modal-resolver-conflicto"), { force: true });
     showToast("Conflicto resuelto correctamente.");
     await initSchedules();
   } finally {
@@ -2797,7 +2882,7 @@ async function saveScheduleDraft(button) {
   try {
     if (approving) await apiPut(`/api/horarios/${apiState.horarioId}`, { estado: "APROBADO" });
     else await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
-    closeModal(qs("#modal-guardar-horario"), { force: true });
+    await closeModal(qs("#modal-guardar-horario"), { force: true });
     showToast(approving ? "Horario aprobado y disponible para los empleados." : "Horario guardado como borrador correctamente.");
     await initSchedules();
   } finally {
@@ -2810,7 +2895,7 @@ async function discardScheduleDraft(button) {
   setLoading(button, true, "Descartando...");
   try {
     await apiPatch(`/api/horarios/${apiState.horarioId}/descartar`, {});
-    closeModal(qs("#modal-descartar-borrador"), { force: true });
+    await closeModal(qs("#modal-descartar-borrador"), { force: true });
     showToast("Borrador descartado correctamente");
     await initSchedules();
   } finally {
@@ -2848,6 +2933,7 @@ async function initMyProfile() {
   if (!data || !data.id_empleado) return;
   setText("article.soft-card h2", data.nombre_completo);
   setText("article.soft-card h2 + p", `${data.rol || "Empleado"} · ${data.cargo?.nombre || ""}`);
+  setText("[data-profile-avatar]", initialsFromText(data.nombre_completo || data.usuario?.nombre_usuario || "Empleado"));
   const cards = qsa("article.soft-card .rounded-xl.border");
   const values = [
     data.cargo?.nombre || "",
@@ -2861,9 +2947,17 @@ async function initMyProfile() {
     const value = qs("p.mt-1, a.mt-1", card);
     if (value) value.textContent = values[index];
   });
+  const profileMail = qs("[data-profile-contact-mail]");
+  if (profileMail) profileMail.href = data.usuario?.correo ? `mailto:${data.usuario.correo}` : "#";
   const accessCards = qsa("aside .rounded-xl.border");
   if (accessCards[0]) qs("p.mt-1", accessCards[0]).textContent = data.usuario?.nombre_usuario || "";
-  if (accessCards[1]) qs("a.mt-1", accessCards[1]).textContent = data.usuario?.correo || "";
+  if (accessCards[1]) {
+    const accessMail = qs("a.mt-1", accessCards[1]);
+    if (accessMail) {
+      accessMail.textContent = data.usuario?.correo || "";
+      accessMail.href = data.usuario?.correo ? `mailto:${data.usuario.correo}` : "#";
+    }
+  }
 }
 
 async function savePassword(button) {
@@ -2882,7 +2976,7 @@ async function savePassword(button) {
       confirm_password: confirm,
     });
     qsa("[data-password-field]").forEach((input) => { input.value = ""; });
-    closeModal(qs("#modal-cambiar-password"), { force: true });
+    await closeModal(qs("#modal-cambiar-password"), { force: true });
     showToast("Contraseña actualizada correctamente.");
   } finally {
     setLoading(button, false);
@@ -2918,7 +3012,7 @@ async function saveMyPermission(button) {
       fecha_fin: getValue("[data-my-permission-field='end']"),
       motivo: getValue("[data-my-permission-field='reason']"),
     });
-    closeModal(qs("#modal-mi-permiso"), { force: true });
+    await closeModal(qs("#modal-mi-permiso"), { force: true });
     showToast("Solicitud enviada correctamente. Queda pendiente de revisión.");
     await initMyPermissions();
   } finally {
@@ -2957,7 +3051,7 @@ function editAvailability(button) {
   apiState.disponibilidadEditId = button.dataset.id;
   fillAvailabilityForm({
     employee: button.dataset.employee,
-    day: button.dataset.day,
+    date: button.dataset.date,
     shift: button.dataset.shift,
     status: button.dataset.status,
     note: button.dataset.note,
@@ -2968,22 +3062,20 @@ function editPreference(button) {
   apiState.preferenciaEditId = button.dataset.id;
   fillPreferenceForm({
     employee: button.dataset.employee,
-    type: button.dataset.type === "EVITAR" ? "Evitar turno" : "Preferencia de turno",
+    type: button.dataset.type === "EVITAR" ? "Evitar turno" : "Preferir turno",
     shift: button.dataset.shift,
-    day: "No aplica",
     priority: String(button.dataset.priority || "1"),
-    note: button.dataset.note,
   }, "edit");
 }
 
-function editRequirement(button) {
+async function editRequirement(button) {
   apiState.requerimientoEditId = button.dataset.id;
   setText("[data-requirement-title]", "Editar requerimiento");
   setValue("[data-requirement-field='area']", button.dataset.area);
   setValue("[data-requirement-field='cargo']", button.dataset.cargo);
   setValue("[data-requirement-field='shift']", button.dataset.shift);
   setValue("[data-requirement-field='minimum']", button.dataset.minimum);
-  openModal("modal-requerimiento");
+  await openModal("modal-requerimiento");
 }
 
 function showCargoDetail(button) {
@@ -3007,9 +3099,9 @@ function showAreaDetail(button) {
   openPanel("panel-area-detalle");
 }
 
-function editArea(button) {
+async function editArea(button) {
   prepareAreaModal(button);
-  openModal("modal-area");
+  await openModal("modal-area");
 }
 
 function switchCatalogTab(tab) {
@@ -3282,10 +3374,12 @@ function statusMessage(entity, active, id) {
     area: "Área",
     empleado: "Empleado",
     turno: "Turno",
+    disponibilidad: "Disponibilidad",
     preferencia: "Preferencia",
     requerimiento: "Requerimiento",
   };
   const label = labels[entity] || "Registro";
+  if (entity === "disponibilidad") return "Disponibilidad eliminada correctamente.";
   if (entity === "turno") {
     const row = qs(`[data-entity='turno'][data-id='${CSS.escape(String(id || ""))}']`);
     const name = qs("h2", row)?.textContent || "";
@@ -3310,10 +3404,22 @@ function clearInitialData(page) {
   }
 }
 
+function setScheduleKpiLabels(labels) {
+  qsa("[data-schedule-kpi-label]").forEach((element, index) => {
+    if (labels[index] !== undefined) element.textContent = labels[index];
+  });
+}
+
 function setKpis(values) {
   qsa("main > section:first-child .text-2xl, main > section:first-child .text-3xl").forEach((element, index) => {
     if (values[index] !== undefined) element.textContent = values[index];
   });
+}
+
+function initialsFromText(value) {
+  const parts = String(value || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "EM";
+  return parts.slice(0, 2).map((item) => item[0]?.toUpperCase() || "").join("") || "EM";
 }
 
 function byId(items, key, id) {

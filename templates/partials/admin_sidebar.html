@@ -2,6 +2,7 @@
 {% set admin_items = [
   ("dashboard", "Dashboard", "dashboard", url_for("frontend.dashboard")),
   ("empleados", "Empleados", "groups", url_for("frontend.empleados")),
+  ("usuarios", "Usuarios", "manage_accounts", url_for("frontend.usuarios")) if current_user.is_authenticated and current_user.rol and current_user.rol.nombre == "Administrador" else none,
   ("cargos", "Cargos", "badge", url_for("frontend.cargos")),
   ("turnos", "Turnos", "schedule", url_for("frontend.turnos")),
   ("disponibilidad", "Disponibilidad", "event_available", url_for("frontend.disponibilidad")),
@@ -25,7 +26,7 @@
     <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-4 pb-3">
       {% for item in admin_items if item %}
       {% set key, label, icon, href = item %}
-      <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+      <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}" {% if active_page == key %}aria-current="page"{% endif %}>
         <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
         <span>{{ label }}</span>
       </a>
@@ -55,14 +56,14 @@
       </div>
       <p class="font-extrabold text-slate-900">OptiShift AI</p>
     </div>
-    <button data-mobile-close class="table-action" type="button">
+    <button data-mobile-close class="table-action" type="button" aria-label="Cerrar navegación">
       <span class="material-symbols-outlined">close</span>
     </button>
   </div>
   <nav class="space-y-1 px-4">
     {% for item in admin_items if item %}
     {% set key, label, icon, href = item %}
-    <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+    <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}" {% if active_page == key %}aria-current="page"{% endif %}>
       <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
       <span>{{ label }}</span>
     </a>

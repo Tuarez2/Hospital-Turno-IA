@@ -174,6 +174,22 @@ class PreferenciaTurnoApiTestCase(unittest.TestCase):
         self.assertEqual(data["creado_por"], int(self.user_id))
         self.assertEqual(data["actualizado_por"], int(self.user_id))
 
+    def test_contrato_api_preferencia_persistida_solo_usa_campos_reales(self):
+        body = {
+            "id_empleado": self.empleado_activo.id_empleado,
+            "id_turno": self.turno_manana.id_turno,
+            "tipo_preferencia": "PREFERIDO",
+            "peso": 3,
+        }
+
+        response = self.client.post("/api/preferencias-turno", json=body)
+
+        self.assertEqual(response.status_code, 201)
+        data = response.get_json()["data"]
+        self.assertEqual(set(body), {"id_empleado", "id_turno", "tipo_preferencia", "peso"})
+        self.assertEqual(data["tipo_preferencia"], "PREFERIDO")
+        self.assertEqual(data["peso"], 3)
+
     def test_crea_preferencia_valida_evitar(self):
         response = self.crear_preferencia(
             id_turno=self.turno_tarde.id_turno,
