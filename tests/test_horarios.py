@@ -1,8 +1,17 @@
+"""Pruebas API del módulo de horarios.
+
+Este módulo pertenece a la capa de pruebas. Cubre cabeceras, detalles,
+duplicados, filtros y baja lógica de horarios.
+"""
+
+import json
 import os
 import sys
 import unittest
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
+
+from sqlalchemy import text
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -13,7 +22,9 @@ from models.cargo import Cargo
 from models.empleado import Empleado
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
+from models.requerimiento_turno import RequerimientoTurno
 from models.rol import Rol
+from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
 from models.usuario import Usuario
 
@@ -67,6 +78,30 @@ class HorarioApiTestCase(unittest.TestCase):
             cruza_medianoche=False,
             activo=True,
         )
+        self.turno_tarde = Turno(
+            nombre="Tarde",
+            hora_inicio=time(14),
+            hora_fin=time(22),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        self.turno_diez_horas_descanso = Turno(
+            nombre="Diurno 08",
+            hora_inicio=time(8),
+            hora_fin=time(16),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
+        self.turno_catorce_horas_descanso = Turno(
+            nombre="Diurno 12",
+            hora_inicio=time(12),
+            hora_fin=time(20),
+            duracion_horas=Decimal("8.00"),
+            cruza_medianoche=False,
+            activo=True,
+        )
         db.session.add_all(
             [
                 rol,
@@ -78,6 +113,9 @@ class HorarioApiTestCase(unittest.TestCase):
                 self.otra_area,
                 self.empleado,
                 self.turno,
+                self.turno_tarde,
+                self.turno_diez_horas_descanso,
+                self.turno_catorce_horas_descanso,
             ]
         )
         db.session.commit()
@@ -125,6 +163,47 @@ class HorarioApiTestCase(unittest.TestCase):
         return self.client.post(
             f"/api/horarios/{id_horario}/detalles", json=body
         )
+
+    def _permiso_aprobado(
+        self,
+        *,
+        fecha_inicio=date(2026, 7, 1),
+        fecha_fin=date(2026, 7, 1),
+    ):
+        permiso = SolicitudPermiso(
+            id_empleado=self.empleado.id_empleado,
+            tipo="Permiso personal",
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            motivo="Prueba",
+            estado="APROBADO",
+        )
+        db.session.add(permiso)
+        db.session.commit()
+        return permiso
+
+    def _guardar_reglas_horario(self, id_horario, descanso_minimo_horas=None, legacy=False):
+        horario = db.session.get(Horario, id_horario)
+        payload = {"metricas": {"cobertura_porcentaje": 100}, "conflictos": []}
+        if not legacy:
+            payload["reglas"] = {"descanso_minimo_horas": descanso_minimo_horas}
+        horario.penalizaciones = json.dumps(payload)
+        db.session.commit()
+        return horario
+
+    def _crear_requerimiento_fecha(self, fecha, turno):
+        requerimiento = RequerimientoTurno(
+            fecha=fecha,
+            id_turno=turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+            tipo_requerimiento="FECHA",
+        )
+        db.session.add(requerimiento)
+        db.session.commit()
+        return requerimiento
 
     def test_crear_horario_valido(self):
         response = self.crear_horario()
@@ -241,6 +320,24 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertFalse(response.get_json()["data"]["existe"])
         self.assertIsNone(response.get_json()["data"]["horario"])
 
+    def test_consultar_horario_existente_detecta_solapamiento_parcial(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.get(
+            "/api/horarios/existente"
+            f"?id_area={self.area.id_area}"
+            "&fecha_inicio=2026-07-05"
+            "&fecha_fin=2026-07-11"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertTrue(data["existe"])
+        self.assertEqual(data["horario"]["id_horario"], creado["id_horario"])
+
     def test_obtener_horario_por_id(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.get(f"/api/horarios/{creado['id_horario']}")
@@ -292,6 +389,72 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertEqual(data["estado"], "APROBADO")
         self.assertEqual(data["fitness_score"], 95.5)
 
+    def test_actualizar_horario_no_se_detecta_a_si_mismo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{creado['id_horario']}",
+            json={
+                "nombre": "Horario mismo rango",
+                "fecha_inicio": "2026-07-01",
+                "fecha_fin": "2026-07-07",
+                "estado": "GENERADO",
+                "id_area": self.area.id_area,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["id_horario"], creado["id_horario"])
+
+    def test_actualizar_horario_rechaza_solapamiento_con_otro(self):
+        primero = self.crear_horario(
+            nombre="Horario 1",
+            fecha_inicio="2026-07-01",
+            fecha_fin="2026-07-07",
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        segundo = self.crear_horario(
+            nombre="Horario 2",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{segundo['id_horario']}",
+            json={
+                "nombre": "Horario 2",
+                "fecha_inicio": "2026-07-05",
+                "fecha_fin": "2026-07-11",
+                "estado": "GENERADO",
+                "id_area": self.area.id_area,
+            },
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(
+            response.get_json()["data"]["id_horario_existente"],
+            primero["id_horario"],
+        )
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_actualizar_horario_no_permite_publicado(self):
+        creado = self.crear_horario().get_json()["data"]
+
+        response = self.client.put(
+            f"/api/horarios/{creado['id_horario']}",
+            json={"estado": "PUBLICADO"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "INVALID_STATUS")
+
     def test_desactivar_horario_con_baja_logica(self):
         creado = self.crear_horario().get_json()["data"]
         response = self.client.patch(f"/api/horarios/{creado['id_horario']}/desactivar")
@@ -299,6 +462,130 @@ class HorarioApiTestCase(unittest.TestCase):
         self.assertFalse(response.get_json()["data"]["activo"])
         self.assertIsNotNone(db.session.get(Horario, creado["id_horario"]))
         self.assertEqual(self.client.get("/api/horarios").get_json()["data"]["total"], 0)
+
+    def test_misma_area_y_solapamiento_parcial_se_rechaza(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Solapado parcial",
+            fecha_inicio="2026-07-05",
+            fecha_fin="2026-07-11",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_misma_area_y_rango_identico_se_rechaza(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.crear_horario(
+            nombre="Rango idéntico",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(
+            response.get_json()["data"]["id_horario_existente"],
+            creado["id_horario"],
+        )
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_misma_area_y_rango_contiguo_se_permite(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Semana siguiente",
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_areas_diferentes_mismo_rango_se_permite(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+
+        response = self.crear_horario(
+            nombre="Otra área",
+            estado="BORRADOR",
+            id_area=self.otra_area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_horario_cancelado_no_bloquea_nuevo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{creado['id_horario']}/cancelar")
+
+        response = self.crear_horario(
+            nombre="Nuevo tras cancelación",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_horario_inactivo_no_bloquea_nuevo(self):
+        creado = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{creado['id_horario']}/desactivar")
+
+        response = self.crear_horario(
+            nombre="Nuevo tras baja lógica",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_publicado_legacy_activo_si_bloquea(self):
+        legacy = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        db.session.execute(text("PRAGMA ignore_check_constraints = 1"))
+        db.session.execute(
+            text(
+                "UPDATE horarios SET estado = 'PUBLICADO' WHERE id_horario = :id_horario"
+            ),
+            {"id_horario": legacy["id_horario"]},
+        )
+        db.session.commit()
+        db.session.execute(text("PRAGMA ignore_check_constraints = 0"))
+
+        response = self.crear_horario(
+            nombre="Nuevo rango legado",
+            fecha_inicio="2026-07-05",
+            fecha_fin="2026-07-11",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
 
     def test_agregar_detalle_valido(self):
         horario = self.crear_horario().get_json()["data"]
@@ -361,6 +648,391 @@ class HorarioApiTestCase(unittest.TestCase):
         response = self.crear_detalle(horario["id_horario"])
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.get_json()["error_code"], "HORARIO_DETALLE_ALREADY_EXISTS")
+
+    def test_rechaza_detalle_con_permiso_aprobado(self):
+        horario = self.crear_horario().get_json()["data"]
+        self._permiso_aprobado()
+
+        response = self.crear_detalle(horario["id_horario"])
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("permiso aprobado", response.get_json()["message"])
+
+    def test_rechaza_detalle_con_segundo_turno_mismo_dia(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.assertEqual(self.crear_detalle(horario["id_horario"]).status_code, 201)
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            id_turno=self.turno_tarde.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("doble turno mismo día", response.get_json()["message"])
+
+    def test_rechaza_detalle_con_descanso_insuficiente(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_descanso_guardado_de_8_horas_permite_asignacion_manual_con_10_horas(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=8)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_diez_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_descanso_guardado_de_16_horas_rechaza_asignacion_manual_con_14_horas(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_catorce_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_horario_antiguo_sin_reglas_usa_12_horas_en_asignacion_manual(self):
+        horario = self.crear_horario(estado="GENERADO").get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], legacy=True)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_diez_horas_descanso.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_rechaza_detalle_por_exceso_de_horas(self):
+        horario = self.crear_horario().get_json()["data"]
+        self.empleado.horas_maximas_semana = Decimal("8.00")
+        db.session.commit()
+        self.assertEqual(self.crear_detalle(horario["id_horario"]).status_code, 201)
+
+        response = self.crear_detalle(
+            horario["id_horario"],
+            fecha="2026-07-02",
+            id_turno=self.turno_tarde.id_turno,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("horas máximas", response.get_json()["message"])
+
+    def test_resolver_conflicto_desde_payload_frontend_para_plantilla_global_expandida(self):
+        horario = self.crear_horario(id_area=self.area.id_area).get_json()["data"]
+        requerimiento = RequerimientoTurno(
+            fecha=None,
+            tipo_requerimiento="GLOBAL",
+            dia_semana=3,
+            id_turno=self.turno.id_turno,
+            id_cargo=self.cargo.id_cargo,
+            id_area=self.area.id_area,
+            cantidad_requerida=1,
+            activo=True,
+        )
+        db.session.add(requerimiento)
+        db.session.commit()
+        id_expandido = int(
+            f"{date(2026, 7, 1).strftime('%Y%m%d')}{requerimiento.id_requerimiento:06d}"
+        )
+
+        candidatos = self.client.get(
+            f"/api/horarios/{horario['id_horario']}/conflictos/candidatos"
+            f"?id_requerimiento={id_expandido}"
+            "&fecha=2026-07-01"
+            f"&id_turno={self.turno.id_turno}"
+            f"&id_cargo={self.cargo.id_cargo}"
+            f"&id_area={self.area.id_area}"
+        )
+
+        self.assertEqual(candidatos.status_code, 200, candidatos.get_json())
+        data_candidatos = candidatos.get_json()["data"]
+        self.assertEqual(data_candidatos["requerimiento"]["fecha"], "2026-07-01")
+        self.assertEqual(len(data_candidatos["empleados_elegibles"]), 1)
+
+        response = self.client.post(
+            f"/api/horarios/{horario['id_horario']}/resolver-conflicto",
+            json={
+                "id_requerimiento": str(id_expandido),
+                "fecha": "2026-07-01",
+                "id_turno": str(self.turno.id_turno),
+                "id_cargo": str(self.cargo.id_cargo),
+                "id_area": str(self.area.id_area),
+                "id_empleado": self.empleado.id_empleado,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["detalle"]["fecha"], "2026-07-01")
+        self.assertEqual(data["detalle"]["id_empleado"], self.empleado.id_empleado)
+        self.assertEqual(data["cobertura"]["cupos_cubiertos"], 1)
+        self.assertEqual(data["cobertura"]["faltantes"], 0)
+
+    def test_consulta_candidatos_usa_descanso_guardado_en_horario(self):
+        horario = self.crear_horario(estado="GENERADO", id_area=self.area.id_area).get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+        requerimiento = self._crear_requerimiento_fecha(
+            date(2026, 7, 2),
+            self.turno_catorce_horas_descanso,
+        )
+
+        response = self.client.get(
+            f"/api/horarios/{horario['id_horario']}/conflictos/candidatos"
+            f"?id_requerimiento={requerimiento.id_requerimiento}"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        data = response.get_json()["data"]
+        self.assertEqual(data["empleados_elegibles"], [])
+        self.assertEqual(len(data["empleados_bloqueados"]), 1)
+        self.assertIn("descanso mínimo", data["empleados_bloqueados"][0]["razones"])
+
+    def test_resolver_conflicto_usa_descanso_guardado_en_horario(self):
+        horario = self.crear_horario(estado="GENERADO", id_area=self.area.id_area).get_json()["data"]
+        self._guardar_reglas_horario(horario["id_horario"], descanso_minimo_horas=16)
+        self.assertEqual(
+            self.crear_detalle(
+                horario["id_horario"],
+                fecha="2026-07-01",
+                id_turno=self.turno_tarde.id_turno,
+            ).status_code,
+            201,
+        )
+        requerimiento = self._crear_requerimiento_fecha(
+            date(2026, 7, 2),
+            self.turno_catorce_horas_descanso,
+        )
+
+        response = self.client.post(
+            f"/api/horarios/{horario['id_horario']}/resolver-conflicto",
+            json={
+                "id_requerimiento": requerimiento.id_requerimiento,
+                "id_empleado": self.empleado.id_empleado,
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "EMPLOYEE_NOT_ELIGIBLE")
+        self.assertIn("descanso mínimo", response.get_json()["message"])
+
+    def test_generado_a_borrador_funciona_sin_conflicto(self):
+        horario = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_borrador_a_borrador_es_idempotente(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_reactivar_borrador_sin_conflicto_se_permite(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
+        horario_model = db.session.get(Horario, horario["id_horario"])
+        horario_model.activo = False
+        db.session.commit()
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "BORRADOR")
+        self.assertTrue(response.get_json()["data"]["activo"])
+
+    def test_reactivar_borrador_con_solapamiento_se_rechaza(self):
+        self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        )
+        horario = self.crear_horario(
+            nombre="Borrador inactivo",
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+            fecha_inicio="2026-07-08",
+            fecha_fin="2026-07-14",
+        ).get_json()["data"]
+        horario_model = db.session.get(Horario, horario["id_horario"])
+        horario_model.fecha_inicio = date(2026, 7, 5)
+        horario_model.fecha_fin = date(2026, 7, 11)
+        horario_model.activo = False
+        db.session.commit()
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_ALREADY_EXISTS")
+        self.assertEqual(response.get_json()["data"]["reason"], "RANGE_OVERLAP")
+
+    def test_cancelado_a_borrador_se_rechaza(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{horario['id_horario']}/cancelar")
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED")
+
+    def test_aprobado_a_borrador_se_rechaza(self):
+        horario = self.crear_horario(
+            estado="APROBADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/guardar-borrador"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED")
+
+    def test_descartar_borrador_lo_deja_cancelado_e_inactivo(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_generado_lo_cancela(self):
+        horario = self.crear_horario(
+            estado="GENERADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_cancelado_es_idempotente(self):
+        horario = self.crear_horario(
+            estado="BORRADOR",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+        self.client.patch(f"/api/horarios/{horario['id_horario']}/descartar")
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["data"]["estado"], "CANCELADO")
+        self.assertFalse(response.get_json()["data"]["activo"])
+
+    def test_descartar_no_puede_cancelar_aprobado(self):
+        horario = self.crear_horario(
+            estado="APROBADO",
+            id_area=self.area.id_area,
+        ).get_json()["data"]
+
+        response = self.client.patch(
+            f"/api/horarios/{horario['id_horario']}/descartar"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error_code"], "SCHEDULE_DISCARD_NOT_ALLOWED")
 
     def test_listar_detalles(self):
         horario = self.crear_horario().get_json()["data"]

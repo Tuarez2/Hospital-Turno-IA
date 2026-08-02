@@ -1,6 +1,35 @@
+/**
+ * Comportamiento principal del frontend de OptiShift AI.
+ *
+ * Pertenece a la capa frontend. Orquesta modales, paneles, formularios,
+ * catálogos administrativos, generación IA, horarios guardados y portal de
+ * empleado consumiendo el cliente HTTP definido en api.js.
+ */
+
 const qs = (selector, scope = document) => scope.querySelector(selector);
 const qsa = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
+const nativePasswordPattern = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
+const globalDialogs = {
+  confirm: null,
+  prompt: null,
+  active: null,
+};
+const modalFocusState = new WeakMap();
+const panelFocusState = new WeakMap();
+
+function isGlobalDialogRoot(element) {
+  return element?.id === "global-dialog-confirm" || element?.id === "global-dialog-prompt";
+}
+
+function updateBodyScrollLock() {
+  const hasBlockingLayer = qsa(".modal.is-open").length
+    || qsa(".side-panel[aria-modal='true'].is-open").length
+    || Boolean(qs("[data-mobile-sidebar].is-open"));
+  document.body.classList.toggle("overflow-hidden", hasBlockingLayer);
+}
+
+// Utilidades visuales transversales usadas por todas las pantallas.
 function showToast(message = "Operación completada correctamente.", type = "success") {
   const toast = qs("[data-toast]");
   if (!toast) return;
@@ -27,33 +56,54 @@ function showToast(message = "Operación completada correctamente.", type = "suc
   showToast.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
 }
 
-function openModal(id) {
+async function openModal(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return;
-  if (!closeAllModals()) return;
+  if (!(await closeAllModals())) return;
   modal.dataset.dirty = "false";
+  prepareModalAccessibility(modal);
   modal.classList.add("is-open");
+  modal.setAttribute("aria-hidden", "false");
+  modal.removeAttribute("inert");
+  modalFocusState.set(modal, options.trigger || document.activeElement);
+  updateBodyScrollLock();
+  focusFirstElement(modal);
 }
 
-function closeModal(modal, options = {}) {
+async function closeModal(modal, options = {}) {
   const target = typeof modal === "string" ? document.getElementById(modal) : modal;
   if (!target) return true;
   if (!options.force && modalHasUnsavedChanges(target)) {
-    const discard = window.confirm("Hay cambios sin guardar. ¿Deseas cerrar esta ventana y descartarlos?");
+    const discard = await openConfirmDialog({
+      title: "Descartar cambios",
+      message: "Hay cambios sin guardar. ¿Deseas cerrar esta ventana y descartarlos?",
+      confirmText: "Descartar",
+      cancelText: "Seguir editando",
+      variant: "warning",
+      trigger: options.trigger || document.activeElement,
+    });
     if (!discard) return false;
   }
   target.classList.remove("is-open");
+  target.setAttribute("aria-hidden", "true");
+  target.setAttribute("inert", "");
   target.dataset.dirty = "false";
   qsa(".loader", target).forEach((loader) => {
     const button = loader.closest("button");
     if (button) setLoading(button, false);
   });
+  clearSensitiveFields(target);
+  updateBodyScrollLock();
+  const previousFocus = modalFocusState.get(target);
+  if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+  modalFocusState.delete(target);
   return true;
 }
 
-function closeAllModals(options = {}) {
+async function closeAllModals(options = {}) {
   for (const modal of qsa(".modal.is-open")) {
-    if (!closeModal(modal, options)) return false;
+    if (modal.id === "global-dialog-confirm" || modal.id === "global-dialog-prompt") continue;
+    if (!(await closeModal(modal, options))) return false;
   }
   return true;
 }
@@ -66,11 +116,23 @@ function openPanel(id) {
   const panel = document.getElementById(id);
   if (!panel) return;
   closeAllPanels();
+  panelFocusState.set(panel, document.activeElement);
   panel.classList.add("is-open");
+  panel.setAttribute("aria-hidden", "false");
+  panel.removeAttribute("inert");
+  updateBodyScrollLock();
+  focusFirstElement(panel);
 }
 
 function closePanel(panel) {
-  if (panel) panel.classList.remove("is-open");
+  if (!panel) return;
+  panel.classList.remove("is-open");
+  panel.setAttribute("aria-hidden", "true");
+  panel.setAttribute("inert", "");
+  updateBodyScrollLock();
+  const previousFocus = panelFocusState.get(panel);
+  if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+  panelFocusState.delete(panel);
 }
 
 function closeAllPanels() {
@@ -80,16 +142,22 @@ function closeAllPanels() {
 function setLoading(button, isLoading, loadingText = "Procesando...") {
   if (!button) return;
   if (isLoading) {
+    if (button.dataset.loading === "true") return;
+    button.dataset.loading = "true";
     button.dataset.originalHtml = button.innerHTML;
     button.disabled = true;
     button.innerHTML = `<span class="loader"></span><span>${loadingText}</span>`;
   } else {
     button.disabled = false;
     button.innerHTML = button.dataset.originalHtml || button.innerHTML;
+    delete button.dataset.loading;
+    delete button.dataset.originalHtml;
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Inicializa interacciones globales que existen en múltiples plantillas:
+  // notificaciones, modales, paneles laterales y menú móvil.
   const notificationToggle = qs("[data-notification-toggle]");
   const notificationDropdown = qs("[data-notification-dropdown]");
   if (notificationToggle && notificationDropdown) {
@@ -105,13 +173,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   qsa("[data-modal-close]").forEach((trigger) => {
-    trigger.addEventListener("click", () => closeModal(trigger.closest(".modal")));
+    trigger.addEventListener("click", async () => {
+      await closeModal(trigger.closest(".modal"), { trigger });
+    });
   });
 
   qsa(".modal").forEach((modal) => {
-    modal.addEventListener("click", (event) => {
-      if (event.target === modal) closeModal(modal);
+    modal.setAttribute("aria-hidden", "true");
+    modal.setAttribute("inert", "");
+    modal.addEventListener("click", async (event) => {
+      if (isGlobalDialogRoot(modal)) return;
+      if (event.target === modal) await closeModal(modal, { trigger: document.activeElement });
     });
+    modal.addEventListener("keydown", (event) => trapFocus(event, modal));
     modal.addEventListener("input", (event) => {
       if (event.target.matches("input, select, textarea")) modal.dataset.dirty = "true";
     });
@@ -120,14 +194,24 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  document.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", async (event) => {
     if (event.key !== "Escape") return;
+    if (globalDialogs.active) return;
     const modal = qsa(".modal.is-open").at(-1);
     if (modal) {
-      closeModal(modal);
+      await closeModal(modal, { trigger: document.activeElement });
       return;
     }
     closeAllPanels();
+    const mobileSidebar = qs("[data-mobile-sidebar]");
+    const mobileBackdrop = qs("[data-mobile-backdrop]");
+    if (mobileSidebar?.classList.contains("is-open")) {
+      mobileSidebar.classList.remove("is-open");
+      mobileSidebar.setAttribute("aria-hidden", "true");
+      mobileSidebar.setAttribute("inert", "");
+      if (mobileBackdrop) mobileBackdrop.classList.add("hidden");
+      updateBodyScrollLock();
+    }
     qsa("[data-notification-dropdown]").forEach((dropdown) => dropdown.classList.add("hidden"));
   });
 
@@ -139,6 +223,12 @@ document.addEventListener("DOMContentLoaded", () => {
   qsa("[data-panel-target]").forEach((trigger) => {
     trigger.addEventListener("click", () => {
       openPanel(trigger.dataset.panelTarget);
+    });
+  });
+
+  qsa("[data-modal-target]").forEach((trigger) => {
+    trigger.addEventListener("click", async () => {
+      await openModal(trigger.dataset.modalTarget, { trigger });
     });
   });
 
@@ -156,14 +246,18 @@ document.addEventListener("DOMContentLoaded", () => {
   const openMobileSidebar = () => {
     if (!mobileSidebar) return;
     mobileSidebar.classList.add("is-open");
+    mobileSidebar.setAttribute("aria-hidden", "false");
+    mobileSidebar.removeAttribute("inert");
     if (mobileBackdrop) mobileBackdrop.classList.remove("hidden");
-    document.body.classList.add("overflow-hidden");
+    updateBodyScrollLock();
   };
   const closeMobileSidebar = () => {
     if (!mobileSidebar) return;
     mobileSidebar.classList.remove("is-open");
+    mobileSidebar.setAttribute("aria-hidden", "true");
+    mobileSidebar.setAttribute("inert", "");
     if (mobileBackdrop) mobileBackdrop.classList.add("hidden");
-    document.body.classList.remove("overflow-hidden");
+    updateBodyScrollLock();
   };
   if (mobileMenu && mobileSidebar) {
     mobileMenu.addEventListener("click", openMobileSidebar);
@@ -174,6 +268,15 @@ document.addEventListener("DOMContentLoaded", () => {
   if (mobileBackdrop) {
     mobileBackdrop.addEventListener("click", closeMobileSidebar);
   }
+  if (mobileSidebar) {
+    mobileSidebar.setAttribute("aria-hidden", "true");
+    mobileSidebar.setAttribute("inert", "");
+  }
+  qsa(".side-panel").forEach((panel) => {
+    panel.setAttribute("aria-hidden", "true");
+    panel.setAttribute("inert", "");
+    panel.addEventListener("keydown", (event) => trapFocus(event, panel));
+  });
 
   qsa("[data-availability-cancel]").forEach((button) => {
     button.addEventListener("click", resetAvailabilityForm);
@@ -182,7 +285,315 @@ document.addEventListener("DOMContentLoaded", () => {
   qsa("[data-preference-cancel]").forEach((button) => {
     button.addEventListener("click", resetPreferenceForm);
   });
+
+  initGlobalDialogs();
 });
+
+function initGlobalDialogs() {
+  globalDialogs.confirm = {
+    root: qs("#global-dialog-confirm"),
+    title: qs("[data-dialog-confirm-title]"),
+    message: qs("[data-dialog-confirm-message]"),
+    accept: qs("[data-dialog-confirm-accept]"),
+    cancel: qs("[data-dialog-confirm-cancel]"),
+    close: qs("[data-dialog-confirm-close]"),
+    iconWrap: qs("[data-dialog-confirm-icon-wrap]"),
+    icon: qs("[data-dialog-confirm-icon]"),
+  };
+  globalDialogs.prompt = {
+    root: qs("#global-dialog-prompt"),
+    title: qs("[data-dialog-prompt-title]"),
+    message: qs("[data-dialog-prompt-message]"),
+    label: qs("[data-dialog-prompt-label]"),
+    form: qs("[data-dialog-prompt-form]"),
+    input: qs("[data-dialog-prompt-input]"),
+    error: qs("[data-dialog-prompt-error]"),
+    accept: qs("[data-dialog-prompt-accept]"),
+    cancel: qs("[data-dialog-prompt-cancel]"),
+    close: qs("[data-dialog-prompt-close]"),
+    toggle: qs("[data-dialog-prompt-toggle]"),
+  };
+}
+
+function prepareModalAccessibility(modal) {
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild;
+  if (!dialog) return;
+  if (!dialog.getAttribute("role")) dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  if (!dialog.getAttribute("tabindex")) dialog.setAttribute("tabindex", "-1");
+  if (!dialog.getAttribute("aria-labelledby")) {
+    const title = qs("h1, h2, h3", dialog);
+    if (title) {
+      if (!title.id) title.id = `dialog-title-${modal.id || Math.random().toString(36).slice(2, 8)}`;
+      dialog.setAttribute("aria-labelledby", title.id);
+    }
+  }
+}
+
+function focusFirstElement(modal) {
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild || modal;
+  const focusable = getFocusableElements(dialog);
+  (focusable[0] || dialog).focus?.();
+}
+
+function getFocusableElements(scope) {
+  return qsa("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])", scope)
+    .filter((element) => !element.disabled && !element.hasAttribute("inert"));
+}
+
+function trapFocus(event, modal) {
+  if (event.key !== "Tab") return;
+  const dialog = qs("[role='dialog']", modal) || modal.firstElementChild || modal;
+  const focusable = getFocusableElements(dialog);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function openConfirmDialog({ title, message, confirmText, cancelText, variant = "normal", trigger = null }) {
+  if (globalDialogs.active) return Promise.resolve(false);
+  const dialog = globalDialogs.confirm;
+  if (!dialog?.root) return Promise.resolve(false);
+  const previousFocus = trigger || document.activeElement;
+  dialog.title.textContent = title || "Confirmar acción";
+  dialog.message.textContent = message || "¿Deseas continuar?";
+  dialog.accept.textContent = confirmText || "Confirmar";
+  dialog.cancel.textContent = cancelText || "Cancelar";
+  applyConfirmVariant(dialog, variant);
+  return new Promise((resolve) => {
+    globalDialogs.active = { type: "confirm", resolve, previousFocus, variant };
+    openDialogRoot(dialog.root);
+    dialog.accept.focus();
+    let settled = false;
+
+    const cleanup = () => {
+      dialog.root.onclick = null;
+      dialog.accept.onclick = null;
+      dialog.cancel.onclick = null;
+      dialog.close.onclick = null;
+      dialog.root.onkeydown = null;
+      closeDialogRoot(dialog.root);
+      restoreDialogFocus(previousFocus);
+      globalDialogs.active = null;
+    };
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+
+    dialog.accept.onclick = () => finish(true);
+    dialog.cancel.onclick = () => finish(false);
+    dialog.close.onclick = () => finish(false);
+    dialog.root.onclick = (event) => {
+      if (event.target !== dialog.root) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(false);
+    };
+    dialog.root.onkeydown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(true);
+      }
+    };
+  });
+}
+
+function openPromptDialog({
+  title,
+  message,
+  label,
+  placeholder,
+  type = "text",
+  initialValue = "",
+  confirmText,
+  cancelText,
+  validator = null,
+  errorMessage = "Valor inválido.",
+  trigger = null,
+  allowEnter = true,
+  showToggle = false,
+}) {
+  if (globalDialogs.active) return Promise.resolve(null);
+  const dialog = globalDialogs.prompt;
+  if (!dialog?.root) return Promise.resolve(null);
+  const previousFocus = trigger || document.activeElement;
+  dialog.title.textContent = title || "Ingresar valor";
+  dialog.message.textContent = message || "Completa el campo para continuar.";
+  dialog.label.textContent = label || "Valor";
+  dialog.input.type = type;
+  dialog.input.placeholder = placeholder || "";
+  dialog.input.value = initialValue || "";
+  dialog.accept.textContent = confirmText || "Confirmar";
+  dialog.cancel.textContent = cancelText || "Cancelar";
+  dialog.toggle.classList.toggle("hidden", !(showToggle && type === "password"));
+  dialog.toggle.textContent = "Mostrar";
+  dialog.toggle.setAttribute("aria-pressed", "false");
+  hidePromptError();
+  return new Promise((resolve) => {
+    globalDialogs.active = { type: "prompt", resolve, previousFocus };
+    openDialogRoot(dialog.root);
+    dialog.input.focus();
+    dialog.input.select?.();
+    let settled = false;
+
+    const cleanup = () => {
+      dialog.root.onclick = null;
+      dialog.close.onclick = null;
+      dialog.cancel.onclick = null;
+      dialog.form.onsubmit = null;
+      dialog.root.onkeydown = null;
+      dialog.toggle.onclick = null;
+      clearPromptSensitiveState();
+      closeDialogRoot(dialog.root);
+      restoreDialogFocus(previousFocus);
+      globalDialogs.active = null;
+    };
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const trySubmit = () => {
+      const value = dialog.input.value;
+      const validation = validator ? validator(value) : { valid: Boolean(String(value || "").trim()), message: errorMessage };
+      if (!validation.valid) {
+        showPromptError(validation.message || errorMessage);
+        return;
+      }
+      hidePromptError();
+      finish(value);
+    };
+
+    dialog.form.onsubmit = (event) => {
+      event.preventDefault();
+      trySubmit();
+    };
+    dialog.cancel.onclick = () => finish(null);
+    dialog.close.onclick = () => finish(null);
+    dialog.root.onclick = (event) => {
+      if (event.target !== dialog.root) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(null);
+    };
+    dialog.root.onkeydown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(null);
+      }
+      if (allowEnter && event.key === "Enter" && event.target !== dialog.toggle) {
+        event.preventDefault();
+        event.stopPropagation();
+        trySubmit();
+      }
+    };
+    dialog.toggle.onclick = () => {
+      const isPassword = dialog.input.type === "password";
+      dialog.input.type = isPassword ? "text" : "password";
+      dialog.toggle.textContent = isPassword ? "Ocultar" : "Mostrar";
+      dialog.toggle.setAttribute("aria-pressed", String(isPassword));
+    };
+  });
+}
+
+function openDialogRoot(root) {
+  closeDialogRoot(globalDialogs.confirm?.root);
+  closeDialogRoot(globalDialogs.prompt?.root);
+  prepareModalAccessibility(root);
+  root?.classList.add("is-open");
+  root?.setAttribute("aria-hidden", "false");
+  root?.removeAttribute("inert");
+  updateBodyScrollLock();
+}
+
+function closeDialogRoot(root) {
+  if (!root) return;
+  root.classList.remove("is-open");
+  root.setAttribute("aria-hidden", "true");
+  root.setAttribute("inert", "");
+  updateBodyScrollLock();
+}
+
+function restoreDialogFocus(element) {
+  if (element && typeof element.focus === "function") element.focus();
+}
+
+function applyConfirmVariant(dialog, variant) {
+  const danger = variant === "danger";
+  const warning = variant === "warning";
+  dialog.iconWrap.className = danger
+    ? "flex h-10 w-10 items-center justify-center rounded-full bg-rose-100 text-rose-700"
+    : warning
+      ? "flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700"
+      : "flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700";
+  dialog.icon.textContent = danger ? "warning" : warning ? "info" : "help";
+  dialog.accept.className = danger
+    ? "rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white"
+    : warning
+      ? "rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-white"
+      : "primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white";
+}
+
+function showPromptError(message) {
+  const error = globalDialogs.prompt?.error;
+  if (!error) return;
+  error.textContent = message;
+  error.classList.remove("hidden");
+}
+
+function hidePromptError() {
+  const error = globalDialogs.prompt?.error;
+  if (!error) return;
+  error.textContent = "";
+  error.classList.add("hidden");
+}
+
+function clearPromptSensitiveState() {
+  const dialog = globalDialogs.prompt;
+  if (!dialog) return;
+  dialog.input.value = "";
+  dialog.input.type = "text";
+  dialog.input.placeholder = "";
+  dialog.toggle.textContent = "Mostrar";
+  dialog.toggle.setAttribute("aria-pressed", "false");
+  hidePromptError();
+}
+
+function clearSensitiveFields(scope) {
+  qsa("input[type='password'], input[autocomplete='current-password'], input[autocomplete='new-password']", scope)
+    .forEach((input) => {
+      input.value = "";
+    });
+}
+
+function validateTemporaryPassword(value) {
+  const password = String(value || "");
+  if (!password.trim()) {
+    return { valid: false, message: "La contraseña temporal es obligatoria." };
+  }
+  if (!nativePasswordPattern.test(password)) {
+    return { valid: false, message: "La contraseña debe tener al menos 8 caracteres e incluir letras y números." };
+  }
+  return { valid: true };
+}
 
 function runAiGeneration(button) {
   handleAiGeneration(qs("[data-ai-form]"), button);
@@ -343,7 +754,7 @@ function fillShiftModal(data) {
 function fillAvailabilityForm(data, mode) {
   setText("[data-availability-title]", mode === "edit" ? "Editar disponibilidad" : "Nuevo registro");
   setValue("[data-availability-field='employee']", data.employee);
-  setValue("[data-availability-field='day']", data.day);
+  setValue("[data-availability-field='date']", data.date);
   setValue("[data-availability-field='shift']", data.shift);
   setValue("[data-availability-field='status']", data.status);
   setValue("[data-availability-field='note']", data.note);
@@ -358,7 +769,7 @@ function fillAvailabilityForm(data, mode) {
 function resetAvailabilityForm() {
   fillAvailabilityForm({
     employee: "",
-    day: "Lunes",
+    date: todayISO(),
     shift: "",
     status: "Disponible",
     note: "",
@@ -370,9 +781,7 @@ function fillPreferenceForm(data, mode) {
   setValue("[data-preference-field='employee']", data.employee);
   setValue("[data-preference-field='type']", data.type);
   setValue("[data-preference-field='shift']", data.shift);
-  setValue("[data-preference-field='day']", data.day);
   setValue("[data-preference-field='priority']", data.priority);
-  setValue("[data-preference-field='note']", data.note);
   const save = qs("[data-preference-save]");
   if (save) {
     save.dataset.mode = mode;
@@ -384,11 +793,9 @@ function fillPreferenceForm(data, mode) {
 function resetPreferenceForm() {
   fillPreferenceForm({
     employee: "",
-    type: "Preferencia de turno",
+    type: "Preferir turno",
     shift: "",
-    day: "Lunes",
     priority: "Alta",
-    note: "",
   }, "add");
 }
 
@@ -426,7 +833,8 @@ const apiState = {
   usersFilter: { search: "", role: "", status: "" },
   requirementsVisible: 10,
   requirementsLastData: null,
-  scheduleFilters: { area: "", status: "", week: "" },
+  horarios: [],
+  scheduleFilters: { area: "", week: "", search: "", view: "vigentes" },
 };
 
 document.addEventListener("submit", (event) => {
@@ -438,7 +846,7 @@ document.addEventListener("submit", (event) => {
   if (event.target.matches("[data-ai-form]")) handleAiGeneration(event.target);
 }, true);
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   const button = event.target.closest(
     "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-employee-user-toggle], [data-employee-user-reset], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-requirement-show-more], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-schedule-turn-toggle], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
@@ -466,54 +874,58 @@ document.addEventListener("click", (event) => {
   event.stopPropagation();
   event.stopImmediatePropagation();
 
-  if (button.matches("[data-cargo-save]")) saveCargo(button);
-  if (button.matches("[data-area-save]")) saveArea(button);
-  if (button.matches("[data-turno-save]")) saveTurno(button);
-  if (button.matches("[data-employee-save]")) saveEmployee(button);
-  if (button.matches("[data-employee-user-toggle]")) toggleEmployeeUserAccess(button);
-  if (button.matches("[data-employee-user-reset]")) resetEmployeeUserPassword(button);
-  if (button.matches("[data-user-save]")) saveUser(button);
-  if (button.matches("[data-user-toggle]")) toggleUserStatus(button);
-  if (button.matches("[data-user-reset-open]")) openUserResetModal(button);
-  if (button.matches("[data-user-reset-save]")) resetUserPassword(button);
-  if (button.matches("[data-availability-save]")) saveAvailability(button);
-  if (button.matches("[data-preference-save]")) savePreference(button);
-  if (button.matches("[data-requirement-save]")) saveRequirement(button);
-  if (button.matches("[data-requirement-filter-apply]")) applyRequirementDateFilter();
-  if (button.matches("[data-requirement-filter-clear]")) clearRequirementDateFilter();
-  if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
-  if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
-  if (button.matches("[data-permission-save]")) savePermission(button);
-  if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
-  if (button.matches("[data-password-save]")) savePassword(button);
-  if (button.matches("[data-save-schedule]")) saveScheduleDraft(button);
-  if (button.matches("[data-discard-schedule]")) discardScheduleDraft(button);
-  if (button.matches("[data-cancel-schedule]")) cancelSchedule(button);
-  if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"), button);
-  if (button.matches("[data-ai-save]")) saveAiProposal(button);
-  if (button.matches("[data-ai-view]")) viewAiSchedule();
-  if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
-  if (button.matches("[data-ai-existing-cancel]")) cancelExistingAiSchedule(button);
-  if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
-  if (button.matches("[data-cargo-view]")) showCargoDetail(button);
-  if (button.matches("[data-area-view]")) showAreaDetail(button);
-  if (button.matches("[data-area-edit]")) editArea(button);
-  if (button.matches("[data-turno-view]")) showTurnoDetail(button);
-  if (button.matches("[data-employee-view]")) showEmployeeDetail(button);
-  if (button.matches("[data-availability-edit]")) editAvailability(button);
-  if (button.matches("[data-preference-edit]")) editPreference(button);
-  if (button.matches("[data-requirement-edit]")) editRequirement(button);
-  if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
-  if (button.matches("[data-permission-view]")) showPermissionDetail(button);
-  if (button.matches("[data-schedule-turn-toggle]")) toggleScheduleTurnDetail(button);
-  if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
-  if (button.matches("[data-conflict-open]")) showConflictDetail(button);
-  if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
-  if (button.matches("[data-conflict-assign]")) assignConflictCandidate(button);
-  if (button.matches("[data-shift-view]")) showShiftDetail(button);
-  if (button.matches("[data-logout]")) logout();
-  if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
-  if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
+  try {
+    if (button.matches("[data-cargo-save]")) await saveCargo(button);
+    if (button.matches("[data-area-save]")) await saveArea(button);
+    if (button.matches("[data-turno-save]")) await saveTurno(button);
+    if (button.matches("[data-employee-save]")) await saveEmployee(button);
+    if (button.matches("[data-employee-user-toggle]")) await toggleEmployeeUserAccess(button);
+    if (button.matches("[data-employee-user-reset]")) await resetEmployeeUserPassword(button);
+    if (button.matches("[data-user-save]")) await saveUser(button);
+    if (button.matches("[data-user-toggle]")) await toggleUserStatus(button);
+    if (button.matches("[data-user-reset-open]")) await openUserResetModal(button);
+    if (button.matches("[data-user-reset-save]")) await resetUserPassword(button);
+    if (button.matches("[data-availability-save]")) await saveAvailability(button);
+    if (button.matches("[data-preference-save]")) await savePreference(button);
+    if (button.matches("[data-requirement-save]")) await saveRequirement(button);
+    if (button.matches("[data-requirement-filter-apply]")) await applyRequirementDateFilter();
+    if (button.matches("[data-requirement-filter-clear]")) await clearRequirementDateFilter();
+    if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
+    if (button.matches("[data-confirm-action]")) await changePermissionStatus(button);
+    if (button.matches("[data-permission-save]")) await savePermission(button);
+    if (button.matches("[data-my-permission-save]")) await saveMyPermission(button);
+    if (button.matches("[data-password-save]")) await savePassword(button);
+    if (button.matches("[data-save-schedule]")) await saveScheduleDraft(button);
+    if (button.matches("[data-discard-schedule]")) await discardScheduleDraft(button);
+    if (button.matches("[data-cancel-schedule]")) await cancelSchedule(button);
+    if (button.matches("[data-ai-run]")) await handleAiGeneration(qs("[data-ai-form]"), button);
+    if (button.matches("[data-ai-save]")) await saveAiProposal(button);
+    if (button.matches("[data-ai-view]")) viewAiSchedule();
+    if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
+    if (button.matches("[data-ai-existing-cancel]")) await cancelExistingAiSchedule(button);
+    if (button.matches("[data-toggle-status]")) await toggleEntityStatus(button);
+    if (button.matches("[data-cargo-view]")) showCargoDetail(button);
+    if (button.matches("[data-area-view]")) showAreaDetail(button);
+    if (button.matches("[data-area-edit]")) await editArea(button);
+    if (button.matches("[data-turno-view]")) showTurnoDetail(button);
+    if (button.matches("[data-employee-view]")) showEmployeeDetail(button);
+    if (button.matches("[data-availability-edit]")) editAvailability(button);
+    if (button.matches("[data-preference-edit]")) editPreference(button);
+    if (button.matches("[data-requirement-edit]")) await editRequirement(button);
+    if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
+    if (button.matches("[data-permission-view]")) await showPermissionDetail(button);
+    if (button.matches("[data-schedule-turn-toggle]")) toggleScheduleTurnDetail(button);
+    if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
+    if (button.matches("[data-conflict-open]")) showConflictDetail(button);
+    if (button.matches("[data-conflict-resolve]")) await resolveConflict(button);
+    if (button.matches("[data-conflict-assign]")) await assignConflictCandidate(button);
+    if (button.matches("[data-shift-view]")) showShiftDetail(button);
+    if (button.matches("[data-logout]")) await logout();
+    if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
+    if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
+  } catch (error) {
+    if (!error?.userMessage) showToast("No se pudo completar la acción.", "error");
+  }
 }, true);
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -546,7 +958,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   const trigger = event.target.closest("[data-modal-target]");
   if (!trigger) return;
   const page = document.body.dataset.page;
@@ -565,10 +977,12 @@ document.addEventListener("click", (event) => {
     setValue("[data-requirement-field='shift']", "");
     setValue("[data-requirement-field='minimum']", "1");
   }
-  openModal(trigger.dataset.modalTarget);
+  await openModal(trigger.dataset.modalTarget, { trigger });
 });
 
 async function loadCatalogs() {
+  // Los catálogos se cargan juntos para poblar selects y tarjetas sin repetir
+  // peticiones por cada modal o pantalla.
   const [user, cargos, areas, turnos, empleados, roles] = await Promise.all([
     apiGet("/api/auth/me"),
     apiGet("/api/cargos?activo=all"),
@@ -646,6 +1060,8 @@ async function handleLogin(form) {
 }
 
 async function initDashboard() {
+  // El dashboard opera sobre una fecha local seleccionable para no depender del
+  // día UTC del navegador.
   const dateInput = qs("[data-dashboard-date]");
   if (dateInput && !dateInput.value) dateInput.value = todayISO();
   if (dateInput && dateInput.dataset.bound !== "true") {
@@ -700,7 +1116,7 @@ function renderDashboardShifts(items, emptyMessage) {
             -->
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <span data-shift-status class="status-pill ${statusClassName}">Estado: ${escapeHtml(item.estado || "Sin estado")}</span>
+            <span data-shift-status class="status-pill ${statusClassName}"> ${escapeHtml(item.estado || "Sin estado")}</span>
             <button data-shift-view data-name="${escapeAttr(empleados)}" data-role="${escapeAttr(item.cargo || "")}" data-area="${escapeAttr(item.area)}" data-shift="${escapeAttr(`${item.turno || ""} ${item.hora_inicio || ""}-${item.hora_fin || ""}`.trim())}" data-status="${escapeAttr(item.estado)}" data-note="${escapeAttr(item.observacion || "Sin observación")}" class="table-action" type="button" title="Ver resumen"><span class="material-symbols-outlined text-[20px]">visibility</span></button>
             <a href="${scheduleHref}" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700" aria-label="Ver horario"><span class="material-symbols-outlined text-[18px]">event_note</span>Ver horario</a>
             ${isConflict ? `<button data-conflict-open data-conflict="Revisión pendiente en ${escapeAttr(item.area)}" data-employee="${escapeAttr(empleados || "Turno")}" data-reason="${escapeAttr(item.observacion || "El turno requiere revisión antes de aprobar el horario.")}" data-suggestion="Revisar disponibilidad y requerimientos del área ${escapeAttr(item.area)}." class="table-action" type="button" title="Revisar"><span class="material-symbols-outlined text-[20px]">auto_fix_high</span></button>` : ""}
@@ -812,7 +1228,7 @@ async function saveUser(button) {
   setLoading(button, true, "Guardando borrador...");
   try {
     await apiPost("/api/usuarios", payload);
-    closeModal(qs("#modal-usuario"), { force: true });
+    await closeModal(qs("#modal-usuario"), { force: true });
     showToast("Usuario creado correctamente.");
     await initUsers();
   } finally {
@@ -820,12 +1236,12 @@ async function saveUser(button) {
   }
 }
 
-function openUserResetModal(button) {
+async function openUserResetModal(button) {
   const saveButton = qs("[data-user-reset-save]");
   if (saveButton) saveButton.dataset.id = button.dataset.id;
   setValue("[data-user-reset-field='password']", "");
   setText("[data-user-reset-label]", `Nueva contraseña para ${button.dataset.name || "usuario"}.`);
-  openModal("modal-reset-password");
+  await openModal("modal-reset-password", { trigger: button });
 }
 
 async function resetUserPassword(button) {
@@ -840,7 +1256,7 @@ async function resetUserPassword(button) {
     await apiPatch(`/api/usuarios/${id}/reset-password`, {
       nueva_password: nuevaPassword,
     });
-    closeModal(qs("#modal-reset-password"), { force: true });
+    await closeModal(qs("#modal-reset-password"), { force: true });
     showToast("Contraseña actualizada correctamente.");
   } finally {
     setLoading(button, false);
@@ -932,7 +1348,7 @@ async function saveArea(button) {
       showToast("Área registrada correctamente.");
     }
     apiState.areaEditId = null;
-    closeModal(qs("#modal-area"), { force: true });
+    await closeModal(qs("#modal-area"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -962,7 +1378,7 @@ async function saveCargo(button) {
       }
       showToast("Cargo registrado correctamente.");
     }
-    closeModal(qs("#modal-cargo"), { force: true });
+    await closeModal(qs("#modal-cargo"), { force: true });
     await initCargos();
   } finally {
     setLoading(button, false);
@@ -1046,7 +1462,7 @@ async function saveTurno(button) {
       }
       showToast("Turno registrado correctamente.");
     }
-    closeModal(qs("#modal-turno-catalogo"), { force: true });
+    await closeModal(qs("#modal-turno-catalogo"), { force: true });
     await initTurnos();
   } finally {
     setLoading(button, false);
@@ -1130,7 +1546,7 @@ async function saveEmployee(button) {
         confirm_password: getValue("[data-employee-field='confirmPassword']"),
       });
     }
-    closeModal(qs("#modal-empleado"), { force: true });
+    await closeModal(qs("#modal-empleado"), { force: true });
     showToast(id ? "Empleado actualizado correctamente." : "Empleado registrado correctamente.");
     await initEmployees();
   } finally {
@@ -1140,6 +1556,7 @@ async function saveEmployee(button) {
 
 async function initAvailability() {
   await loadCatalogs();
+  if (!getValue("[data-availability-field='date']")) resetAvailabilityForm();
   const data = await apiGet("/api/disponibilidades");
   renderAvailability(data.disponibilidades || []);
 }
@@ -1158,11 +1575,11 @@ function renderAvailability(items) {
     const name = empleado ? `${empleado.nombres} ${empleado.apellidos}` : "Empleado";
     return `
       <div data-card data-id="${item.id_disponibilidad}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
-        <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="text-sm text-slate-500">${dayName(item.fecha)} · ${escapeHtml(turno?.nombre || "")}</p></div>
+        <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="text-sm text-slate-500">${escapeHtml(formatDateLabel(item.fecha))} · ${escapeHtml(turno?.nombre || "")}</p></div>
         <div class="flex items-center gap-2">
-          <span data-status-pill class="status-pill ${item.disponible ? "status-active" : "status-danger"}">${item.disponible ? "Activo" : "Inactivo"}</span>
-          <button data-availability-edit data-id="${item.id_disponibilidad}" data-employee="${item.id_empleado}" data-day="${dayName(item.fecha)}" data-shift="${item.id_turno}" data-status="${item.disponible ? "Disponible" : "No disponible"}" data-note="${escapeAttr(item.motivo || "")}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-          <button data-toggle-status data-entity="disponibilidad" data-id="${item.id_disponibilidad}" class="table-action bg-white" type="button"><span class="material-symbols-outlined text-[20px]">delete</span></button>
+          <span data-status-pill class="status-pill ${item.disponible ? "status-active" : "status-danger"}">${item.disponible ? "Disponible" : "No disponible"}</span>
+          <button data-availability-edit data-id="${item.id_disponibilidad}" data-employee="${item.id_empleado}" data-date="${item.fecha}" data-shift="${item.id_turno}" data-status="${item.disponible ? "Disponible" : "No disponible"}" data-note="${escapeAttr(item.motivo || "")}" class="table-action bg-white" type="button" aria-label="Editar disponibilidad"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+          <button data-toggle-status data-entity="disponibilidad" data-id="${item.id_disponibilidad}" class="table-action bg-white" type="button" aria-label="Eliminar disponibilidad"><span class="material-symbols-outlined text-[20px]">delete</span></button>
         </div>
       </div>
     `;
@@ -1173,7 +1590,7 @@ async function saveAvailability(button) {
   setLoading(button, true, "Guardando...");
   const payload = {
     id_empleado: numberValue("[data-availability-field='employee']"),
-    fecha: nextDayISO(getValue("[data-availability-field='day']")),
+    fecha: getValue("[data-availability-field='date']"),
     id_turno: numberValue("[data-availability-field='shift']"),
     disponible: getValue("[data-availability-field='status']") === "Disponible",
     motivo: getValue("[data-availability-field='note']"),
@@ -1191,6 +1608,7 @@ async function saveAvailability(button) {
 
 async function initPreferences() {
   await loadCatalogs();
+  if (!getValue("[data-preference-field='type']")) resetPreferenceForm();
   const data = await apiGet("/api/preferencias-turno?activo=all");
   renderPreferences(data.preferencias || []);
 }
@@ -1213,8 +1631,8 @@ function renderPreferences(items) {
         <div class="flex items-start justify-between gap-3">
           <div><p class="font-bold text-slate-900">${escapeHtml(name)}</p><p class="mt-1 text-sm text-slate-500">${escapeHtml(detail)}</p></div>
           <div class="flex gap-2">
-            <button data-preference-edit data-id="${item.id_preferencia}" data-employee="${item.id_empleado}" data-type="${item.tipo_preferencia}" data-shift="${item.id_turno}" data-priority="${item.peso}" data-note="${escapeAttr(detail)}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">edit</span></button>
-            <button data-toggle-status data-entity="preferencia" data-id="${item.id_preferencia}" class="table-action bg-slate-50" type="button"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
+            <button data-preference-edit data-id="${item.id_preferencia}" data-employee="${item.id_empleado}" data-type="${item.tipo_preferencia}" data-shift="${item.id_turno}" data-priority="${item.peso}" class="table-action bg-slate-50" type="button" aria-label="Editar preferencia"><span class="material-symbols-outlined text-[20px]">edit</span></button>
+            <button data-toggle-status data-entity="preferencia" data-id="${item.id_preferencia}" class="table-action bg-slate-50" type="button" aria-label="Cambiar estado de preferencia"><span class="material-symbols-outlined text-[20px]">${item.activo ? "toggle_on" : "toggle_off"}</span></button>
           </div>
         </div>
         ${statusPill(item.activo, "mt-3")}
@@ -1375,7 +1793,7 @@ async function saveRequirement(button) {
     if (apiState.requerimientoEditId) await apiPut(`/api/requerimientos/${apiState.requerimientoEditId}`, payload);
     else await apiPost("/api/requerimientos", payload);
     apiState.requerimientoEditId = null;
-    closeModal(qs("#modal-requerimiento"), { force: true });
+    await closeModal(qs("#modal-requerimiento"), { force: true });
     showToast("Registro guardado correctamente");
     await initRequirements();
   } finally {
@@ -1425,7 +1843,7 @@ async function showPermissionDetail(button) {
   setText("[data-permission-detail='status']", titleCase(permiso.estado || "PENDIENTE"));
   setText("[data-permission-detail='reason']", permiso.motivo || "Sin motivo registrado.");
   setText("[data-permission-detail='resolution']", permiso.observaciones || "Sin observación/resolución registrada.");
-  openModal("modal-permiso-detalle");
+  await openModal("modal-permiso-detalle", { trigger: button });
 }
 
 async function changePermissionStatus(button) {
@@ -1447,7 +1865,7 @@ async function savePermission(button) {
       motivo: getValue("[data-permission-field='reason']"),
       estado: getValue("[data-permission-field='status']") || "PENDIENTE",
     });
-    closeModal(qs("#modal-permiso-admin"), { force: true });
+    await closeModal(qs("#modal-permiso-admin"), { force: true });
     showToast("Solicitud de permiso registrada correctamente.");
     await initPermissions();
   } finally {
@@ -1515,6 +1933,8 @@ function clearAiProposalForParamChange() {
 }
 
 async function handleAiGeneration(form, triggerButton = null) {
+  // La generación puede tardar; el estado local evita dobles envíos mientras el
+  // backend busca o persiste una propuesta.
   if (!form) return;
   const button = triggerButton || qs("[data-ai-button]", form) || qs("[data-ai-run]");
   if (button?.disabled || apiState.aiGenerating || apiState.aiCheckingExisting) return;
@@ -1581,6 +2001,7 @@ function buildAiParams(form, guardarResultado) {
     fecha_fin: range.fecha_fin,
     id_area: idArea,
     guardar_resultado: guardarResultado,
+    reglas: readAiRules(form),
     tamano_poblacion: 12,
     generaciones: 15,
     probabilidad_mutacion: 0.1,
@@ -1588,6 +2009,26 @@ function buildAiParams(form, guardarResultado) {
     max_runtime_seconds: 25,
     early_stop_generations: 8,
     semilla_random: Math.floor(Math.random() * 1000000),
+  };
+}
+
+function defaultAiRules() {
+  return {
+    descanso_minimo_horas: 12,
+    considerar_preferencias: true,
+    priorizar_equidad: true,
+    max_noches_semana: 2,
+    max_turnos_fin_semana: 1,
+  };
+}
+
+function readAiRules(form) {
+  return {
+    descanso_minimo_horas: Number(qs("[data-ai-rule='descanso_minimo_horas']", form)?.value || 12),
+    considerar_preferencias: Boolean(qs("[data-ai-rule='considerar_preferencias']", form)?.checked),
+    priorizar_equidad: Boolean(qs("[data-ai-rule='priorizar_equidad']", form)?.checked),
+    max_noches_semana: Number(qs("[data-ai-rule='max_noches_semana']", form)?.value || 2),
+    max_turnos_fin_semana: Number(qs("[data-ai-rule='max_turnos_fin_semana']", form)?.value || 1),
   };
 }
 
@@ -1673,7 +2114,7 @@ function renderAiResult(data) {
       : "mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800";
   }
 
-  renderAiRulesSummary(metricas, conflictos);
+  renderAiRulesSummary(metricas, conflictos, data.reglas || defaultAiRules());
 
   const summary = qs("[data-ai-conflicts-summary]", result);
   const list = qs("[data-ai-conflicts-list]", result);
@@ -1712,6 +2153,7 @@ async function saveAiProposal(button) {
       asignaciones: apiState.aiLastProposal.asignaciones || [],
       metricas: apiState.aiLastProposal.metricas || {},
       conflictos: apiState.aiLastProposal.conflictos || [],
+      reglas: apiState.aiLastProposal.reglas || defaultAiRules(),
     }, { timeoutMs: 120000 });
     renderAiResult(data);
     showToast("Horario guardado como borrador correctamente.");
@@ -1741,7 +2183,15 @@ function viewExistingAiSchedule() {
 
 async function cancelExistingAiSchedule(button) {
   if (!apiState.aiExistingHorarioId) return;
-  if (!window.confirm("¿Seguro que deseas anular este horario?\nEsta acción liberará el área y semana para generar una nueva propuesta.")) return;
+  const confirmCancel = await openConfirmDialog({
+    title: "Anular horario existente",
+    message: "Esta acción anulará el horario existente y liberará el área y la semana para generar una nueva propuesta.",
+    confirmText: "Anular horario",
+    cancelText: "Cancelar",
+    variant: "danger",
+    trigger: button,
+  });
+  if (!confirmCancel) return;
   setLoading(button, true, "Anulando...");
   try {
     await apiPatch(`/api/horarios/${apiState.aiExistingHorarioId}/cancelar`, {});
@@ -1825,13 +2275,27 @@ function formatBooleanMetric(value, trueLabel, falseLabel) {
   return "Sin datos";
 }
 
-function renderAiRulesSummary(metricas, conflictos) {
+function renderAiRulesSummary(metricas, conflictos, reglas) {
   const list = qs("[data-ai-rules-summary]");
+  const used = qs("[data-ai-rules-used]");
   if (!list) return;
   const uncovered = conflictos.filter(isRequirementUncovered);
   const availabilityOk = !conflictos.some((conflicto) => (
     String(conflicto.tipo || "").toLowerCase().includes("disponibilidad")
   ));
+  const normalizedRules = { ...defaultAiRules(), ...(reglas || {}) };
+  if (used) {
+    const rulesUsed = [
+      `Descanso mínimo: ${normalizedRules.descanso_minimo_horas} h.`,
+      `Preferencias: ${formatBooleanMetric(normalizedRules.considerar_preferencias, "activas", "desactivadas")}.`,
+      `Equidad: ${formatBooleanMetric(normalizedRules.priorizar_equidad, "priorizada", "solo informativa")}.`,
+      `Máximo recomendado de noches: ${normalizedRules.max_noches_semana}.`,
+      `Máximo recomendado de turnos de fin de semana: ${normalizedRules.max_turnos_fin_semana}.`,
+    ];
+    used.innerHTML = rulesUsed.map((item) => (
+      `<li class="flex gap-2"><span class="material-symbols-outlined text-[18px] text-slate-500">tune</span><span>${escapeHtml(item)}</span></li>`
+    )).join("");
+  }
   const items = [
     `Permisos aprobados respetados: ${formatBooleanMetric(metricas.permisos_respetados, "sí", "revisar")}.`,
     `Disponibilidad administrativa respetada: ${availabilityOk ? "sí" : "revisar"}.`,
@@ -1849,6 +2313,95 @@ function isRequirementUncovered(conflicto) {
   return conflicto?.codigo === "REQUIREMENT_UNCOVERED"
     || conflicto?.tipo === "turno_sin_cubrir"
     || String(conflicto?.tipo || "").toUpperCase() === "REQUIREMENT_UNCOVERED";
+}
+
+const conflictTypeLabels = {
+  turno_sin_cubrir: "Turno sin cubrir",
+  REQUIREMENT_UNCOVERED: "Turno sin cubrir",
+  descanso_insuficiente: "Descanso insuficiente",
+  horas_excedidas: "Límite de horas excedido",
+  permiso_aprobado: "Empleado con permiso aprobado",
+  doble_turno: "Doble turno",
+  solapamiento: "Solapamiento de turnos",
+};
+
+function formatConflictType(code) {
+  const raw = String(code || "").trim();
+  if (!raw) return "Conflicto pendiente de revisión";
+  const exactLabel = conflictTypeLabels[raw] || conflictTypeLabels[raw.toLowerCase()];
+  if (exactLabel) return exactLabel;
+  const readable = raw.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  return readable.replace(/(^|\s)(\S)/g, (_match, space, letter) => `${space}${letter.toUpperCase()}`);
+}
+
+function conflictRawCode(conflicto) {
+  return conflicto?.tipo || conflicto?.codigo || conflicto?.type || "";
+}
+
+function firstConflictValue(conflicto, keys) {
+  const detail = conflicto?.detalle || {};
+  for (const key of keys) {
+    const value = detail[key] ?? conflicto?.[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+  }
+  return "";
+}
+
+function conflictEmployeeLabel(conflicto) {
+  const label = firstConflictValue(conflicto, [
+    "empleado",
+    "empleado_nombre",
+    "nombre_empleado",
+    "colaborador",
+    "nombre_colaborador",
+  ]);
+  if (label && !normalizeText(label).includes("sin empleado")) return String(label);
+  const id = firstConflictValue(conflicto, ["id_empleado"]);
+  return id ? `Empleado #${id}` : "";
+}
+
+function conflictContext(conflicto) {
+  return {
+    date: firstConflictValue(conflicto, ["fecha"]),
+    shift: firstConflictValue(conflicto, ["turno", "turno_nombre", "nombre_turno"]),
+    area: firstConflictValue(conflicto, ["area", "area_nombre", "nombre_area"]),
+    role: firstConflictValue(conflicto, ["cargo", "cargo_nombre", "nombre_cargo"]),
+  };
+}
+
+function conflictReason(conflicto) {
+  const reason = conflicto?.descripcion || conflicto?.mensaje || conflicto?.motivo || "";
+  const type = formatConflictType(conflictRawCode(conflicto));
+  return reason && normalizeText(reason) !== normalizeText(type) ? reason : "Requiere revisión manual.";
+}
+
+function conflictOpenAttrs(conflicto) {
+  const code = conflictRawCode(conflicto);
+  const context = conflictContext(conflicto);
+  const employee = conflictEmployeeLabel(conflicto);
+  return [
+    ["conflict", formatConflictType(code)],
+    ["conflict-code", code],
+    ["employee", employee],
+    ["has-employee", employee ? "true" : "false"],
+    ["reason", conflictReason(conflicto)],
+    ["suggestion", "Revisar manualmente antes de aprobar el horario."],
+    ["date", context.date],
+    ["shift", context.shift],
+    ["area", context.area],
+    ["role", context.role],
+  ].map(([key, value]) => `data-${key}="${escapeAttr(value || "")}"`).join(" ");
+}
+
+function conflictListMeta(conflicto, index) {
+  const context = conflictContext(conflicto);
+  const items = [
+    context.date ? formatDateLabel(context.date) : "",
+    context.shift,
+    context.role,
+    context.area,
+  ].filter(Boolean);
+  return items.length ? items.join(" · ") : `Conflicto ${index + 1}`;
 }
 
 function aiConflictMessage(conflicto) {
@@ -1942,6 +2495,92 @@ function formatDateRange(start, end) {
   return `${start || "?"} a ${end || "?"}`;
 }
 
+const scheduleViewConfig = {
+  vigentes: { label: "Vigentes", empty: "No hay horarios vigentes." },
+  historial: { label: "Historial", empty: "No hay horarios anteriores." },
+  anulados: { label: "Anulados", empty: "No hay horarios anulados." },
+  todos: { label: "Todos", empty: "No hay horarios registrados." },
+};
+
+function normalizedScheduleStatus(item) {
+  return String(item?.estado || "").toUpperCase();
+}
+
+function scheduleIsInactive(item) {
+  return item?.activo === false || String(item?.activo).toLowerCase() === "false";
+}
+
+function scheduleViewFor(item, today = todayISO()) {
+  const status = normalizedScheduleStatus(item);
+  if (status === "CANCELADO" || scheduleIsInactive(item)) return "anulados";
+  const endDate = dateShort(item?.fecha_fin);
+  if (endDate && endDate < today) return "historial";
+  return "vigentes";
+}
+
+function scheduleMatchesView(item, view, today = todayISO()) {
+  if (view === "todos") return true;
+  return scheduleViewFor(item, today) === view;
+}
+
+function scheduleSearchText(item, today = todayISO()) {
+  return normalizeText([
+    item?.id_horario ? `#${item.id_horario}` : "",
+    item?.id_horario || "",
+    item?.nombre || "",
+    item?.area_nombre || "Sin área",
+    item?.estado || "",
+    scheduleStatusLabel(item?.estado),
+    scheduleViewFor(item, today),
+    item?.fecha_inicio || "",
+    item?.fecha_fin || "",
+  ].join(" "));
+}
+
+function scheduleMatchesSearch(item, search, today = todayISO()) {
+  const term = normalizeText(search || "").trim();
+  return !term || scheduleSearchText(item, today).includes(term);
+}
+
+function scheduleViewCounts(items, today = todayISO()) {
+  const counts = { vigentes: 0, historial: 0, anulados: 0, todos: (items || []).length };
+  (items || []).forEach((item) => {
+    const view = scheduleViewFor(item, today);
+    counts[view] = (counts[view] || 0) + 1;
+  });
+  return counts;
+}
+
+function activeScheduleView() {
+  const view = apiState.scheduleFilters.view;
+  return scheduleViewConfig[view] ? view : "vigentes";
+}
+
+function filterSchedulesForCurrentView(items, today = todayISO()) {
+  const view = activeScheduleView();
+  const search = apiState.scheduleFilters.search || "";
+  return (items || [])
+    .filter((item) => scheduleMatchesView(item, view, today))
+    .filter((item) => scheduleMatchesSearch(item, search, today));
+}
+
+function scheduleEmptyMessage(view = activeScheduleView()) {
+  return scheduleViewConfig[view]?.empty || scheduleViewConfig.vigentes.empty;
+}
+
+function renderScheduleViewControls(counts, activeView) {
+  qsa("[data-schedule-view]").forEach((button) => {
+    const view = button.dataset.scheduleView;
+    const config = scheduleViewConfig[view];
+    if (!config) return;
+    button.textContent = `${config.label} (${counts[view] ?? 0})`;
+    const selected = view === activeView;
+    button.setAttribute("aria-pressed", String(selected));
+    ["border-blue-600", "bg-blue-600", "text-white"].forEach((className) => button.classList.toggle(className, selected));
+    ["border-slate-200", "bg-white", "text-slate-700"].forEach((className) => button.classList.toggle(className, !selected));
+  });
+}
+
 async function initSchedules() {
   await loadCatalogs();
   initScheduleFilters();
@@ -1956,16 +2595,27 @@ async function initSchedules() {
   const query = scheduleListQuery();
   const data = await apiGet(`/api/horarios?${query.toString()}`);
   apiState.horarioId = null;
-  renderSchedulesList(data.horarios || []);
+  apiState.horarios = data.horarios || [];
+  renderSchedulesList(apiState.horarios);
 }
 
 function initScheduleFilters() {
   qsa("[data-schedule-filter]").forEach((input) => {
     if (input.dataset.bound === "true") return;
     input.dataset.bound = "true";
-    input.addEventListener("change", async () => {
-      apiState.scheduleFilters[input.dataset.scheduleFilter] = input.value;
-      await initSchedules();
+    const filter = input.dataset.scheduleFilter;
+    input.addEventListener(filter === "search" ? "input" : "change", async () => {
+      apiState.scheduleFilters[filter] = input.value;
+      if (filter === "search") renderSchedulesList(apiState.horarios || []);
+      else await initSchedules();
+    });
+  });
+  qsa("[data-schedule-view]").forEach((button) => {
+    if (button.dataset.bound === "true") return;
+    button.dataset.bound = "true";
+    button.addEventListener("click", () => {
+      apiState.scheduleFilters.view = button.dataset.scheduleView || "vigentes";
+      renderSchedulesList(apiState.horarios || []);
     });
   });
 }
@@ -1973,10 +2623,8 @@ function initScheduleFilters() {
 function scheduleListQuery() {
   const params = new URLSearchParams({ activo: "all" });
   const area = getValue("[data-schedule-filter='area']");
-  const status = getValue("[data-schedule-filter='status']");
   const week = getValue("[data-schedule-filter='week']");
   if (area) params.set("id_area", area);
-  if (status) params.set("estado", status);
   const range = weekToDateRange(week);
   if (range) {
     params.set("fecha_inicio", range.fecha_inicio);
@@ -1993,6 +2641,12 @@ function renderStoredSchedule(data) {
   const empleadosAsignados = new Set(
     asignaciones.map((item) => item.id_empleado).filter(Boolean)
   ).size;
+  setScheduleKpiLabels([
+    "Estado",
+    "Cobertura",
+    "Conflictos",
+    "Empleados",
+  ]);
   setScheduleKpis([
     data.estado || "GENERADO",
     metricas.cobertura_porcentaje !== undefined ? `${metricas.cobertura_porcentaje}%` : "No calculada",
@@ -2021,26 +2675,43 @@ function renderSchedulesList(items) {
   setScheduleTableHead("list");
   setVisibility(qs("[data-schedule-filters]"), true);
   setVisibility(qs("[data-conflicts-section]"), false);
+  const today = todayISO();
+  const activeView = activeScheduleView();
+  apiState.scheduleFilters.view = activeView;
+  const counts = scheduleViewCounts(items, today);
+  const visibleItems = filterSchedulesForCurrentView(items, today);
+  renderScheduleViewControls(counts, activeView);
   setScheduleHeader(
     "Horarios guardados",
     "Propuestas y horarios publicados registrados en base de datos."
   );
+  setScheduleKpiLabels([
+    "Horarios",
+    "Propuestas",
+    "Aprobados",
+    "Asignaciones",
+  ]);
   setScheduleKpis([
-    items.length,
-    items.filter((item) => item.estado === "GENERADO").length,
-    items.filter((item) => item.estado === "APROBADO").length,
-    items.reduce((total, item) => total + Number(item.cantidad_asignaciones ?? item.total_detalles ?? 0), 0),
+    visibleItems.length,
+    visibleItems.filter((item) => item.estado === "GENERADO").length,
+    visibleItems.filter((item) => item.estado === "APROBADO").length,
+    visibleItems.reduce((total, item) => total + Number(item.cantidad_asignaciones ?? item.total_detalles ?? 0), 0),
   ]);
 
   const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
-  tbody.innerHTML = items.map((item) => {
+  tbody.innerHTML = visibleItems.map((item) => {
     const count = item.cantidad_asignaciones ?? item.total_detalles ?? 0;
+    const view = scheduleViewFor(item, today);
+    const canCancel = !scheduleIsInactive(item) && ["GENERADO", "APROBADO"].includes(item.estado);
     return `
       <tr>
         <td class="px-4 py-4 font-extrabold text-slate-900">#${item.id_horario}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(item.area_nombre || "Sin área")} · ${escapeHtml(formatDateLabel(item.fecha_inicio))} a ${escapeHtml(formatDateLabel(item.fecha_fin))}</td>
-        <td class="px-4 py-4"><span class="status-pill ${scheduleStatusClass(item.estado)}">${escapeHtml(scheduleStatusLabel(item.estado))}</span></td>
+        <td class="px-4 py-4">
+          <span class="status-pill ${scheduleStatusClass(item.estado)}">${escapeHtml(scheduleStatusLabel(item.estado))}</span>
+          ${view === "historial" ? `<span class="status-pill status-info ml-2">Finalizado</span>` : ""}
+        </td>
         <td class="px-4 py-4 text-slate-600">${count}</td>
         <td class="px-4 py-4 text-slate-600">${escapeHtml(formatDateLabel(item.fecha_actualizacion || item.fecha_creacion))}</td>
         <td class="px-4 py-4">
@@ -2048,14 +2719,16 @@ function renderSchedulesList(items) {
             <span class="material-symbols-outlined text-[18px]">visibility</span>
             Ver detalle
           </a>
-          ${["GENERADO", "APROBADO"].includes(item.estado) ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
+          ${canCancel ? `<button data-cancel-schedule data-id="${item.id_horario}" data-status="${escapeAttr(item.estado)}" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700" type="button"><span class="material-symbols-outlined text-[18px]">block</span>Anular</button>` : ""}
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">Aún no hay horarios generados. Genera una propuesta desde Generar horarios.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-8 text-center text-sm font-semibold text-slate-500">${escapeHtml(scheduleEmptyMessage(activeView))}</td></tr>`;
 }
 
 function renderScheduleGrid(assignments, emptyMessage = "No hay registros disponibles", schedule = {}, conflictos = [], metricas = {}) {
+  // La grilla acepta asignaciones normalizadas desde IA o detalles persistidos;
+  // convertirlas a días mantiene una vista consistente.
   setScheduleTableHead("grid");
   const tbody = qs("[data-schedule-body]") || qs("tbody");
   if (!tbody) return;
@@ -2229,11 +2902,15 @@ function renderScheduleConflicts(conflictos) {
   const list = qs("[data-conflicts-list]");
   if (!section || !list) return;
   setVisibility(section, true);
-  list.innerHTML = conflictos.map((conflicto) => `
-    <div class="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-sm font-semibold text-slate-700">${escapeHtml(conflicto.descripcion || conflicto.tipo || "Conflicto pendiente de revisión")}</p>
-      <div class="flex gap-2">
-        <button data-conflict-open data-conflict="${escapeAttr(conflicto.tipo || "Conflicto detectado")}" data-employee="${escapeAttr(conflicto.id_empleado || "Sin empleado específico")}" data-reason="${escapeAttr(conflicto.descripcion || "Requiere revisión manual.")}" data-suggestion="Revisar manualmente antes de aprobar el horario." class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
+  list.innerHTML = conflictos.map((conflicto, index) => `
+    <div class="flex flex-col gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
+        <p class="text-sm font-extrabold text-slate-800">${escapeHtml(formatConflictType(conflictRawCode(conflicto)))}</p>
+        <p class="mt-1 text-xs font-semibold text-slate-500">${escapeHtml(conflictListMeta(conflicto, index))}</p>
+        <p class="mt-2 text-sm font-semibold text-slate-600">${escapeHtml(conflictReason(conflicto))}</p>
+      </div>
+      <div class="flex gap-2 sm:shrink-0">
+        <button data-conflict-open ${conflictOpenAttrs(conflicto)} class="rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-bold text-amber-700" type="button">Revisar</button>
         ${isRequirementUncovered(conflicto) ? `<button data-conflict-resolve ${aiConflictAttrs(conflicto)} class="rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-bold text-blue-700" type="button">Resolver</button>` : ""}
       </div>
     </div>
@@ -2243,11 +2920,23 @@ function renderScheduleConflicts(conflictos) {
 async function cancelSchedule(button) {
   const id = button.dataset.id || apiState.horarioId;
   if (!id) return;
-  const message = "¿Seguro que deseas anular este horario?\nEsta acción liberará el área y semana para generar una nueva propuesta.";
-  if (!window.confirm(message)) return;
+  const confirmCancel = await openConfirmDialog({
+    title: "Anular horario",
+    message: "Esta acción anulará el horario y liberará el área y la semana para generar una nueva propuesta.",
+    confirmText: "Anular horario",
+    cancelText: "Cancelar",
+    variant: "danger",
+    trigger: button,
+  });
+  if (!confirmCancel) return;
+  setLoading(button, true, "Anulando...");
   await apiPatch(`/api/horarios/${id}/cancelar`, {});
-  showToast("Horario anulado correctamente. Ahora puedes generar una nueva propuesta para esta área y semana.");
-  await initSchedules();
+  try {
+    showToast("Horario anulado correctamente. Ahora puedes generar una nueva propuesta para esta área y semana.");
+    await initSchedules();
+  } finally {
+    setLoading(button, false);
+  }
 }
 
 async function resolveConflict(button) {
@@ -2265,7 +2954,11 @@ async function resolveConflict(button) {
   const bloqueados = data.empleados_bloqueados || [];
   apiState.conflictResolution = {
     idHorario,
-    idRequerimiento: data.requerimiento?.id_requerimiento,
+    idRequerimiento: button.dataset.idRequerimiento || data.requerimiento?.id_requerimiento,
+    fecha: button.dataset.fecha || data.requerimiento?.fecha || null,
+    idTurno: button.dataset.idTurno || data.requerimiento?.id_turno || null,
+    idArea: button.dataset.idArea || data.requerimiento?.id_area || null,
+    idCargo: button.dataset.idCargo || data.requerimiento?.id_cargo || null,
     idEmpleado: elegibles[0]?.id_empleado || null,
   };
   setText("[data-conflict-resolve-detail='fecha']", data.requerimiento?.fecha || button.dataset.fecha || "-");
@@ -2278,7 +2971,7 @@ async function resolveConflict(button) {
   );
   setText("[data-conflict-resolve-detail='motivo']", button.dataset.motivo || "Requerimiento sin cubrir.");
   renderConflictCandidates(elegibles, bloqueados);
-  openModal("modal-resolver-conflicto");
+  await openModal("modal-resolver-conflicto", { trigger: button });
 }
 
 function renderConflictCandidates(elegibles, bloqueados) {
@@ -2321,12 +3014,21 @@ async function assignConflictCandidate(button) {
   if (!resolution?.idHorario || !resolution?.idRequerimiento || !resolution?.idEmpleado) return;
   setLoading(button, true, "Asignando...");
   try {
-    await apiPost(`/api/horarios/${resolution.idHorario}/resolver-conflicto`, {
+    const payload = {
       id_requerimiento: resolution.idRequerimiento,
       id_empleado: resolution.idEmpleado,
+    };
+    [
+      ["fecha", resolution.fecha],
+      ["id_turno", resolution.idTurno],
+      ["id_area", resolution.idArea],
+      ["id_cargo", resolution.idCargo],
+    ].forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== "") payload[key] = value;
     });
+    await apiPost(`/api/horarios/${resolution.idHorario}/resolver-conflicto`, payload);
     apiState.conflictResolution = null;
-    closeModal(qs("#modal-resolver-conflicto"), { force: true });
+    await closeModal(qs("#modal-resolver-conflicto"), { force: true });
     showToast("Conflicto resuelto correctamente.");
     await initSchedules();
   } finally {
@@ -2444,7 +3146,7 @@ async function saveScheduleDraft(button) {
   try {
     if (approving) await apiPut(`/api/horarios/${apiState.horarioId}`, { estado: "APROBADO" });
     else await apiPatch(`/api/horarios/${apiState.horarioId}/guardar-borrador`, {});
-    closeModal(qs("#modal-guardar-horario"), { force: true });
+    await closeModal(qs("#modal-guardar-horario"), { force: true });
     showToast(approving ? "Horario aprobado y disponible para los empleados." : "Horario guardado como borrador correctamente.");
     await initSchedules();
   } finally {
@@ -2457,7 +3159,7 @@ async function discardScheduleDraft(button) {
   setLoading(button, true, "Descartando...");
   try {
     await apiPatch(`/api/horarios/${apiState.horarioId}/descartar`, {});
-    closeModal(qs("#modal-descartar-borrador"), { force: true });
+    await closeModal(qs("#modal-descartar-borrador"), { force: true });
     showToast("Borrador descartado correctamente");
     await initSchedules();
   } finally {
@@ -2495,6 +3197,7 @@ async function initMyProfile() {
   if (!data || !data.id_empleado) return;
   setText("article.soft-card h2", data.nombre_completo);
   setText("article.soft-card h2 + p", `${data.rol || "Empleado"} · ${data.cargo?.nombre || ""}`);
+  setText("[data-profile-avatar]", initialsFromText(data.nombre_completo || data.usuario?.nombre_usuario || "Empleado"));
   const cards = qsa("article.soft-card .rounded-xl.border");
   const values = [
     data.cargo?.nombre || "",
@@ -2508,9 +3211,17 @@ async function initMyProfile() {
     const value = qs("p.mt-1, a.mt-1", card);
     if (value) value.textContent = values[index];
   });
+  const profileMail = qs("[data-profile-contact-mail]");
+  if (profileMail) profileMail.href = data.usuario?.correo ? `mailto:${data.usuario.correo}` : "#";
   const accessCards = qsa("aside .rounded-xl.border");
   if (accessCards[0]) qs("p.mt-1", accessCards[0]).textContent = data.usuario?.nombre_usuario || "";
-  if (accessCards[1]) qs("a.mt-1", accessCards[1]).textContent = data.usuario?.correo || "";
+  if (accessCards[1]) {
+    const accessMail = qs("a.mt-1", accessCards[1]);
+    if (accessMail) {
+      accessMail.textContent = data.usuario?.correo || "";
+      accessMail.href = data.usuario?.correo ? `mailto:${data.usuario.correo}` : "#";
+    }
+  }
 }
 
 async function savePassword(button) {
@@ -2529,7 +3240,7 @@ async function savePassword(button) {
       confirm_password: confirm,
     });
     qsa("[data-password-field]").forEach((input) => { input.value = ""; });
-    closeModal(qs("#modal-cambiar-password"), { force: true });
+    await closeModal(qs("#modal-cambiar-password"), { force: true });
     showToast("Contraseña actualizada correctamente.");
   } finally {
     setLoading(button, false);
@@ -2565,7 +3276,7 @@ async function saveMyPermission(button) {
       fecha_fin: getValue("[data-my-permission-field='end']"),
       motivo: getValue("[data-my-permission-field='reason']"),
     });
-    closeModal(qs("#modal-mi-permiso"), { force: true });
+    await closeModal(qs("#modal-mi-permiso"), { force: true });
     showToast("Solicitud enviada correctamente. Queda pendiente de revisión.");
     await initMyPermissions();
   } finally {
@@ -2604,7 +3315,7 @@ function editAvailability(button) {
   apiState.disponibilidadEditId = button.dataset.id;
   fillAvailabilityForm({
     employee: button.dataset.employee,
-    day: button.dataset.day,
+    date: button.dataset.date,
     shift: button.dataset.shift,
     status: button.dataset.status,
     note: button.dataset.note,
@@ -2615,22 +3326,20 @@ function editPreference(button) {
   apiState.preferenciaEditId = button.dataset.id;
   fillPreferenceForm({
     employee: button.dataset.employee,
-    type: button.dataset.type === "EVITAR" ? "Evitar turno" : "Preferencia de turno",
+    type: button.dataset.type === "EVITAR" ? "Evitar turno" : "Preferir turno",
     shift: button.dataset.shift,
-    day: "No aplica",
     priority: String(button.dataset.priority || "1"),
-    note: button.dataset.note,
   }, "edit");
 }
 
-function editRequirement(button) {
+async function editRequirement(button) {
   apiState.requerimientoEditId = button.dataset.id;
   setText("[data-requirement-title]", "Editar requerimiento");
   setValue("[data-requirement-field='area']", button.dataset.area);
   setValue("[data-requirement-field='cargo']", button.dataset.cargo);
   setValue("[data-requirement-field='shift']", button.dataset.shift);
   setValue("[data-requirement-field='minimum']", button.dataset.minimum);
-  openModal("modal-requerimiento");
+  await openModal("modal-requerimiento", { trigger: button });
 }
 
 function showCargoDetail(button) {
@@ -2654,9 +3363,9 @@ function showAreaDetail(button) {
   openPanel("panel-area-detalle");
 }
 
-function editArea(button) {
+async function editArea(button) {
   prepareAreaModal(button);
-  openModal("modal-area");
+  await openModal("modal-area", { trigger: button });
 }
 
 function switchCatalogTab(tab) {
@@ -2742,8 +3451,20 @@ async function resetEmployeeUserPassword(button) {
     showToast("Este empleado no tiene usuario asociado.", "error");
     return;
   }
-  const password = window.prompt("Nueva contraseña temporal para el usuario asociado:");
-  if (!password) return;
+  const password = await openPromptDialog({
+    title: "Restablecer contraseña temporal",
+    message: `Define una nueva contraseña temporal para ${empleado.nombres} ${empleado.apellidos}.`,
+    label: "Contraseña temporal",
+    placeholder: "Ingresa una contraseña temporal segura",
+    type: "password",
+    confirmText: "Actualizar contraseña",
+    cancelText: "Cancelar",
+    validator: validateTemporaryPassword,
+    errorMessage: "La contraseña temporal no cumple los requisitos.",
+    trigger: button,
+    showToggle: true,
+  });
+  if (password === null) return;
   setLoading(button, true, "Actualizando...");
   try {
     await apiPatch(`/api/empleados/${id}/usuario/reset-password`, { nueva_password: password });
@@ -2765,10 +3486,33 @@ function showAssignmentDetail(button) {
 }
 
 function showConflictDetail(button) {
-  setText("[data-conflict-detail='conflict']", button.dataset.conflict);
-  setText("[data-conflict-detail='employee']", button.dataset.employee);
-  setText("[data-conflict-detail='reason']", button.dataset.reason);
-  setText("[data-conflict-detail='suggestion']", button.dataset.suggestion);
+  const rawCode = button.dataset.conflictCode || button.dataset.conflict || "";
+  const conflictLabel = formatConflictType(rawCode);
+  const reason = button.dataset.reason && normalizeText(button.dataset.reason) !== normalizeText(conflictLabel)
+    ? button.dataset.reason
+    : "Requiere revisión manual.";
+  const conflictTitle = qs("[data-conflict-detail='conflict']");
+  if (conflictTitle) {
+    conflictTitle.textContent = conflictLabel;
+    conflictTitle.dataset.conflictCode = rawCode;
+  }
+  const employee = button.dataset.employee || "";
+  const hasEmployee = button.dataset.hasEmployee === "true" && employee.trim() !== "";
+  setVisibility(qs("[data-conflict-detail-card='employee']"), hasEmployee);
+  if (hasEmployee) setText("[data-conflict-detail='employee']", employee);
+  setText("[data-conflict-detail='reason']", reason);
+  setText("[data-conflict-detail='suggestion']", button.dataset.suggestion || "Revisar manualmente antes de aprobar el horario.");
+  [
+    ["date", button.dataset.date ? formatDateLabel(button.dataset.date) : ""],
+    ["shift", button.dataset.shift],
+    ["area", button.dataset.area],
+    ["role", button.dataset.role],
+  ].forEach(([key, value]) => {
+    setVisibility(qs(`[data-conflict-context-item='${key}']`), Boolean(value));
+    setText(`[data-conflict-detail='${key}']`, value || "");
+  });
+  const body = qs("[data-conflict-panel-body]");
+  if (body) body.scrollTop = 0;
   openPanel("panel-conflicto");
 }
 
@@ -2917,10 +3661,12 @@ function statusMessage(entity, active, id) {
     area: "Área",
     empleado: "Empleado",
     turno: "Turno",
+    disponibilidad: "Disponibilidad",
     preferencia: "Preferencia",
     requerimiento: "Requerimiento",
   };
   const label = labels[entity] || "Registro";
+  if (entity === "disponibilidad") return "Disponibilidad eliminada correctamente.";
   if (entity === "turno") {
     const row = qs(`[data-entity='turno'][data-id='${CSS.escape(String(id || ""))}']`);
     const name = qs("h2", row)?.textContent || "";
@@ -2945,10 +3691,22 @@ function clearInitialData(page) {
   }
 }
 
+function setScheduleKpiLabels(labels) {
+  qsa("[data-schedule-kpi-label]").forEach((element, index) => {
+    if (labels[index] !== undefined) element.textContent = labels[index];
+  });
+}
+
 function setKpis(values) {
   qsa("main > section:first-child .text-2xl, main > section:first-child .text-3xl").forEach((element, index) => {
     if (values[index] !== undefined) element.textContent = values[index];
   });
+}
+
+function initialsFromText(value) {
+  const parts = String(value || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "EM";
+  return parts.slice(0, 2).map((item) => item[0]?.toUpperCase() || "").join("") || "EM";
 }
 
 function byId(items, key, id) {
@@ -3038,8 +3796,17 @@ function dateShort(value) {
   return String(value || "").slice(0, 10);
 }
 
+function obtenerFechaLocal(date = new Date()) {
+  // Los input[type=date] interpretan cadenas como fechas locales; toISOString()
+  // puede desplazar el día en zonas horarias negativas.
+  const anio = date.getFullYear();
+  const mes = String(date.getMonth() + 1).padStart(2, "0");
+  const dia = String(date.getDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+}
+
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return obtenerFechaLocal();
 }
 
 function nextDayISO(day) {
@@ -3050,7 +3817,7 @@ function nextDayISO(day) {
     const diff = (target - date.getDay() + 7) % 7;
     date.setDate(date.getDate() + diff);
   }
-  return date.toISOString().slice(0, 10);
+  return obtenerFechaLocal(date);
 }
 
 function dayName(value) {

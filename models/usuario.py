@@ -1,3 +1,10 @@
+"""Modelo de usuarios autenticables.
+
+Este módulo pertenece a la capa de datos y seguridad. Integra Flask-Login con
+roles, hash de contraseña y relaciones de auditoría hacia entidades creadas o
+actualizadas por cada usuario.
+"""
+
 from database.connection import db
 from flask_login import UserMixin
 from utils.datetime_utils import utc_now
@@ -5,6 +12,8 @@ from utils.security import hash_password, verify_password
 
 
 class Usuario(UserMixin, db.Model):
+    """Cuenta de acceso al sistema con rol y estado activo/inactivo."""
+
     __tablename__ = "usuarios"
 
     id_usuario = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -115,12 +124,18 @@ class Usuario(UserMixin, db.Model):
     )
 
     def set_password(self, password: str) -> None:
+        """Almacena únicamente el hash seguro de la contraseña."""
+
         self.password_hash = hash_password(password)
 
     def check_password(self, password: str) -> bool:
+        """Verifica una contraseña en texto plano contra el hash persistido."""
+
         return verify_password(self.password_hash, password)
 
     def get_id(self):
+        """Devuelve el identificador que Flask-Login guarda en sesión."""
+
         return str(self.id_usuario)
 
     @property
@@ -129,6 +144,8 @@ class Usuario(UserMixin, db.Model):
 
     @property
     def is_active(self):
+        """Indica a Flask-Login si la cuenta puede operar en el sistema."""
+
         return self.activo
 
     @property
@@ -136,9 +153,13 @@ class Usuario(UserMixin, db.Model):
         return False
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Usuario {self.nombre_usuario}>"
 
     def to_dict(self):
+        """Serializa datos públicos de la cuenta sin exponer el hash."""
+
         return {
             "id_usuario": self.id_usuario,
             "id_rol": self.id_rol,

@@ -1,4 +1,8 @@
-"""Remove simulated records from local OptiShift AI databases."""
+"""Elimina datos simulados de bases locales de OptiShift AI.
+
+Este script pertenece a herramientas operativas. Limpia registros de demo sin
+romper catálogos referenciados, desactivándolos cuando no pueden eliminarse.
+"""
 
 import sys
 from pathlib import Path
@@ -26,6 +30,8 @@ from models.usuario import Usuario
 
 
 def _count_and_delete(query, label, stats):
+    """Elimina registros de una consulta y registra cuántos se afectaron."""
+
     items = query.all()
     for item in items:
         db.session.delete(item)
@@ -34,6 +40,8 @@ def _count_and_delete(query, label, stats):
 
 
 def _catalog_has_references(item):
+    """Detecta si un catálogo tiene dependencias que impiden borrado físico."""
+
     if isinstance(item, Area):
         return any(
             query.count()
@@ -67,6 +75,8 @@ def _catalog_has_references(item):
 
 
 def _delete_or_deactivate_catalog_records(query, label, stats):
+    """Elimina catálogos libres o los desactiva si conservan referencias."""
+
     items = query.all()
     deleted = 0
     deactivated = 0
@@ -83,6 +93,8 @@ def _delete_or_deactivate_catalog_records(query, label, stats):
 
 
 def clean_demo_data():
+    """Ejecuta la limpieza completa de usuarios, empleados y datos de demo."""
+
     stats = {}
     official_admin_email = "admin@optishift.local"
     previous_admin_email = "admin@optishift.edu.ec"

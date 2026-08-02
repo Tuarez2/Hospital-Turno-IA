@@ -4,6 +4,7 @@
 {% set primary_action_text = "Agregar cargo" %}
 {% set primary_action_icon = "add" %}
 {% set primary_action_modal = "modal-cargo" %}
+{# Vista de catálogo de cargos y áreas administradas por planificación. #}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
 <section class="mb-6 grid gap-4 md:grid-cols-4">
@@ -65,7 +66,7 @@
       <label class="flex items-center gap-3 text-sm font-bold text-slate-700"><input data-cargo-field="active" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" type="checkbox" checked/>Estado activo</label>
       <label class="block text-sm font-bold text-slate-700">Observación o nota interna opcional<textarea data-cargo-field="note" class="mt-2 w-full rounded-lg border-slate-200 text-sm" rows="2"></textarea></label>
     </div>
-    <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-cargo-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar cargo</button></div>
+    <div class="mt-6 flex justify-end gap-3"><button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold" type="button">Cancelar</button><button data-cargo-save class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar cargo</button></div>
   </div>
 </div>
 <div id="modal-area" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">

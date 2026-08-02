@@ -1,3 +1,9 @@
+"""Rutas API para disponibilidades de empleados.
+
+Este módulo pertenece a la capa HTTP. Administra reglas de disponibilidad por
+fecha y turno para consumo de planificación e IA.
+"""
+
 from flask import Blueprint, request
 
 from controllers.disponibilidades_controller import (
@@ -20,10 +26,14 @@ admin_required = role_required({"Administrador", "Planificador"})
 @active_user_required
 @admin_required
 def require_admin_role():
+    """Aplica autorización de administrador o planificador a todo el blueprint."""
+
     return None
 
 
 def _json_object_body():
+    """Lee y valida que el cuerpo recibido sea un objeto JSON."""
+
     data, error = parse_json_body()
     if error:
         return None, error
@@ -39,6 +49,8 @@ def _json_object_body():
 @disponibilidades_bp.route("", methods=["GET"])
 @active_user_required
 def listar_disponibilidades():
+    """GET /api/disponibilidades: lista reglas filtrables."""
+
     return DisponibilidadesController.listar_disponibilidades(
         request.args.to_dict(flat=True)
     )
@@ -47,6 +59,8 @@ def listar_disponibilidades():
 @disponibilidades_bp.route("/<int:id_disponibilidad>", methods=["GET"])
 @active_user_required
 def obtener_disponibilidad(id_disponibilidad):
+    """GET /api/disponibilidades/<id>: obtiene una regla."""
+
     return DisponibilidadesController.obtener_disponibilidad(
         id_disponibilidad
     )
@@ -55,6 +69,8 @@ def obtener_disponibilidad(id_disponibilidad):
 @disponibilidades_bp.route("", methods=["POST"])
 @active_user_required
 def crear_disponibilidad():
+    """POST /api/disponibilidades: crea una regla administrativa."""
+
     data, error = _json_object_body()
     if error:
         return error
@@ -64,6 +80,8 @@ def crear_disponibilidad():
 @disponibilidades_bp.route("/<int:id_disponibilidad>", methods=["PUT"])
 @active_user_required
 def actualizar_disponibilidad(id_disponibilidad):
+    """PUT /api/disponibilidades/<id>: actualiza una regla."""
+
     data, error = _json_object_body()
     if error:
         return error
@@ -79,6 +97,8 @@ def actualizar_disponibilidad(id_disponibilidad):
 )
 @active_user_required
 def eliminar_disponibilidad(id_disponibilidad):
+    """DELETE /api/disponibilidades/<id>: elimina la regla indicada."""
+
     return DisponibilidadesController.eliminar_disponibilidad(
         id_disponibilidad
     )

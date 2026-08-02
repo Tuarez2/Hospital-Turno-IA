@@ -1,3 +1,9 @@
+"""Controlador HTTP para permisos laborales.
+
+Este módulo pertenece a la capa de controladores. Traduce solicitudes de
+permiso, aprobación y rechazo al contrato JSON de la API.
+"""
+
 from flask_login import current_user
 
 from services.permiso_service import PermisoService, PermisoServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class PermisosController:
+    """Adaptador entre rutas de permisos y PermisoService."""
+
     @staticmethod
     def listar_permisos():
         try:

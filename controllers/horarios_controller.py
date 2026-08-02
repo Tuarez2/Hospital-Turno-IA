@@ -1,3 +1,9 @@
+"""Controlador HTTP para horarios.
+
+Este módulo pertenece a la capa de controladores. Normaliza respuestas de
+Horarios, detalles y flujos de resolución de conflictos.
+"""
+
 from flask_login import current_user
 
 from services.horario_borrador_service import HorarioBorradorService
@@ -6,6 +12,8 @@ from utils.response import error_response, success_response
 
 
 class HorariosController:
+    """Adaptador entre rutas de horarios y HorarioService."""
+
     @staticmethod
     def listar_horarios(filtros=None):
         try:
@@ -194,7 +202,9 @@ class HorariosController:
     @staticmethod
     def guardar_borrador(id_horario):
         try:
-            horario = HorarioBorradorService.guardar_borrador(id_horario)
+            horario = HorarioBorradorService.guardar_borrador(
+                id_horario, current_user.id_usuario
+            )
             if horario is None:
                 raise HorarioServiceError(
                     "El horario no existe",
@@ -214,7 +224,9 @@ class HorariosController:
     @staticmethod
     def descartar_borrador(id_horario):
         try:
-            horario = HorarioBorradorService.descartar(id_horario)
+            horario = HorarioBorradorService.descartar(
+                id_horario, current_user.id_usuario
+            )
             if horario is None:
                 raise HorarioServiceError(
                     "El horario no existe",

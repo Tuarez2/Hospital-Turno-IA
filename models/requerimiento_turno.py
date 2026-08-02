@@ -1,8 +1,16 @@
+"""Modelo de requerimientos de cobertura por turno, cargo y área.
+
+Este módulo pertenece a la capa de datos. Define cuántas personas se necesitan
+para una fecha concreta o como plantilla global reutilizable por día de semana.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class RequerimientoTurno(db.Model):
+    """Cantidad requerida de empleados para cubrir un turno y cargo."""
+
     __tablename__ = "requerimientos_turno"
 
     id_requerimiento = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -33,6 +41,8 @@ class RequerimientoTurno(db.Model):
     _activo_unico = db.Column(
         "activo_unico",
         db.Integer,
+        # La columna calculada permite duplicados históricos inactivos y mantiene
+        # única la versión activa de la misma regla de cobertura.
         db.Computed(
             "CASE WHEN activo = 1 THEN 1 ELSE NULL END",
             persisted=True,
@@ -81,6 +91,8 @@ class RequerimientoTurno(db.Model):
     )
 
     def __init__(self, **kwargs):
+        """Infere el tipo de requerimiento cuando el llamador no lo envía."""
+
         if "tipo_requerimiento" not in kwargs:
             kwargs["tipo_requerimiento"] = "FECHA" if kwargs.get("fecha") else "GLOBAL"
         if kwargs["tipo_requerimiento"] == "GLOBAL":
@@ -88,9 +100,13 @@ class RequerimientoTurno(db.Model):
         super().__init__(**kwargs)
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<RequerimientoTurno Turno {self.id_turno} - Cargo {self.id_cargo}>"
 
     def to_dict(self):
+        """Serializa el requerimiento para API, frontend e IA."""
+
         return {
             "id_requerimiento": self.id_requerimiento,
             "fecha": self.fecha.isoformat() if self.fecha else None,

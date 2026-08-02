@@ -1,3 +1,4 @@
+{# Paneles laterales reutilizables para mostrar detalles sin abandonar la vista actual. #}
 <aside id="panel-empleado-detalle" class="side-panel fixed right-0 top-0 z-[65] h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
   <div class="flex items-start justify-between">
     <div>
@@ -149,22 +150,32 @@
   </div>
 </aside>
 
-<aside id="panel-conflicto" class="side-panel fixed right-0 top-0 z-[65] h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
-  <div class="flex items-start justify-between">
+<aside id="panel-conflicto" class="side-panel conflict-side-panel fixed right-0 top-0 z-[65] flex h-[100dvh] w-full max-w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl sm:w-[min(440px,100vw)]" role="dialog" aria-modal="true" aria-labelledby="panel-conflicto-title" aria-hidden="true" inert tabindex="-1">
+  <div class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 bg-white p-5">
     <div>
-      <h2 class="text-xl font-extrabold text-slate-950">Revisar conflicto</h2>
-      <p class="mt-1 text-sm text-slate-500">Revisión de la sugerencia IA.</p>
+      <h2 id="panel-conflicto-title" class="text-xl font-extrabold text-slate-950">Revisar conflicto</h2>
+      <p class="mt-1 text-sm text-slate-500">Revisión de cobertura y recomendaciones disponibles.</p>
     </div>
-    <button data-panel-close class="table-action" type="button"><span class="material-symbols-outlined">close</span></button>
+    <button data-panel-close class="table-action shrink-0" type="button" aria-label="Cerrar panel de conflicto"><span class="material-symbols-outlined">close</span></button>
   </div>
-  <div class="mt-6 space-y-4 text-sm">
-    <div class="rounded-xl bg-amber-50 p-4"><p class="text-xs font-bold uppercase text-amber-700">Conflicto detectado</p><p data-conflict-detail="conflict" class="mt-1 font-extrabold text-amber-900">Conflicto pendiente de revisión.</p></div>
-    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Empleado afectado</p><p data-conflict-detail="employee" class="mt-1 font-semibold text-slate-700">Sin datos registrados</p></div>
-    <div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-bold uppercase text-slate-500">Motivo</p><p data-conflict-detail="reason" class="mt-1 font-semibold text-slate-700">La asignación acumula más horas de las permitidas.</p></div>
-    <div class="rounded-xl bg-blue-50 p-4"><p class="text-xs font-bold uppercase text-blue-700">Sugerencia IA</p><p data-conflict-detail="suggestion" class="mt-1 font-semibold text-blue-800">Revisar una reasignación con un empleado disponible.</p></div>
+  <div data-conflict-panel-body class="flex-1 space-y-3 overflow-y-auto p-5 text-sm">
+    <div class="rounded-lg bg-amber-50 p-3.5"><p class="text-xs font-bold uppercase text-amber-700">Conflicto detectado</p><p data-conflict-detail="conflict" data-conflict-code="" class="mt-1 text-base font-extrabold text-amber-900">Conflicto pendiente de revisión.</p></div>
+    <section class="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+      <h3 class="text-xs font-extrabold uppercase text-slate-500">Detalles</h3>
+      <div class="mt-3 grid gap-3">
+        <div data-conflict-detail-card="reason"><p class="text-xs font-bold uppercase text-slate-500">Motivo</p><p data-conflict-detail="reason" class="mt-1 font-semibold text-slate-700">Requiere revisión manual.</p></div>
+        <div data-conflict-detail-card="employee" class="hidden"><p class="text-xs font-bold uppercase text-slate-500">Empleado afectado</p><p data-conflict-detail="employee" class="mt-1 font-semibold text-slate-700"></p></div>
+        <dl data-conflict-context class="grid gap-2 sm:grid-cols-2">
+          <div data-conflict-context-item="date" class="hidden"><dt class="text-xs font-bold uppercase text-slate-500">Fecha</dt><dd data-conflict-detail="date" class="mt-1 font-semibold text-slate-800"></dd></div>
+          <div data-conflict-context-item="shift" class="hidden"><dt class="text-xs font-bold uppercase text-slate-500">Turno</dt><dd data-conflict-detail="shift" class="mt-1 font-semibold text-slate-800"></dd></div>
+          <div data-conflict-context-item="area" class="hidden"><dt class="text-xs font-bold uppercase text-slate-500">Área</dt><dd data-conflict-detail="area" class="mt-1 font-semibold text-slate-800"></dd></div>
+          <div data-conflict-context-item="role" class="hidden"><dt class="text-xs font-bold uppercase text-slate-500">Cargo</dt><dd data-conflict-detail="role" class="mt-1 font-semibold text-slate-800"></dd></div>
+        </dl>
+      </div>
+    </section>
+    <div class="rounded-lg bg-blue-50 p-3.5"><p class="text-xs font-bold uppercase text-blue-700">Sugerencia IA</p><p data-conflict-detail="suggestion" class="mt-1 font-semibold text-blue-800">Revisar una reasignación con un empleado disponible.</p></div>
   </div>
-  <div class="mt-6 flex gap-3">
-    <button data-panel-close class="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cerrar</button>
-    <button data-panel-close class="primary-gradient flex-1 rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Cerrar</button>
+  <div class="mt-auto flex shrink-0 justify-end border-t border-slate-100 bg-white p-4">
+    <button data-panel-close class="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 sm:w-auto" type="button">Cerrar</button>
   </div>
 </aside>

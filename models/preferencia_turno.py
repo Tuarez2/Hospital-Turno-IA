@@ -1,8 +1,16 @@
+"""Modelo de preferencias de turno por empleado.
+
+Este módulo pertenece a la capa de datos. Registra señales blandas que la IA
+usa para favorecer o penalizar asignaciones sin bloquear la cobertura.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class PreferenciaTurno(db.Model):
+    """Preferencia activa o histórica de un empleado sobre un turno."""
+
     __tablename__ = "preferencias_turno"
 
     id_preferencia = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -38,6 +46,8 @@ class PreferenciaTurno(db.Model):
     _activo_unico = db.Column(
         "activo_unico",
         db.Integer,
+        # Solo una preferencia activa por empleado y turno; las inactivas quedan
+        # como historial y no intervienen en la optimización.
         db.Computed(
             "CASE WHEN activo = 1 THEN 1 ELSE NULL END",
             persisted=True,
@@ -86,12 +96,16 @@ class PreferenciaTurno(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return (
             f"<PreferenciaTurno {self.id_empleado} - "
             f"Turno {self.id_turno}>"
         )
 
     def to_dict(self):
+        """Serializa la preferencia para formularios y respuestas JSON."""
+
         return {
             "id_preferencia": self.id_preferencia,
             "id_empleado": self.id_empleado,

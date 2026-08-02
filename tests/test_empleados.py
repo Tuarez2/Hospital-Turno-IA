@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de empleados.
+
+Este módulo pertenece a la capa de pruebas. Valida fichas laborales, registro
+completo con usuario, estado y acceso asociado.
+"""
+
 import os
 import sys
 import unittest

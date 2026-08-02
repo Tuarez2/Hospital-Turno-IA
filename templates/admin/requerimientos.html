@@ -4,6 +4,7 @@
 {% set primary_action_text = "Agregar requerimiento" %}
 {% set primary_action_icon = "rule" %}
 {% set primary_action_modal = "modal-requerimiento" %}
+{# Vista para reglas de cobertura que alimentan dashboard e IA. #}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
 <section class="mb-6 grid gap-4 md:grid-cols-4">
@@ -69,7 +70,7 @@
     </div>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600" type="button">Cancelar</button>
-      <button data-requirement-save data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar requerimiento</button>
+      <button data-requirement-save class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Guardar requerimiento</button>
     </div>
   </div>
 </div>

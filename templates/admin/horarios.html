@@ -1,6 +1,7 @@
 {% set page_title = "Horarios" %}
 {% set page_subtitle = "Listado real de horarios y detalle de asignaciones." %}
 {% set active_page = "horarios" %}
+{# Vista administrativa de horarios persistidos, detalles y resolución de conflictos. #}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
 <section data-schedule-banner class="mb-6 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -30,7 +31,7 @@
   ] %}
   <article class="soft-card rounded-xl p-4">
     <div class="flex items-center justify-between">
-      <p class="text-sm font-bold text-slate-500">{{ label }}</p>
+      <p data-schedule-kpi-label="{{ loop.index0 }}" class="text-sm font-bold text-slate-500">{{ label }}</p>
       <span class="material-symbols-outlined rounded-lg p-2 {{ tone }}">{{ icon }}</span>
     </div>
     <p data-schedule-kpi="{{ loop.index0 }}" class="mt-3 text-2xl font-extrabold text-slate-950">{{ value }}</p>
@@ -44,16 +45,18 @@
       <h2 data-schedule-title class="text-lg font-extrabold text-slate-950">Horarios guardados</h2>
       <p data-schedule-subtitle class="text-sm text-slate-500">Propuestas y horarios publicados registrados en base de datos.</p>
     </div>
-    <div data-schedule-filters class="grid gap-3 sm:grid-cols-3 lg:w-[680px]">
-      <label class="text-sm font-bold text-slate-700">Área<select data-schedule-filter="area" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
-      <label class="text-sm font-bold text-slate-700">Estado<select data-schedule-filter="status" class="mt-2 w-full rounded-lg border-slate-200 text-sm">
-        <option value="">Todos</option>
-        <option value="BORRADOR">Borrador</option>
-        <option value="GENERADO">Propuesta generada</option>
-        <option value="APROBADO">Aprobado</option>
-        <option value="CANCELADO">Cancelado</option>
-      </select></label>
-      <label class="text-sm font-bold text-slate-700">Semana<input data-schedule-filter="week" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="week"/></label>
+    <div data-schedule-filters class="w-full lg:max-w-4xl">
+      <div data-schedule-view-group class="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Vista de horarios">
+        <button data-schedule-view="vigentes" class="shrink-0 rounded-lg border border-blue-600 bg-blue-600 px-3 py-2 text-xs font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2" type="button" aria-pressed="true">Vigentes (0)</button>
+        <button data-schedule-view="historial" class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2" type="button" aria-pressed="false">Historial (0)</button>
+        <button data-schedule-view="anulados" class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2" type="button" aria-pressed="false">Anulados (0)</button>
+        <button data-schedule-view="todos" class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2" type="button" aria-pressed="false">Todos (0)</button>
+      </div>
+      <div class="mt-3 grid gap-3 sm:grid-cols-3">
+        <label class="text-sm font-bold text-slate-700">Buscar<input data-schedule-filter="search" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="search" placeholder="ID, área o estado"/></label>
+        <label class="text-sm font-bold text-slate-700">Área<select data-schedule-filter="area" class="mt-2 w-full rounded-lg border-slate-200 text-sm"></select></label>
+        <label class="text-sm font-bold text-slate-700">Semana<input data-schedule-filter="week" class="mt-2 w-full rounded-lg border-slate-200 text-sm" type="week"/></label>
+      </div>
     </div>
   </div>
   <div class="mt-5 overflow-x-auto">
@@ -135,7 +138,7 @@
     <p class="mt-2 text-sm text-slate-500">Esta acción descartará la vista preliminar del horario actual.</p>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
-      <button data-discard-schedule data-modal-close class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white" type="button">Descartar</button>
+      <button data-discard-schedule class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white" type="button">Descartar</button>
     </div>
   </div>
 </div>
@@ -145,7 +148,7 @@
     <p data-schedule-save-text class="mt-2 text-sm text-slate-500">Al aprobarlo, el horario quedará visible para los empleados asignados.</p>
     <div class="mt-6 flex justify-end gap-3">
       <button data-modal-close class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700" type="button">Cancelar</button>
-      <button data-save-schedule data-modal-close class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Aprobar/publicar</button>
+      <button data-save-schedule class="primary-gradient rounded-lg px-4 py-2 text-sm font-bold text-white" type="button">Aprobar/publicar</button>
     </div>
   </div>
 </div>

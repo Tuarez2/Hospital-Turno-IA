@@ -1,3 +1,10 @@
+"""Servicios de horarios y asignaciones.
+
+Este módulo pertenece a la capa de servicios. Coordina el ciclo de vida de
+horarios, sus detalles, validaciones de elegibilidad y resolución manual de
+conflictos detectados por la IA o el tablero.
+"""
+
 import json
 from datetime import date, datetime
 from datetime import timedelta
@@ -16,11 +23,16 @@ from models.horario_detalle import HorarioDetalle
 from models.requerimiento_turno import RequerimientoTurno
 from models.solicitud_permiso import SolicitudPermiso
 from models.turno import Turno
+from services.ia.reglas_generacion import rules_from_stored_payload
 from services.ia.restricciones import normalizar_fecha
 
 
 class RequerimientoRuntime:
+    """Adaptador temporal para tratar plantillas globales como requerimientos fechados."""
+
     def __init__(self, base, fecha):
+        """Materializa una plantilla global para una fecha concreta."""
+
         self.id_requerimiento = base.id_requerimiento
         self.fecha = fecha
         self.id_turno = base.id_turno
@@ -34,7 +46,43 @@ class RequerimientoRuntime:
         self.cargo = base.cargo
         self.area = base.area
 
+    @classmethod
+    def from_values(
+        cls,
+        *,
+        fecha,
+        id_turno,
+        id_cargo,
+        id_area,
+        cantidad_requerida=1,
+        id_requerimiento=None,
+        activo=True,
+        tipo_requerimiento="FECHA",
+        dia_semana=None,
+        turno=None,
+        cargo=None,
+        area=None,
+    ):
+        """Crea un requerimiento temporal desde valores ya validados."""
+
+        runtime = cls.__new__(cls)
+        runtime.id_requerimiento = id_requerimiento
+        runtime.fecha = fecha
+        runtime.id_turno = id_turno
+        runtime.id_cargo = id_cargo
+        runtime.id_area = id_area
+        runtime.cantidad_requerida = cantidad_requerida
+        runtime.activo = activo
+        runtime.tipo_requerimiento = tipo_requerimiento
+        runtime.dia_semana = dia_semana
+        runtime.turno = turno
+        runtime.cargo = cargo
+        runtime.area = area
+        return runtime
+
     def to_dict(self):
+        """Serializa el requerimiento materializado sin persistirlo."""
+
         return {
             "id_requerimiento": self.id_requerimiento,
             "fecha": self.fecha.isoformat() if self.fecha else None,
@@ -50,6 +98,8 @@ class RequerimientoRuntime:
 
 
 class HorarioServiceError(Exception):
+    """Error controlado del servicio de horarios con datos opcionales."""
+
     def __init__(self, message, error_code, status_code, data=None):
         super().__init__(message)
         self.message = message
@@ -59,8 +109,11 @@ class HorarioServiceError(Exception):
 
 
 class HorarioService:
+    """Casos de uso para horarios, detalles y resolución de cobertura."""
+
     ESTADOS_VALIDOS = {"BORRADOR", "GENERADO", "APROBADO", "CANCELADO"}
     ESTADOS_BLOQUEANTES = {"BORRADOR", "GENERADO", "APROBADO", "PUBLICADO"}
+    ESTADOS_NO_REACTIVABLES = {"APROBADO", "CANCELADO", "PUBLICADO"}
     CREATE_FIELDS = {
         "nombre",
         "fecha_inicio",
@@ -115,6 +168,8 @@ class HorarioService:
 
     @staticmethod
     def consultar_horario_existente(filtros):
+        """Busca horarios bloqueantes superpuestos por área y rango."""
+
         HorarioService._validate_fields(
             filtros,
             {"id_area", "fecha_inicio", "fecha_fin"},
@@ -152,13 +207,35 @@ class HorarioService:
 
     @staticmethod
     def horario_bloqueante(id_area, fecha_inicio, fecha_fin):
-        return Horario.query.filter(
+        """Retorna un horario activo y bloqueante que se solapa con el rango."""
+
+        return HorarioService.buscar_horario_superpuesto(
+            id_area,
+            fecha_inicio,
+            fecha_fin,
+        )
+
+    @staticmethod
+    def buscar_horario_superpuesto(
+        id_area,
+        fecha_inicio,
+        fecha_fin,
+        id_horario_excluir=None,
+    ):
+        """Busca un horario bloqueante activo que se solape con el rango solicitado."""
+
+        if id_area is None:
+            return None
+        query = Horario.query.filter(
             Horario.id_area == id_area,
-            Horario.fecha_inicio == fecha_inicio,
-            Horario.fecha_fin == fecha_fin,
             Horario.activo.is_(True),
             Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
-        ).first()
+            Horario.fecha_inicio <= fecha_fin,
+            Horario.fecha_fin >= fecha_inicio,
+        )
+        if id_horario_excluir is not None:
+            query = query.filter(Horario.id_horario != id_horario_excluir)
+        return query.order_by(Horario.fecha_inicio.asc(), Horario.id_horario.asc()).first()
 
     @staticmethod
     def obtener_horario_por_id(id_horario):
@@ -235,7 +312,7 @@ class HorarioService:
         id_area = HorarioService._validate_optional_area(data.get("id_area"))
         if id_area is not None:
             HorarioService._get_active_area(id_area)
-            HorarioService._ensure_no_active_duplicate(
+            HorarioService._ensure_no_schedule_overlap(
                 id_area,
                 fecha_inicio,
                 fecha_fin,
@@ -309,7 +386,7 @@ class HorarioService:
                 HorarioService._get_active_area(id_area)
             horario.id_area = id_area
         if horario.id_area is not None:
-            HorarioService._ensure_no_active_duplicate(
+            HorarioService._ensure_no_schedule_overlap(
                 horario.id_area,
                 fecha_inicio,
                 fecha_fin,
@@ -340,19 +417,42 @@ class HorarioService:
 
     @staticmethod
     def cancelar_horario(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "cancelar",
+            actor_id,
+        )
+
+    @staticmethod
+    def guardar_borrador(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "guardar_borrador",
+            actor_id,
+        )
+
+    @staticmethod
+    def descartar_horario(id_horario, actor_id=None):
+        return HorarioService.transicionar_horario(
+            id_horario,
+            "descartar",
+            actor_id,
+        )
+
+    @staticmethod
+    def transicionar_horario(id_horario, accion, actor_id=None):
         horario = HorarioService.obtener_horario_por_id(id_horario)
-        if horario.estado not in HorarioService.ESTADOS_BLOQUEANTES:
-            raise HorarioServiceError(
-                "Solo se pueden anular horarios activos",
-                "SCHEDULE_CANCEL_NOT_ALLOWED",
-                400,
-            )
-        horario.estado = "CANCELADO"
-        horario.activo = False
-        horario.actualizado_por = actor_id
-        horario.fecha_actualizacion = utc_now()
-        HorarioService._commit("No fue posible cancelar el horario")
-        return horario
+        if accion == "guardar_borrador":
+            return HorarioService._transicion_guardar_borrador(horario, actor_id)
+        if accion == "descartar":
+            return HorarioService._transicion_descartar(horario, actor_id)
+        if accion == "cancelar":
+            return HorarioService._transicion_cancelar(horario, actor_id)
+        raise HorarioServiceError(
+            "La transición solicitada no es válida",
+            "INVALID_SCHEDULE_TRANSITION",
+            400,
+        )
 
     @staticmethod
     def listar_detalles_horario(id_horario, filtros=None):
@@ -384,6 +484,8 @@ class HorarioService:
 
     @staticmethod
     def agregar_detalle_horario(id_horario, data, actor_id=None):
+        """Agrega una asignación manual validando rango, empleado, cargo y área."""
+
         HorarioService._validate_fields(data, HorarioService.DETAIL_FIELDS)
         missing = HorarioService.DETAIL_REQUIRED_FIELDS - set(data)
         if missing:
@@ -416,27 +518,17 @@ class HorarioService:
             data["id_cargo"], "id_cargo", "INVALID_POSITION_ID"
         )
         id_area = HorarioService._validate_optional_area(data.get("id_area"))
-        HorarioService._get_active_shift(id_turno)
         empleado = HorarioService._get_active_employee(id_empleado)
-        HorarioService._get_active_position(id_cargo)
-        if id_area is not None:
-            HorarioService._get_active_area(id_area)
-        elif empleado.id_area is not None:
-            id_area = empleado.id_area
-        if empleado.id_cargo != id_cargo:
-            raise HorarioServiceError(
-                "El empleado no pertenece al cargo indicado",
-                "EMPLOYEE_POSITION_MISMATCH",
-                400,
-            )
-        if empleado.id_area is not None and id_area != empleado.id_area:
-            raise HorarioServiceError(
-                "El empleado no pertenece al área indicada",
-                "EMPLOYEE_AREA_MISMATCH",
-                400,
-            )
         HorarioService._ensure_unique_detail(
             id_horario, fecha, id_turno, id_empleado
+        )
+        id_area = HorarioService._validar_elegibilidad_asignacion(
+            horario,
+            fecha,
+            id_turno,
+            empleado,
+            id_cargo,
+            id_area,
         )
 
         now = utc_now()
@@ -475,6 +567,8 @@ class HorarioService:
 
     @staticmethod
     def listar_candidatos_conflicto(id_horario, filtros=None):
+        """Clasifica empleados elegibles y bloqueados para cubrir un requerimiento."""
+
         horario = HorarioService.obtener_horario_por_id(id_horario)
         requerimiento = HorarioService._requerimiento_desde_filtros(
             filtros or {}, horario
@@ -515,8 +609,20 @@ class HorarioService:
 
     @staticmethod
     def resolver_conflicto(id_horario, data, actor_id=None):
-        HorarioService._validate_fields(data, {"id_requerimiento", "id_empleado"})
-        missing = {"id_requerimiento", "id_empleado"} - set(data)
+        """Crea una asignación correctiva si el empleado supera todas las reglas."""
+
+        HorarioService._validate_fields(
+            data,
+            {
+                "id_requerimiento",
+                "id_empleado",
+                "fecha",
+                "id_turno",
+                "id_cargo",
+                "id_area",
+            },
+        )
+        missing = {"id_empleado"} - set(data)
         if missing:
             raise HorarioServiceError(
                 "Campos obligatorios faltantes: " + ", ".join(sorted(missing)),
@@ -524,20 +630,7 @@ class HorarioService:
                 400,
             )
         horario = HorarioService.obtener_horario_por_id(id_horario)
-        requerimiento = db.session.get(
-            RequerimientoTurno,
-            HorarioService._validate_id(
-                data["id_requerimiento"],
-                "id_requerimiento",
-                "INVALID_REQUIREMENT_ID",
-            ),
-        )
-        if requerimiento is None or not requerimiento.activo:
-            raise HorarioServiceError(
-                "El requerimiento no existe o está inactivo",
-                "REQUIREMENT_NOT_FOUND",
-                404,
-            )
+        requerimiento = HorarioService._requerimiento_desde_filtros(data, horario)
         if (
             requerimiento.fecha < horario.fecha_inicio
             or requerimiento.fecha > horario.fecha_fin
@@ -548,21 +641,20 @@ class HorarioService:
                 "REQUIREMENT_OUT_OF_SCHEDULE",
                 400,
             )
-        empleado = db.session.get(
-            Empleado,
+        empleado = HorarioService._get_active_employee(
             HorarioService._validate_id(
                 data["id_empleado"], "id_empleado", "INVALID_EMPLOYEE_ID"
-            ),
-        )
-        if empleado is None:
-            raise HorarioServiceError("El empleado no existe", "EMPLEADO_NOT_FOUND", 404)
-        razones = HorarioService._razones_bloqueo(horario, requerimiento, empleado)
-        if razones:
-            raise HorarioServiceError(
-                "El empleado no es elegible: " + ", ".join(razones),
-                "EMPLOYEE_NOT_ELIGIBLE",
-                400,
             )
+        )
+        id_area = HorarioService._validar_elegibilidad_asignacion(
+            horario,
+            requerimiento.fecha,
+            requerimiento.id_turno,
+            empleado,
+            requerimiento.id_cargo,
+            requerimiento.id_area,
+            mismatch_as_error=False,
+        )
         detalle = HorarioService.agregar_detalle_horario(
             id_horario,
             {
@@ -570,7 +662,7 @@ class HorarioService:
                 "id_turno": requerimiento.id_turno,
                 "id_empleado": empleado.id_empleado,
                 "id_cargo": requerimiento.id_cargo,
-                "id_area": requerimiento.id_area,
+                "id_area": id_area,
             },
             actor_id,
         )
@@ -667,6 +759,8 @@ class HorarioService:
 
     @staticmethod
     def _detalles_to_dias(detalles):
+        """Agrupa asignaciones en una estructura por día, turno y cargo."""
+
         dias = []
         dias_index = {}
         for detalle in detalles:
@@ -767,6 +861,8 @@ class HorarioService:
 
     @staticmethod
     def _requerimiento_desde_filtros(filtros, horario):
+        """Reconstruye un requerimiento específico o materializa una plantilla global."""
+
         required = {"fecha", "id_turno", "id_area", "id_cargo"}
         id_req = filtros.get("id_requerimiento")
         if id_req:
@@ -832,6 +928,8 @@ class HorarioService:
 
     @staticmethod
     def _razones_bloqueo(horario, requerimiento, empleado):
+        """Enumera las reglas que impiden asignar un empleado a un requerimiento."""
+
         razones = []
         if not empleado.activo:
             razones.append("empleado inactivo")
@@ -855,6 +953,59 @@ class HorarioService:
         if HorarioService._excede_horas_maximas(horario, empleado, requerimiento):
             razones.append("horas máximas")
         return razones
+
+    @staticmethod
+    def _validar_elegibilidad_asignacion(
+        horario,
+        fecha,
+        id_turno,
+        empleado,
+        id_cargo,
+        id_area,
+        mismatch_as_error=True,
+    ):
+        """Aplica las mismas reglas de elegibilidad usadas en candidatos y resolución."""
+
+        turno = HorarioService._get_active_shift(id_turno)
+        cargo = HorarioService._get_active_position(id_cargo)
+        area = None
+        if id_area is not None:
+            area = HorarioService._get_active_area(id_area)
+        elif empleado.id_area is not None:
+            id_area = empleado.id_area
+            area = empleado.area
+
+        if mismatch_as_error and empleado.id_cargo != id_cargo:
+            raise HorarioServiceError(
+                "El empleado no pertenece al cargo indicado",
+                "EMPLOYEE_POSITION_MISMATCH",
+                400,
+            )
+        if mismatch_as_error and empleado.id_area is not None and id_area != empleado.id_area:
+            raise HorarioServiceError(
+                "El empleado no pertenece al área indicada",
+                "EMPLOYEE_AREA_MISMATCH",
+                400,
+            )
+
+        requerimiento = RequerimientoRuntime.from_values(
+            fecha=fecha,
+            id_turno=id_turno,
+            id_cargo=id_cargo,
+            id_area=id_area,
+            cantidad_requerida=1,
+            turno=turno,
+            cargo=cargo,
+            area=area,
+        )
+        razones = HorarioService._razones_bloqueo(horario, requerimiento, empleado)
+        if razones:
+            raise HorarioServiceError(
+                "El empleado no es elegible: " + ", ".join(razones),
+                "EMPLOYEE_NOT_ELIGIBLE",
+                400,
+            )
+        return id_area
 
     @staticmethod
     def _tiene_permiso_aprobado(empleado, fecha):
@@ -930,7 +1081,7 @@ class HorarioService:
         turno_nuevo = db.session.get(Turno, requerimiento.id_turno)
         if turno_nuevo is None:
             return False
-        descanso_minimo = 12
+        descanso_minimo = HorarioService._descanso_minimo_horario(horario)
         nuevo_inicio, nuevo_fin = HorarioService._intervalo_turno(
             requerimiento.fecha,
             turno_nuevo,
@@ -953,6 +1104,21 @@ class HorarioService:
             if 0 <= descanso_despues < descanso_minimo:
                 return True
         return False
+
+    @staticmethod
+    def _descanso_minimo_horario(horario):
+        reglas = HorarioService._reglas_horario(horario)
+        return int(reglas.get("descanso_minimo_horas", 12) or 12)
+
+    @staticmethod
+    def _reglas_horario(horario):
+        if horario is None or not getattr(horario, "penalizaciones", None):
+            return rules_from_stored_payload(None)
+        try:
+            payload = json.loads(horario.penalizaciones)
+        except (TypeError, ValueError):
+            return rules_from_stored_payload(None)
+        return rules_from_stored_payload(payload)
 
     @staticmethod
     def _intervalo_turno(fecha, turno):
@@ -1176,35 +1342,124 @@ class HorarioService:
             )
 
     @staticmethod
-    def _ensure_no_active_duplicate(
+    def _ensure_no_schedule_overlap(
         id_area,
         fecha_inicio,
         fecha_fin,
         estado,
         exclude_id=None,
     ):
-        if estado not in HorarioService.ESTADOS_BLOQUEANTES:
+        if not HorarioService._is_blocking_state(estado, activo=True):
             return
-        query = Horario.query.filter(
-            Horario.id_area == id_area,
-            Horario.fecha_inicio == fecha_inicio,
-            Horario.fecha_fin == fecha_fin,
-            Horario.activo.is_(True),
-            Horario.estado.in_(tuple(HorarioService.ESTADOS_BLOQUEANTES)),
+        existente = HorarioService.buscar_horario_superpuesto(
+            id_area,
+            fecha_inicio,
+            fecha_fin,
+            id_horario_excluir=exclude_id,
         )
-        if exclude_id is not None:
-            query = query.filter(Horario.id_horario != exclude_id)
-        existente = query.first()
         if existente is not None:
-            raise HorarioServiceError(
-                "Ya existe un horario activo para esta área y semana.",
-                "SCHEDULE_ALREADY_EXISTS",
-                409,
-                data={
-                    "id_horario": existente.id_horario,
-                    "horario": HorarioService.horario_existente_to_dict(existente),
-                },
+            HorarioService._raise_schedule_overlap(
+                existente,
+                id_area,
+                fecha_inicio,
+                fecha_fin,
             )
+
+    @staticmethod
+    def _raise_schedule_overlap(existente, id_area, fecha_inicio, fecha_fin):
+        raise HorarioServiceError(
+            "Ya existe un horario activo superpuesto para esta área y rango.",
+            "SCHEDULE_ALREADY_EXISTS",
+            409,
+            data={
+                "id_horario": existente.id_horario,
+                "id_horario_existente": existente.id_horario,
+                "id_area": id_area,
+                "fecha_inicio_existente": existente.fecha_inicio.isoformat(),
+                "fecha_fin_existente": existente.fecha_fin.isoformat(),
+                "fecha_inicio_solicitada": fecha_inicio.isoformat(),
+                "fecha_fin_solicitada": fecha_fin.isoformat(),
+                "reason": "RANGE_OVERLAP",
+                "horario": HorarioService.horario_existente_to_dict(existente),
+            },
+        )
+
+    @staticmethod
+    def _is_blocking_state(estado, activo=True):
+        return bool(activo and estado in HorarioService.ESTADOS_BLOQUEANTES)
+
+    @staticmethod
+    def _update_schedule_audit(horario, actor_id):
+        horario.actualizado_por = actor_id
+        horario.fecha_actualizacion = utc_now()
+
+    @staticmethod
+    def _transicion_guardar_borrador(horario, actor_id=None):
+        estado = horario.estado
+        if estado not in HorarioService.ESTADOS_VALIDOS and estado != "PUBLICADO":
+            raise HorarioServiceError(
+                "El estado actual del horario no es válido para esta operación",
+                "INVALID_SCHEDULE_STATE",
+                400,
+            )
+        if estado in HorarioService.ESTADOS_NO_REACTIVABLES:
+            raise HorarioServiceError(
+                "No se puede guardar este horario como borrador desde su estado actual",
+                "SCHEDULE_SAVE_DRAFT_NOT_ALLOWED",
+                400,
+            )
+        if estado == "BORRADOR" and horario.activo:
+            return horario
+        if horario.id_area is not None:
+            HorarioService._ensure_no_schedule_overlap(
+                horario.id_area,
+                horario.fecha_inicio,
+                horario.fecha_fin,
+                "BORRADOR",
+                exclude_id=horario.id_horario,
+            )
+        horario.estado = "BORRADOR"
+        horario.activo = True
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible guardar el borrador")
+        return horario
+
+    @staticmethod
+    def _transicion_descartar(horario, actor_id=None):
+        estado = horario.estado
+        if estado not in HorarioService.ESTADOS_VALIDOS and estado != "PUBLICADO":
+            raise HorarioServiceError(
+                "El estado actual del horario no es válido para esta operación",
+                "INVALID_SCHEDULE_STATE",
+                400,
+            )
+        if estado in {"APROBADO", "PUBLICADO"}:
+            raise HorarioServiceError(
+                "Este horario debe anularse mediante el flujo de cancelación explícita",
+                "SCHEDULE_DISCARD_NOT_ALLOWED",
+                400,
+            )
+        if estado == "CANCELADO" and not horario.activo:
+            return horario
+        horario.estado = "CANCELADO"
+        horario.activo = False
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible descartar el horario")
+        return horario
+
+    @staticmethod
+    def _transicion_cancelar(horario, actor_id=None):
+        if not HorarioService._is_blocking_state(horario.estado, horario.activo):
+            raise HorarioServiceError(
+                "Solo se pueden anular horarios activos",
+                "SCHEDULE_CANCEL_NOT_ALLOWED",
+                400,
+            )
+        horario.estado = "CANCELADO"
+        horario.activo = False
+        HorarioService._update_schedule_audit(horario, actor_id)
+        HorarioService._commit("No fue posible cancelar el horario")
+        return horario
 
     @staticmethod
     def _cobertura_desde_horario(horario):

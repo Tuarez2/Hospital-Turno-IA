@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de áreas.
+
+Este módulo pertenece a la capa de pruebas. Cubre permisos, CRUD y reglas de
+dependencias activas del catálogo de áreas.
+"""
+
 import os
 import sys
 import unittest

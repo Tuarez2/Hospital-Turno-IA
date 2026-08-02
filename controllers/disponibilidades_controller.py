@@ -1,3 +1,9 @@
+"""Controlador HTTP para disponibilidades.
+
+Este módulo pertenece a la capa de controladores. Entrega CRUD de disponibilidad
+administrativa con respuestas JSON uniformes.
+"""
+
 from flask_login import current_user
 
 from services.disponibilidad_service import (
@@ -8,6 +14,8 @@ from utils.response import error_response, success_response
 
 
 class DisponibilidadesController:
+    """Adaptador entre rutas de disponibilidad y el servicio de negocio."""
+
     @staticmethod
     def listar_disponibilidades(filtros=None):
         try:

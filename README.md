@@ -223,12 +223,15 @@ Crear un archivo `.env` en la raíz del proyecto. Las variables usadas por
 `config.py` son:
 
 ```env
-SECRET_KEY=clave-secreta-local
+SECRET_KEY=CAMBIAR_POR_UNA_CLAVE_SEGURA
 MYSQL_HOST=localhost
-MYSQL_USER=root
-MYSQL_PASSWORD=tu_password
+MYSQL_USER=tu_usuario_mysql
+MYSQL_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
 MYSQL_DB=optishift_ai
 MYSQL_ALLOW_EMPTY_PASSWORD=false
+FLASK_DEBUG=false
+OPTISHIFT_ADMIN_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
+OPTISHIFT_SEED_EMPLOYEE_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
 ```
 
 `MYSQL_ALLOW_EMPTY_PASSWORD=true` sólo debe usarse en entorno local cuando el
@@ -268,6 +271,11 @@ Crear o actualizar el administrador inicial:
 ```bash
 python scripts/create_admin.py
 ```
+
+La contraseña del administrador debe configurarse de forma segura mediante la
+variable `OPTISHIFT_ADMIN_PASSWORD` o ingresarse en la terminal al ejecutar el
+script. No se debe versionar ni reutilizar una contraseña temporal en entornos
+distintos.
 
 Cargar datos iniciales realistas para desarrollo académico:
 
@@ -316,7 +324,8 @@ requerimientos, pocas disponibilidades/preferencias y 2 permisos aprobados
 intencionales para validar restricciones. Estos datos no son un modo demo y no
 se cargan automáticamente; sólo se insertan al ejecutar el script. El script es
 idempotente: usa correo, cédula, nombres de catálogo y la combinación área +
-turno + cargo para actualizar sin duplicar.
+turno + cargo para actualizar sin duplicar. Antes de ejecutarlo deben estar
+definidas `OPTISHIFT_ADMIN_PASSWORD` y `OPTISHIFT_SEED_EMPLOYEE_PASSWORD`.
 
 `scripts/check_seed_coverage.py` revisa el escenario sin modificar datos y
 clasifica la semana como `APTO PARA GENERACIÓN`,
@@ -333,17 +342,13 @@ El recorrido recomendado para exposición académica está en
 
 ---
 
-## Credenciales de desarrollo
+## Credenciales locales
 
-Después de ejecutar `python scripts/create_admin.py`, se puede ingresar con:
-
-```text
-Correo: admin@optishift.local
-Contraseña: Admin123!
-```
-
-Estas credenciales son solo para entorno local/académico y deben cambiarse en
-producción. La contraseña se guarda hasheada en la tabla `usuarios`.
+La cuenta administradora inicial debe configurarse localmente mediante
+`OPTISHIFT_ADMIN_PASSWORD` o mediante ingreso interactivo en terminal al
+ejecutar `python scripts/create_admin.py`. No se incluyen credenciales reales ni
+predeterminadas en el repositorio. La contraseña se guarda hasheada en la tabla
+`usuarios`.
 
 ---
 
@@ -354,6 +359,10 @@ Con el entorno virtual activo:
 ```bash
 python app.py
 ```
+
+`python app.py` inicia con debug desactivado por defecto. Para activarlo de
+forma explícita en desarrollo local, definir `FLASK_DEBUG=true` antes de
+ejecutar el comando.
 
 También puede ejecutarse con Flask CLI:
 

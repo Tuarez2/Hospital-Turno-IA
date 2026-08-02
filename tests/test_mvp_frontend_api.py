@@ -1,3 +1,9 @@
+"""Pruebas de integración entre frontend renderizado y API MVP.
+
+Este módulo pertenece a la capa de pruebas. Recorre flujos administrativos y de
+empleado que atraviesan vistas, endpoints y persistencia.
+"""
+
 import os
 import sys
 import unittest
@@ -414,10 +420,10 @@ class MvpFrontendApiTestCase(unittest.TestCase):
         self.assertNotIn("/api/generador-ia/generar-borrador", frontend_code)
         self.assertNotIn("/api/horarios/borrador-actual", main_js)
         self.assertNotIn("/api/horarios/generar", frontend_code)
-        self.assertIn(
-            "Aún no hay horarios generados. Genera una propuesta desde Generar horarios.",
-            main_js,
-        )
+        self.assertIn("No hay horarios vigentes.", main_js)
+        self.assertIn("No hay horarios anteriores.", main_js)
+        self.assertIn("No hay horarios anulados.", main_js)
+        self.assertIn("No hay horarios registrados.", main_js)
         self.assertIn("apiGet(`/api/permisos/${id}`)", main_js)
         self.assertIn("modal-permiso-detalle", permisos_template)
         self.assertIn("Estado actual del sistema", dashboard_template)

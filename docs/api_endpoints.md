@@ -31,8 +31,8 @@ Autentica únicamente por correo electrónico. No acepta `nombre_usuario` ni
 
 ```json
 {
-  "email": "admin@optishift.local",
-  "password": "Admin123!",
+  "email": "admin@tu-dominio-local",
+  "password": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA",
   "remember_me": false
 }
 ```
@@ -108,7 +108,7 @@ Crear usuario:
   "nombre_usuario": "planificador.local",
   "correo": "planificador@optishift.local",
   "id_rol": 2,
-  "password": "Planificador123!",
+  "password": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA",
   "activo": true
 }
 ```
@@ -121,7 +121,7 @@ Reset manual de contraseña:
 
 ```json
 {
-  "nueva_password": "Empleado123!"
+  "nueva_password": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA"
 }
 ```
 
@@ -145,8 +145,8 @@ Crea en una sola transacción un `Usuario` con rol `Empleado` y su registro
   "horas_maximas_semana": 48,
   "activo": true,
   "correo_acceso": "ana.torres@optishift.local",
-  "password_temporal": "TempPass123!",
-  "confirm_password": "TempPass123!"
+  "password_temporal": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA",
+  "confirm_password": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA"
 }
 ```
 
@@ -172,7 +172,7 @@ Activar/desactivar acceso:
 Reset de contraseña:
 
 ```json
-{ "nueva_password": "Empleado123!" }
+{ "nueva_password": "CAMBIAR_POR_UNA_CONTRASENA_SEGURA" }
 ```
 
 ### `GET /api/dashboard/resumen`

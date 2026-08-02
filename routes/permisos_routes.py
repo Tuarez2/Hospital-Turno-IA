@@ -1,3 +1,9 @@
+"""Rutas API para permisos laborales.
+
+Este módulo pertenece a la capa HTTP. Permite a administración listar,
+registrar y resolver solicitudes de permiso.
+"""
+
 from flask import Blueprint, request
 
 from controllers.permisos_controller import PermisosController
@@ -14,10 +20,14 @@ admin_required = role_required({"Administrador", "Planificador"})
 @active_user_required
 @admin_required
 def require_admin_role():
+    """Aplica autorización de administrador o planificador a todo el blueprint."""
+
     return None
 
 
 def _json_object_body(required=False):
+    """Acepta cuerpo opcional en acciones y obligatorio en creación."""
+
     if not request.is_json:
         if required:
             return None, error_response(
@@ -43,18 +53,24 @@ def _json_object_body(required=False):
 @permisos_bp.route("", methods=["GET"])
 @active_user_required
 def listar_permisos():
+    """GET /api/permisos: lista solicitudes."""
+
     return PermisosController.listar_permisos()
 
 
 @permisos_bp.route("/<int:id_permiso>", methods=["GET"])
 @active_user_required
 def obtener_permiso(id_permiso):
+    """GET /api/permisos/<id>: obtiene una solicitud."""
+
     return PermisosController.obtener_permiso(id_permiso)
 
 
 @permisos_bp.route("", methods=["POST"])
 @active_user_required
 def crear_permiso():
+    """POST /api/permisos: crea permiso administrativo."""
+
     data, error = _json_object_body(required=True)
     if error:
         return error
@@ -64,6 +80,8 @@ def crear_permiso():
 @permisos_bp.route("/<int:id_permiso>/aprobar", methods=["PATCH"])
 @active_user_required
 def aprobar_permiso(id_permiso):
+    """PATCH /api/permisos/<id>/aprobar: aprueba solicitud."""
+
     data, error = _json_object_body()
     if error:
         return error
@@ -73,6 +91,8 @@ def aprobar_permiso(id_permiso):
 @permisos_bp.route("/<int:id_permiso>/rechazar", methods=["PATCH"])
 @active_user_required
 def rechazar_permiso(id_permiso):
+    """PATCH /api/permisos/<id>/rechazar: rechaza solicitud."""
+
     data, error = _json_object_body()
     if error:
         return error

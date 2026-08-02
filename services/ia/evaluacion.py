@@ -1,4 +1,4 @@
-"""Funcion objetivo para el MVP academico de optimizacion.
+"""Función objetivo para el MVP académico de optimización.
 
 El fitness es una penalizacion: mientras menor sea el puntaje, mejor es la
 solucion. Los pesos quedan centralizados para facilitar ajustes posteriores.
@@ -19,6 +19,7 @@ from services.ia.restricciones import (
     turno_activo,
     validar_descanso_minimo,
 )
+from services.ia.reglas_generacion import default_generation_rules
 
 
 PESOS = {
@@ -41,6 +42,9 @@ PESOS = {
 
 
 def evaluar_horario(candidato, datos):
+    """Calcula fitness, componentes y detalle de restricciones del candidato."""
+
+    reglas = _reglas(datos)
     empleados_activos = empleado_activo(candidato, datos)
     turnos_activos = turno_activo(candidato, datos)
     compatibilidad = empleado_compatible_con_requerimiento(candidato, datos)
@@ -51,8 +55,8 @@ def evaluar_horario(candidato, datos):
     cobertura = cubrir_requerimientos_por_cargo(candidato, datos)
     horas = no_exceder_horas_maximas(candidato, datos)
     descanso = validar_descanso_minimo(candidato, datos)
-    preferencias = _evaluar_preferencias(candidato, datos)
-    equidad = _calcular_equidad_carga(candidato, datos)
+    preferencias = _evaluar_preferencias(candidato, datos, reglas)
+    equidad = _calcular_equidad_carga(candidato, datos, reglas)
 
     conflictos_duros = (
         empleados_activos["penalizacion"]
@@ -70,15 +74,15 @@ def evaluar_horario(candidato, datos):
         "exceso_horas": horas["penalizacion"] * PESOS["exceso_horas"],
         "descanso_incumplido": descanso["penalizacion"]
         * PESOS["descanso_incumplido"],
-        "preferencias_incumplidas": preferencias["penalizacion"]
+        "preferencias_incumplidas": preferencias["penalizacion_aplicada"]
         * PESOS["preferencias_incumplidas"],
-        "desequilibrio_carga": equidad["balance_carga"]
+        "desequilibrio_carga": equidad["balance_carga_aplicado"]
         * PESOS["desequilibrio_carga"],
-        "desviacion_horas_contratadas": equidad["desviacion_horas"]
+        "desviacion_horas_contratadas": equidad["desviacion_horas_aplicada"]
         * PESOS["desviacion_horas_contratadas"],
-        "noches_excesivas": equidad["noches_excesivas"]
+        "noches_excesivas": equidad["noches_excesivas_aplicadas"]
         * PESOS["noches_excesivas"],
-        "fines_semana_excesivos": equidad["fines_semana_excesivos"]
+        "fines_semana_excesivos": equidad["fines_semana_excesivos_aplicados"]
         * PESOS["fines_semana_excesivos"],
     }
     fitness = sum(componentes.values())
@@ -115,7 +119,9 @@ def evaluar_horario(candidato, datos):
     }
 
 
-def _evaluar_preferencias(candidato, datos):
+def _evaluar_preferencias(candidato, datos, reglas):
+    """Penaliza preferencias EVITAR y reconoce PREFERIDO como señal blanda."""
+
     preferencias = {}
     for preferencia in datos.get("preferencias", []) or []:
         if not obtener_valor(preferencia, "activo", True):
@@ -152,18 +158,25 @@ def _evaluar_preferencias(candidato, datos):
             )
 
     penalizacion = sum(item["peso"] for item in incumplidas)
+    considerar_preferencias = reglas.get("considerar_preferencias", True)
+    penalizacion_aplicada = penalizacion if considerar_preferencias else 0
     return {
-        "valido": not incumplidas,
+        "valido": not incumplidas or not considerar_preferencias,
         "penalizacion": penalizacion,
-        "mensaje": "Preferencias blandas respetadas"
+        "penalizacion_aplicada": penalizacion_aplicada,
+        "mensaje": "Preferencias desactivadas para esta ejecución"
+        if not considerar_preferencias
+        else "Preferencias blandas respetadas"
         if not incumplidas
         else "Existen asignaciones en turnos que el empleado prefiere evitar",
-        "incumplidas": incumplidas,
-        "respetadas": respetadas,
+        "incumplidas": incumplidas if considerar_preferencias else [],
+        "respetadas": respetadas if considerar_preferencias else [],
     }
 
 
-def _calcular_equidad_carga(candidato, datos):
+def _calcular_equidad_carga(candidato, datos, reglas):
+    """Mide balance de horas, noches y fines de semana entre empleados activos."""
+
     empleados = [
         empleado
         for empleado in datos.get("empleados", []) or []
@@ -176,10 +189,14 @@ def _calcular_equidad_carga(candidato, datos):
     if not empleados:
         return {
             "balance_carga": 0,
+            "balance_carga_aplicado": 0,
             "desviacion_horas": 0,
+            "desviacion_horas_aplicada": 0,
             "distribucion_noches": {},
             "noches_excesivas": 0,
+            "noches_excesivas_aplicadas": 0,
             "fines_semana_excesivos": 0,
+            "fines_semana_excesivos_aplicados": 0,
             "empleados_sobrecargados": [],
         }
 
@@ -249,17 +266,40 @@ def _calcular_equidad_carga(candidato, datos):
             if maximas and asignadas > maximas * 0.9:
                 empleados_sobrecargados.append(id_empleado)
 
-    noches_excesivas = sum(max(0, cantidad - 2) for cantidad in noches.values())
-    fines_semana_excesivos = sum(
-        max(0, cantidad - 1) for cantidad in fines_semana.values()
+    max_noches_semana = reglas.get("max_noches_semana", 2)
+    max_turnos_fin_semana = reglas.get("max_turnos_fin_semana", 1)
+    noches_excesivas = sum(
+        max(0, cantidad - max_noches_semana) for cantidad in noches.values()
     )
+    fines_semana_excesivos = sum(
+        max(0, cantidad - max_turnos_fin_semana)
+        for cantidad in fines_semana.values()
+    )
+    aplicar_equidad = reglas.get("priorizar_equidad", True)
     return {
         "balance_carga": round(float(balance_carga), 2),
+        "balance_carga_aplicado": (
+            round(float(balance_carga), 2) if aplicar_equidad else 0
+        ),
         "desviacion_horas": round(float(desviacion_horas), 2),
+        "desviacion_horas_aplicada": (
+            round(float(desviacion_horas), 2) if aplicar_equidad else 0
+        ),
         "distribucion_noches": {
             str(id_empleado): noches[id_empleado] for id_empleado in ids
         },
         "noches_excesivas": int(noches_excesivas),
+        "noches_excesivas_aplicadas": int(noches_excesivas) if aplicar_equidad else 0,
         "fines_semana_excesivos": int(fines_semana_excesivos),
+        "fines_semana_excesivos_aplicados": (
+            int(fines_semana_excesivos) if aplicar_equidad else 0
+        ),
         "empleados_sobrecargados": empleados_sobrecargados,
     }
+
+
+def _reglas(datos):
+    reglas = default_generation_rules()
+    if isinstance(datos, dict) and isinstance(datos.get("reglas"), dict):
+        reglas.update(datos["reglas"])
+    return reglas

@@ -1,12 +1,13 @@
 {% set page_title = "Mi perfil" %}
 {% set page_subtitle = "Consulta tu información personal y laboral" %}
 {% set active_page = "mi_perfil" %}
+{# Vista de datos personales y cambio de contraseña del empleado autenticado. #}
 {% extends "layouts/base_employee.html" %}
 {% block content %}
 <section class="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
   <article class="soft-card rounded-xl p-5">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
-      <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-2xl font-extrabold text-white">EA</div>
+      <div data-profile-avatar class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-2xl font-extrabold text-white">EM</div>
       <div class="min-w-0 flex-1">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -28,7 +29,7 @@
           <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
             <p class="text-xs font-bold uppercase text-slate-500">{{ label }}</p>
             {% if label == "Correo" %}
-            <a class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:{{ value }}">{{ value }}</a>
+            <a data-profile-contact-mail class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:{{ value }}">{{ value }}</a>
             {% else %}
             <p class="mt-1 text-sm font-extrabold text-slate-900">{{ value }}</p>
             {% endif %}
@@ -55,7 +56,7 @@
       </div>
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <p class="text-xs font-bold uppercase text-slate-500">Correo de acceso</p>
-        <a class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:">Sin datos registrados</a>
+        <a data-profile-access-mail class="mt-1 block break-words text-sm font-extrabold text-blue-700" href="mailto:">Sin datos registrados</a>
       </div>
       <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <p class="text-xs font-bold uppercase text-slate-500">Último acceso</p>
@@ -70,11 +71,11 @@
   </aside>
 </section>
 
-<div id="modal-cambiar-password" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
-  <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+<div id="modal-cambiar-password" class="modal fixed inset-0 z-[60] items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" aria-hidden="true">
+  <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="employee-password-title">
     <div class="flex items-start justify-between gap-4">
       <div>
-        <h2 class="text-xl font-extrabold text-slate-950">Cambiar contraseña</h2>
+        <h2 id="employee-password-title" class="text-xl font-extrabold text-slate-950">Cambiar contraseña</h2>
         <p class="mt-1 text-sm text-slate-500">La nueva contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula y un número.</p>
       </div>
       <button data-modal-close class="table-action" type="button" aria-label="Cerrar">

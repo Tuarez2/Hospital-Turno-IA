@@ -1,4 +1,9 @@
-"""Carga y normalizacion de datos para la generacion IA."""
+"""Carga y normalización de datos para la generación IA.
+
+Este módulo pertenece a la capa de IA. Reúne empleados, turnos, requerimientos,
+disponibilidades, preferencias y permisos activos para construir una vista de
+trabajo consistente antes de ejecutar el algoritmo.
+"""
 
 from collections import defaultdict
 from datetime import timedelta
@@ -14,6 +19,8 @@ from services.ia.restricciones import normalizar_fecha, obtener_valor
 
 
 class HorarioDataLoader:
+    """Mezcla responsable de preparar datos e índices para la optimización."""
+
     def cargar_datos(self):
         """Carga datos activos y relacionados; no modifica registros."""
 
@@ -106,7 +113,8 @@ class HorarioDataLoader:
                 "preferencias": [],
                 "permisos_aprobados": [],
                 "requerimientos": [],
-                "descanso_minimo_horas": 12,
+                "reglas": dict(self.reglas),
+                "descanso_minimo_horas": self.reglas["descanso_minimo_horas"],
             }
             raise self.ServiceError(
                 "No existen requerimientos globales activos para el área seleccionada.",
@@ -147,7 +155,8 @@ class HorarioDataLoader:
             "requerimientos": requerimientos,
             "requerimientos_globales": requerimientos_globales,
             "requerimientos_fecha": requerimientos_fecha,
-            "descanso_minimo_horas": 12,
+            "reglas": dict(self.reglas),
+            "descanso_minimo_horas": self.reglas["descanso_minimo_horas"],
         }
         inicio = perf_counter()
         self._construir_indices()
@@ -156,6 +165,8 @@ class HorarioDataLoader:
         return self.datos
 
     def _expandir_requerimientos_globales(self, requerimientos):
+        """Convierte plantillas globales en requerimientos fechados del rango."""
+
         expandidos = []
         dias = [
             self.fecha_inicio + timedelta(days=offset)
@@ -202,6 +213,8 @@ class HorarioDataLoader:
         self.tiempos[nombre] = self._elapsed_ms(inicio)
 
     def _construir_indices(self):
+        """Precalcula búsquedas frecuentes para acelerar generación y reparación."""
+
         turnos_por_id = {
             obtener_valor(turno, "id_turno"): turno
             for turno in self.datos.get("turnos", []) or []
@@ -318,6 +331,8 @@ class HorarioDataLoader:
         return elegibles
 
     def _advertencias_capacidad(self):
+        """Detecta requerimientos sin suficientes empleados compatibles."""
+
         demanda = defaultdict(float)
         capacidad = defaultdict(float)
         turnos = self.indices.get("turnos_por_id", {})

@@ -1,3 +1,9 @@
+"""Controlador HTTP para usuarios administrativos.
+
+Este módulo pertenece a la capa de controladores. Gestiona cuentas, roles,
+activación y restablecimiento de contraseñas.
+"""
+
 from flask_login import current_user
 
 from services.usuario_service import UsuarioService, UsuarioServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class UsuariosController:
+    """Adaptador entre rutas de usuarios y UsuarioService."""
+
     @staticmethod
     def listar_usuarios():
         try:
