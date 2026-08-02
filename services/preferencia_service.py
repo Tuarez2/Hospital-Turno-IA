@@ -1,3 +1,9 @@
+"""Servicios de preferencias de turno.
+
+Este módulo pertenece a la capa de servicios. Administra preferencias blandas
+que la IA usa para ordenar candidatos sin impedir cobertura obligatoria.
+"""
+
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
@@ -8,6 +14,8 @@ from utils.datetime_utils import utc_now
 
 
 class PreferenciaServiceError(Exception):
+    """Error controlado del servicio de preferencias de turno."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -16,6 +24,8 @@ class PreferenciaServiceError(Exception):
 
 
 class PreferenciaService:
+    """Casos de uso para preferencias PREFERIDO y EVITAR por empleado."""
+
     TIPOS_VALIDOS = {"PREFERIDO", "EVITAR"}
     CREATE_FIELDS = {
         "id_empleado",

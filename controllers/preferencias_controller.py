@@ -1,3 +1,9 @@
+"""Controlador HTTP para preferencias de turno.
+
+Este módulo pertenece a la capa de controladores. Expone las preferencias
+blandas que luego usa el algoritmo de IA.
+"""
+
 from flask_login import current_user
 
 from services.preferencia_service import (
@@ -8,6 +14,8 @@ from utils.response import error_response, success_response
 
 
 class PreferenciasController:
+    """Adaptador entre rutas de preferencias y PreferenciaService."""
+
     @staticmethod
     def listar_preferencias(filtros=None):
         try:

@@ -1,8 +1,16 @@
+"""Modelo de roles de seguridad.
+
+Este módulo pertenece a la capa de datos. Los roles controlan permisos de acceso
+en middleware, rutas administrativas y portal de empleados.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Rol(db.Model):
+    """Rol asignable a usuarios autenticados."""
+
     __tablename__ = "roles"
 
     id_rol = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -16,7 +24,7 @@ class Rol(db.Model):
         onupdate=utc_now,
     )
 
-    # Relación: un rol puede tener muchos usuarios
+    # Un rol puede agrupar muchos usuarios; la autorización se resuelve por nombre.
     usuarios = db.relationship(
         "Usuario",
         back_populates="rol",
@@ -24,9 +32,13 @@ class Rol(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Rol {self.nombre}>"
 
     def to_dict(self):
+        """Serializa el rol para catálogos y administración de usuarios."""
+
         return {
             "id_rol": self.id_rol,
             "nombre": self.nombre,

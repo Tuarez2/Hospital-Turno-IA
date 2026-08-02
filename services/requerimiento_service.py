@@ -1,3 +1,9 @@
+"""Servicios de requerimientos de cobertura.
+
+Este módulo pertenece a la capa de servicios. Valida requerimientos globales y
+por fecha, evita duplicados activos y genera resúmenes para planificación e IA.
+"""
+
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
@@ -12,6 +18,8 @@ from models.turno import Turno
 
 
 class RequerimientoServiceError(Exception):
+    """Error controlado del servicio de requerimientos."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -20,6 +28,8 @@ class RequerimientoServiceError(Exception):
 
 
 class RequerimientoService:
+    """Casos de uso para reglas de cobertura por turno, cargo y área."""
+
     CREATE_FIELDS = {
         "fecha",
         "id_turno",

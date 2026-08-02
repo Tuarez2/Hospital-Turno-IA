@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de requerimientos.
+
+Este módulo pertenece a la capa de pruebas. Valida reglas globales y por fecha,
+resúmenes, filtros y baja lógica.
+"""
+
 import os
 import sys
 import unittest

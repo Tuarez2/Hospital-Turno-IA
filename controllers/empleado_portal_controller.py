@@ -1,3 +1,9 @@
+"""Controlador HTTP del portal de empleado.
+
+Este módulo pertenece a la capa de controladores. Expone perfil, horario,
+permisos y cambio de contraseña del usuario autenticado.
+"""
+
 from flask_login import current_user
 
 from services.empleado_portal_service import (
@@ -9,6 +15,8 @@ from utils.response import error_response, success_response
 
 
 class EmpleadoPortalController:
+    """Adaptador entre rutas del portal y EmpleadoPortalService."""
+
     @staticmethod
     def mi_horario():
         try:

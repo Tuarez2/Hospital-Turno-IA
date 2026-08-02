@@ -1,3 +1,9 @@
+"""Rutas API de autenticación.
+
+Este módulo pertenece a la capa HTTP. Expone inicio/cierre de sesión y datos de
+la identidad autenticada; el registro público permanece deshabilitado.
+"""
+
 from flask import Blueprint
 from flask_login import current_user, login_required
 
@@ -11,6 +17,8 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
 def _json_object_body(allowed_fields):
+    """Valida JSON y rechaza campos no permitidos por endpoint."""
+
     data, error = parse_json_body()
     if error:
         return None, error

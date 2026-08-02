@@ -1,3 +1,9 @@
+"""Middleware y decoradores de autorización.
+
+Este módulo pertenece a la capa de seguridad. Resuelve el usuario autenticado,
+aplica roles y devuelve JSON para API o redirecciones para vistas HTML.
+"""
+
 from functools import wraps
 from flask import redirect, url_for, flash, request, session
 from flask_login import current_user
@@ -6,6 +12,8 @@ from utils.response import error_response
 
 
 def _resolved_user():
+    """Obtiene el usuario real desde sesión para evitar proxies desactualizados."""
+
     user = current_user._get_current_object() if hasattr(current_user, "_get_current_object") else current_user
     user_id = session.get("_user_id")
     if user_id:
@@ -22,7 +30,8 @@ def _resolved_user():
 
 
 def login_required_custom(f):
-    """Decorador personalizado para verificar que el usuario esté autenticado"""
+    """Exige autenticación y adapta la respuesta a API o página HTML."""
+
     @wraps(f)
     def decorated_function(*args, **kwargs):
         user = _resolved_user()
@@ -36,7 +45,8 @@ def login_required_custom(f):
 
 
 def role_required(allowed_roles):
-    """Decorador para verificar que el usuario tenga un rol específico"""
+    """Exige uno de los roles permitidos antes de ejecutar la vista."""
+
     allowed_roles = set(allowed_roles)
 
     def decorator(f):
@@ -68,7 +78,8 @@ def role_required(allowed_roles):
 
 
 def active_user_required(f):
-    """Decorador para verificar que el usuario esté activo"""
+    """Exige que la cuenta autenticada esté activa."""
+
     @wraps(f)
     def decorated_function(*args, **kwargs):
         user = _resolved_user()

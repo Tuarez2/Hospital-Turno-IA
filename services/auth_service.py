@@ -1,3 +1,10 @@
+"""Servicios de autenticación de usuarios.
+
+Este módulo pertenece a la capa de servicios. Valida credenciales, crea cuentas
+cuando un flujo interno lo permite y actualiza el último acceso de usuarios
+autenticados.
+"""
+
 from models.usuario import Usuario
 from models.rol import Rol
 from database.connection import db
@@ -6,32 +13,31 @@ from utils.validators import validate_username, validate_email, validate_passwor
 
 
 class AuthService:
+    """Operaciones de registro interno, autenticación y consulta de usuarios."""
+
     @staticmethod
     def register_user(username: str, email: str, password: str, id_rol: int = None) -> tuple[Usuario, str]:
         """
-        Registrar un nuevo usuario
-        Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
+        Registra un usuario desde flujos internos y retorna (usuario, error).
+
+        La ruta pública de registro está deshabilitada, pero este método se
+        conserva para servicios que necesitan crear cuentas con rol controlado.
         """
-        # Validar username
         valid_username, msg = validate_username(username)
         if not valid_username:
             return None, msg
 
-        # Validar email
         valid_email, msg = validate_email(email)
         if not valid_email:
             return None, msg
 
-        # Validar password
         valid_password, msg = validate_password(password)
         if not valid_password:
             return None, msg
 
-        # Verificar que username no esté en uso
         if Usuario.query.filter_by(nombre_usuario=username).first():
             return None, "El nombre de usuario ya está en uso"
 
-        # Verificar que email no esté en uso
         if Usuario.query.filter_by(correo=email).first():
             return None, "El correo electrónico ya está registrado"
 
@@ -50,7 +56,6 @@ class AuthService:
             if rol_existe is None:
                 return None, "El rol especificado no existe"
 
-        # Crear nuevo usuario
         try:
             usuario = Usuario(
                 nombre_usuario=username,
@@ -73,8 +78,10 @@ class AuthService:
     @staticmethod
     def login_user(email: str, password: str) -> tuple[Usuario, str]:
         """
-        Autenticar usuario
-        Retorna (usuario, mensaje_error) - si es exitoso, usuario no será None
+        Autentica por correo y contraseña sin revelar cuál dato falló.
+
+        Retorna (usuario, mensaje_error); cuando la autenticación es correcta
+        actualiza ultimo_login como trazabilidad operativa.
         """
         if not email or not password:
             return None, "Correo electrónico y contraseña son requeridos"
@@ -95,7 +102,6 @@ class AuthService:
         if not usuario.check_password(password):
             return None, "Correo o contraseña incorrectos"
 
-        # Actualizar último login
         try:
             usuario.ultimo_login = utc_now()
             db.session.commit()

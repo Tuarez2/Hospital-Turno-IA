@@ -1,8 +1,16 @@
+"""Modelo de cargos laborales.
+
+Este módulo pertenece a la capa de datos. Los cargos definen la competencia
+principal requerida por turnos, empleados y reglas de cobertura.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Cargo(db.Model):
+    """Representa un rol operativo asignable a empleados y requerimientos."""
+
     __tablename__ = "cargos"
 
     id_cargo = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -51,9 +59,13 @@ class Cargo(db.Model):
     )
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Cargo {self.nombre}>"
 
     def to_dict(self):
+        """Serializa el cargo con campos de auditoría para respuestas JSON."""
+
         return {
             "id_cargo": self.id_cargo,
             "nombre": self.nombre,

@@ -1,3 +1,9 @@
+"""Controlador HTTP para generación inteligente de horarios.
+
+Este módulo pertenece a la capa de controladores. Invoca la fachada de IA,
+devuelve trazabilidad y protege respuestas ante errores controlados.
+"""
+
 from flask_login import current_user
 
 from services.ia.horario_ia_service import HorarioIAService, HorarioIAServiceError
@@ -5,6 +11,8 @@ from utils.response import error_response, success_response
 
 
 class IaController:
+    """Adaptador entre rutas de IA y HorarioIAService."""
+
     @staticmethod
     def _current_user_object():
         return (

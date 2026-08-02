@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -13,6 +14,10 @@ from models.rol import Rol
 from models.usuario import Usuario
 from services.auth_service import AuthService
 from utils.validators import validate_email, validate_password, validate_username
+
+
+TEST_ADMIN_PASSWORD = "TestAdmin#9472"
+TEST_EMPLOYEE_PASSWORD = "TestEmployee#5831"
 
 
 class AuthApiTestCase(unittest.TestCase):
@@ -117,7 +122,7 @@ class AuthApiTestCase(unittest.TestCase):
 
         response = self.client.post(
             "/api/auth/login",
-            json={"email": "hash.malo@example.com", "password": "Admin123!"},
+            json={"email": "hash.malo@example.com", "password": TEST_ADMIN_PASSWORD},
         )
 
         self.assertEqual(response.status_code, 401)
@@ -174,28 +179,28 @@ class AuthApiTestCase(unittest.TestCase):
     def test_create_admin_crea_credenciales_locales_funcionales(self):
         from scripts.create_admin import create_admin
 
-        create_admin()
+        create_admin(password=TEST_ADMIN_PASSWORD)
         admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
         self.assertTrue(admin.activo)
         self.assertEqual(admin.rol.nombre, "Administrador")
-        self.assertTrue(admin.check_password("Admin123!"))
-        self.assertNotEqual(admin.password_hash, "Admin123!")
+        self.assertTrue(admin.check_password(TEST_ADMIN_PASSWORD))
+        self.assertNotEqual(admin.password_hash, TEST_ADMIN_PASSWORD)
         self.assertIsNotNone(Rol.query.filter_by(nombre="Planificador").first())
 
         admin.activo = False
         admin.set_password("OtraPass123")
         db.session.commit()
 
-        create_admin()
+        create_admin(password=TEST_ADMIN_PASSWORD)
         admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
         self.assertTrue(admin.activo)
-        self.assertTrue(admin.check_password("Admin123!"))
+        self.assertTrue(admin.check_password(TEST_ADMIN_PASSWORD))
 
         login = self.client.post(
             "/api/auth/login",
             json={
                 "email": "admin@optishift.local",
-                "password": "Admin123!",
+                "password": TEST_ADMIN_PASSWORD,
                 "remember_me": False,
             },
         )
@@ -209,12 +214,20 @@ class AuthApiTestCase(unittest.TestCase):
         from models.turno import Turno
         from scripts.seed_initial_data import seed_initial_data
 
-        seed_initial_data()
+        with patch.dict(
+            os.environ,
+            {
+                "OPTISHIFT_ADMIN_PASSWORD": TEST_ADMIN_PASSWORD,
+                "OPTISHIFT_SEED_EMPLOYEE_PASSWORD": TEST_EMPLOYEE_PASSWORD,
+            },
+            clear=False,
+        ):
+            seed_initial_data()
 
         admin = Usuario.query.filter_by(correo="admin@optishift.local").one()
         self.assertTrue(admin.activo)
         self.assertEqual(admin.rol.nombre, "Administrador")
-        self.assertTrue(admin.check_password("Admin123!"))
+        self.assertTrue(admin.check_password(TEST_ADMIN_PASSWORD))
 
         self.assertIsNotNone(Area.query.filter_by(nombre="Emergencia").first())
         self.assertIsNotNone(Cargo.query.filter_by(nombre="Enfermero/a").first())

@@ -1,6 +1,7 @@
 {% set page_title = "Dashboard" %}
 {% set page_subtitle = "Resumen operativo de cobertura hospitalaria 24/7." %}
 {% set active_page = "dashboard" %}
+{# Vista administrativa de indicadores calculados desde horarios y requerimientos reales. #}
 {% extends "layouts/base_admin.html" %}
 {% block content %}
 <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -30,7 +31,7 @@
         <p class="text-sm text-slate-500">Ciclo diario por turno, área y horario.</p>
       </div>
       <label class="text-sm font-bold text-slate-700">Fecha
-        <input data-dashboard-date class="mt-2 w-full rounded-lg border-slate-200 text-sm sm:w-44" type="date"/>
+        <input id="dashboard-date" name="dashboard_date" data-dashboard-date class="mt-2 w-full rounded-lg border-slate-200 text-sm sm:w-44" type="date"/>
       </label>
     </div>
     <div data-dashboard-shifts class="mt-5 grid gap-3">

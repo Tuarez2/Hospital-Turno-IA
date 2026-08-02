@@ -1,3 +1,4 @@
+{# Navegación lateral del portal de empleado. #}
 {% set employee_items = [
   ("mi_horario", "Mi horario", "calendar_month", url_for("frontend.mi_horario")),
   ("mi_perfil", "Mi perfil", "person", url_for("frontend.mi_perfil")),
@@ -16,7 +17,7 @@
     </div>
     <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-4 pb-3">
       {% for key, label, icon, href in employee_items %}
-      <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+      <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}" {% if active_page == key %}aria-current="page"{% endif %}>
         <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
         <span>{{ label }}</span>
       </a>
@@ -39,13 +40,13 @@
       </div>
       <p class="font-extrabold text-slate-900">OptiShift AI</p>
     </div>
-    <button data-mobile-close class="table-action" type="button">
+    <button data-mobile-close class="table-action" type="button" aria-label="Cerrar navegación">
       <span class="material-symbols-outlined">close</span>
     </button>
   </div>
   <nav class="space-y-1 px-4">
     {% for key, label, icon, href in employee_items %}
-    <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}">
+    <a class="sidebar-link {% if active_page == key %}is-active{% endif %}" href="{{ href }}" {% if active_page == key %}aria-current="page"{% endif %}>
       <span class="material-symbols-outlined {% if active_page == key %}active-nav-fill{% endif %} text-[21px]">{{ icon }}</span>
       <span>{{ label }}</span>
     </a>

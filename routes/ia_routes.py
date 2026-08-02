@@ -1,3 +1,9 @@
+"""Rutas API para generación inteligente de horarios.
+
+Este módulo pertenece a la capa HTTP. Protege endpoints de IA y delega en el
+controlador la generación, guardado de propuestas y consulta de trazabilidad.
+"""
+
 from flask import Blueprint, request
 
 from controllers.ia_controller import IaController
@@ -14,10 +20,14 @@ admin_required = role_required({"Administrador", "Planificador"})
 @active_user_required
 @admin_required
 def require_admin_role():
+    """Aplica autorización de administrador o planificador a todo el blueprint."""
+
     return None
 
 
 def _json_object_body():
+    """Lee y valida que el cuerpo recibido sea un objeto JSON."""
+
     data, error = parse_json_body()
     if error:
         return None, error
@@ -34,6 +44,8 @@ def _json_object_body():
 @active_user_required
 @admin_required
 def generar_horario():
+    """POST /api/ia/generar-horario: ejecuta el algoritmo de horarios."""
+
     data, error = _json_object_body()
     if error:
         return error
@@ -44,6 +56,8 @@ def generar_horario():
 @active_user_required
 @admin_required
 def guardar_borrador():
+    """POST /api/ia/guardar-borrador: persiste una propuesta revisada."""
+
     data, error = _json_object_body()
     if error:
         return error
@@ -54,6 +68,8 @@ def guardar_borrador():
 @active_user_required
 @admin_required
 def estado():
+    """GET /api/ia/estado: diagnostica datos disponibles para generar."""
+
     return IaController.estado(
         fecha_inicio=request.args.get("fecha_inicio"),
         fecha_fin=request.args.get("fecha_fin"),
@@ -65,6 +81,8 @@ def estado():
 @active_user_required
 @admin_required
 def listar_generaciones():
+    """GET /api/ia/generaciones: lista historial de ejecuciones."""
+
     return IaController.listar_generaciones(request.args.to_dict(flat=True))
 
 
@@ -72,6 +90,8 @@ def listar_generaciones():
 @active_user_required
 @admin_required
 def obtener_generacion(id_generacion):
+    """GET /api/ia/generaciones/<id>: obtiene una ejecución de IA."""
+
     return IaController.obtener_generacion(id_generacion)
 
 

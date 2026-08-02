@@ -1,3 +1,4 @@
+{# Layout base para el portal de empleado: navegación privada y bloques comunes. #}
 <!DOCTYPE html>
 <html lang="es" class="light">
 <head>
@@ -12,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}"/>
 </head>
-<body data-page="{{ active_page|default('') }}">
+<body class="data-ready" data-page="{{ active_page|default('') }}">
   {% include "partials/employee_sidebar.html" %}
   <div data-mobile-backdrop class="mobile-backdrop fixed inset-0 z-40 hidden bg-slate-950/35 backdrop-blur-[2px] lg:hidden"></div>
   <div class="min-h-screen lg:pl-64">
@@ -23,7 +24,7 @@
     {% include "partials/employee_footer.html" %}
   </div>
   {% include "partials/toast.html" %}
-  {% include "partials/panels.html" %}
+  {% include "partials/global_dialogs.html" %}
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

@@ -1,3 +1,10 @@
+"""Servicios de catálogo para turnos.
+
+Este módulo pertenece a la capa de servicios. Valida ventanas horarias,
+calcula duración y detecta turnos que cruzan medianoche para que horarios e IA
+puedan evaluar solapamientos correctamente.
+"""
+
 import re
 from datetime import datetime
 from decimal import Decimal
@@ -11,6 +18,8 @@ from utils.datetime_utils import utc_now
 
 
 class TurnoServiceError(Exception):
+    """Error controlado del servicio de turnos con código HTTP y de negocio."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -19,6 +28,8 @@ class TurnoServiceError(Exception):
 
 
 class TurnoService:
+    """Operaciones de consulta, creación y actualización de turnos."""
+
     CREATE_FIELDS = {"nombre", "hora_inicio", "hora_fin"}
     UPDATE_FIELDS = CREATE_FIELDS
     REQUIRED_FIELDS = CREATE_FIELDS
@@ -190,6 +201,8 @@ class TurnoService:
 
     @staticmethod
     def _time_details(hora_inicio, hora_fin):
+        """Calcula cruce de medianoche y duración decimal del turno."""
+
         if hora_inicio == hora_fin:
             raise TurnoServiceError(
                 "La hora de inicio y la hora de fin deben ser diferentes",

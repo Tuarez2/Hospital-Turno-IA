@@ -1,3 +1,10 @@
+"""Servicios del portal de empleado.
+
+Este módulo pertenece a la capa de servicios. Expone solo la información del
+empleado autenticado: perfil, horario aprobado, permisos propios y cambio de
+contraseña.
+"""
+
 from models.horario import Horario
 from models.horario_detalle import HorarioDetalle
 from services.permiso_service import PermisoService
@@ -6,6 +13,8 @@ from utils.validators import validate_password
 
 
 class EmpleadoPortalServiceError(Exception):
+    """Error controlado del portal de empleado."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -14,8 +23,12 @@ class EmpleadoPortalServiceError(Exception):
 
 
 class EmpleadoPortalService:
+    """Casos de uso disponibles para usuarios con rol Empleado."""
+
     @staticmethod
     def perfil(usuario):
+        """Devuelve la ficha laboral del usuario autenticado."""
+
         empleado = EmpleadoPortalService._empleado_actual(usuario)
         data = empleado.to_dict()
         data["nombre_completo"] = f"{empleado.nombres} {empleado.apellidos}"
@@ -24,6 +37,8 @@ class EmpleadoPortalService:
 
     @staticmethod
     def mi_horario(usuario):
+        """Lista únicamente turnos aprobados del empleado autenticado."""
+
         empleado = EmpleadoPortalService._empleado_actual(usuario)
 
         detalles = (
@@ -74,6 +89,8 @@ class EmpleadoPortalService:
 
     @staticmethod
     def cambiar_password(usuario, data):
+        """Cambia contraseña validando la actual y la política de seguridad."""
+
         EmpleadoPortalService._empleado_actual(usuario)
         if not isinstance(data, dict):
             raise EmpleadoPortalServiceError(
@@ -117,6 +134,8 @@ class EmpleadoPortalService:
 
     @staticmethod
     def _empleado_actual(usuario):
+        """Garantiza que la sesión tenga una ficha laboral asociada."""
+
         empleado = getattr(usuario, "empleado", None)
         if empleado is not None:
             return empleado

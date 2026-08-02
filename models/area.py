@@ -1,8 +1,16 @@
+"""Modelo de áreas operativas del hospital.
+
+Este módulo pertenece a la capa de datos. Define las unidades físicas o
+funcionales donde se organizan empleados, requerimientos y horarios.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class Area(db.Model):
+    """Representa un área donde se planifican turnos y cobertura."""
+
     __tablename__ = "areas"
 
     id_area = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -30,9 +38,13 @@ class Area(db.Model):
     horarios = db.relationship("Horario", back_populates="area", lazy=True)
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<Area {self.nombre}>"
 
     def to_dict(self):
+        """Serializa el área en el formato consumido por la API y el frontend."""
+
         return {
             "id_area": self.id_area,
             "nombre": self.nombre,

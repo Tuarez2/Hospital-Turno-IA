@@ -1,6 +1,6 @@
 """Servicio de IA para proponer horarios hospitalarios 24/7.
 
-La implementacion es deliberadamente simple: usa una aproximacion evolutiva
+La implementación es deliberadamente simple: usa una aproximación evolutiva
 sin dependencias externas y devuelve una propuesta explicable para el MVP.
 """
 
@@ -24,12 +24,21 @@ from services.ia.data_loader import HorarioDataLoader
 from services.ia.evaluacion import PESOS
 from services.ia.excepciones import HorarioIAServiceError
 from services.ia.algoritmo_genetico import AlgoritmoGenetico
+from services.ia.reglas_generacion import (
+    GenerationRulesValidationError,
+    MANDATORY_RESTRICTIONS,
+    default_generation_rules,
+    normalize_generation_rules,
+    rules_from_stored_payload,
+)
 from services.ia.result_serializer import ResultSerializer
 from services.horario_service import HorarioService as BaseHorarioService
 from utils.datetime_utils import utc_now
 
 
 class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
+    """Fachada principal que valida requests, ejecuta IA y guarda trazabilidad."""
+
     ServiceError = HorarioIAServiceError
     DUPLICATE_ERROR = "SCHEDULE_ALREADY_EXISTS"
     DUPLICATE_MESSAGE = (
@@ -49,6 +58,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         "semilla_random",
         "max_runtime_seconds",
         "early_stop_generations",
+        "reglas",
     }
     CAMPOS_GUARDAR_PROPUESTA = {
         "fecha_inicio",
@@ -58,6 +68,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         "asignaciones",
         "metricas",
         "conflictos",
+        "reglas",
     }
     DEFAULTS = {
         "guardar_resultado": False,
@@ -85,9 +96,12 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         semilla_random=None,
         max_runtime_seconds=25,
         early_stop_generations=8,
+        reglas=None,
         datos=None,
         actor_id=None,
     ):
+        """Inicializa parámetros del generador y valida rango, área y límites."""
+
         self.fecha_inicio = self._parsear_fecha(fecha_inicio, "fecha_inicio")
         self.fecha_fin = self._parsear_fecha(fecha_fin, "fecha_fin")
         if self.fecha_fin < self.fecha_inicio:
@@ -118,6 +132,10 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             early_stop_generations,
             "early_stop_generations",
         )
+        try:
+            self.reglas = normalize_generation_rules(reglas)
+        except GenerationRulesValidationError as exc:
+            raise HorarioIAServiceError(exc.message, exc.error_code, 400) from exc
         self.random = random.Random(semilla_random)
         self.datos = datos
         self.actor_id = actor_id
@@ -130,6 +148,8 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
 
     @classmethod
     def desde_request(cls, data, actor_id=None):
+        """Crea el servicio desde el payload HTTP validando campos permitidos."""
+
         if not isinstance(data, dict):
             raise HorarioIAServiceError(
                 "El cuerpo debe ser un objeto JSON", "BAD_REQUEST"
@@ -157,11 +177,14 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             fecha_fin=data["fecha_fin"],
             id_area=data["id_area"],
             actor_id=actor_id,
+            reglas=data.get("reglas"),
             **parametros,
         )
 
     @classmethod
     def ejecutar_desde_request(cls, data, actor_id=None):
+        """Ejecuta generación desde API y registra éxito, conflicto o fallo."""
+
         inicio = perf_counter()
         service = None
         try:
@@ -286,6 +309,8 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
 
     @classmethod
     def guardar_propuesta_desde_request(cls, data, actor_id=None):
+        """Persiste una propuesta revisada por el usuario sin regenerarla."""
+
         inicio = perf_counter()
         service = None
         try:
@@ -345,11 +370,14 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             id_area=data["id_area"],
             guardar_resultado=False,
             nombre=data.get("nombre"),
+            reglas=data.get("reglas"),
             actor_id=actor_id,
         )
 
     @staticmethod
     def estado_modulo(fecha_inicio=None, fecha_fin=None, id_area=None):
+        """Devuelve diagnóstico de preparación de datos para la vista de IA."""
+
         area = None
         if id_area not in (None, ""):
             area = HorarioIAService._obtener_area_activa(
@@ -527,6 +555,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             "max_runtime_seconds": data.get("max_runtime_seconds"),
             "early_stop_generations": data.get("early_stop_generations"),
             "semilla_random": data.get("semilla_random"),
+            "reglas": data.get("reglas"),
             "usuario_solicitante": actor_id,
         }
         resultado = {
@@ -555,6 +584,17 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         )
 
     def _parametros_trazabilidad(self):
+        restricciones_consideradas = list(MANDATORY_RESTRICTIONS)
+        if self.reglas["considerar_preferencias"]:
+            restricciones_consideradas.append("preferencias")
+        if self.reglas["priorizar_equidad"]:
+            restricciones_consideradas.extend(
+                [
+                    "equidad_carga",
+                    "max_noches_semana",
+                    "max_turnos_fin_semana",
+                ]
+            )
         return {
             "fecha_inicio": self.fecha_inicio.isoformat(),
             "fecha_fin": self.fecha_fin.isoformat(),
@@ -568,21 +608,9 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             "early_stop_generations": self.early_stop_generations,
             "semilla_random": None,
             "usuario_solicitante": self.actor_id,
+            "reglas": dict(self.reglas),
             "pesos_fitness": PESOS,
-            "restricciones_consideradas": [
-                "empleado_activo",
-                "turno_activo",
-                "empleado_compatible_con_requerimiento",
-                "no_solapamiento_turnos",
-                "no_doble_turno_mismo_dia",
-                "respetar_disponibilidad",
-                "respetar_permisos_aprobados",
-                "cubrir_requerimientos_por_cargo",
-                "no_exceder_horas_maximas",
-                "validar_descanso_minimo",
-                "preferencias",
-                "equidad_carga",
-            ],
+            "restricciones_consideradas": restricciones_consideradas,
         }
 
     def _resumen_resultado(self, resultado=None, mensaje=None, error_code=None):
@@ -634,6 +662,8 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         mensaje=None,
         error_code=None,
     ):
+        """Guarda una fila de auditoría de ejecución con métricas resumidas."""
+
         resultado = resultado or {}
         metricas = resultado.get("metricas") or {}
         resumen = self._resumen_resultado(resultado, mensaje, error_code)
@@ -720,6 +750,8 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
             db.session.rollback()
 
     def _guardar_resultado(self, candidato, evaluacion, respuesta):
+        """Persiste el horario generado y sus detalles en una transacción."""
+
         nombre = self.nombre or (
             "Propuesta IA "
             f"{self.fecha_inicio.isoformat()} a {self.fecha_fin.isoformat()}"
@@ -737,6 +769,7 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
                     "metricas": respuesta["metricas"],
                     "conflictos": respuesta["conflictos"],
                     "componentes": evaluacion["componentes"],
+                    "reglas": dict(self.reglas),
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -778,7 +811,21 @@ class HorarioIAService(HorarioDataLoader, AlgoritmoGenetico, ResultSerializer):
         return horario.id_horario
 
     @staticmethod
+    def reglas_desde_horario(horario):
+        """Obtiene reglas guardadas en un horario o usa defaults si faltan."""
+
+        if horario is None or not getattr(horario, "penalizaciones", None):
+            return default_generation_rules()
+        try:
+            payload = json.loads(horario.penalizaciones)
+        except (TypeError, ValueError):
+            return default_generation_rules()
+        return rules_from_stored_payload(payload)
+
+    @staticmethod
     def _crear_asignacion(requerimiento, empleado):
+        """Transforma requerimiento y empleado en un gen de horario."""
+
         fecha = obtener_valor(requerimiento, "fecha")
         return {
             "id_turno": obtener_valor(requerimiento, "id_turno"),

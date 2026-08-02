@@ -5,7 +5,7 @@
 --   2. Ejecutar este archivo si se necesita construir el esquema desde cero.
 --   3. Ejecutar database/seed.sql.
 --
--- En la aplicacion Flask, el flujo recomendado y autoritativo sigue siendo:
+-- En la aplicación Flask, el flujo recomendado y autoritativo sigue siendo:
 --   flask db --directory database/migrations upgrade
 --
 -- Este archivo es una referencia sincronizada con los modelos/migraciones

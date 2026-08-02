@@ -1,3 +1,9 @@
+"""Servicios administrativos de usuarios.
+
+Este módulo pertenece a la capa de servicios. Controla creación, actualización,
+activación, desactivación y reseteo de contraseña de cuentas del sistema.
+"""
+
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database.connection import db
@@ -8,6 +14,8 @@ from utils.validators import validate_email, validate_password, validate_usernam
 
 
 class UsuarioServiceError(Exception):
+    """Error controlado del servicio de usuarios."""
+
     def __init__(self, message, error_code, status_code):
         super().__init__(message)
         self.message = message
@@ -16,6 +24,8 @@ class UsuarioServiceError(Exception):
 
 
 class UsuarioService:
+    """Casos de uso de administración de cuentas y roles."""
+
     CREATE_FIELDS = {
         "nombre_usuario",
         "correo",
@@ -44,6 +54,8 @@ class UsuarioService:
 
     @staticmethod
     def crear_usuario(data):
+        """Crea usuarios no empleados desde administración."""
+
         UsuarioService._validate_fields(data, UsuarioService.CREATE_FIELDS)
         correo = UsuarioService._validate_correo(data.get("correo"))
         nombre_usuario = UsuarioService._validate_nombre_usuario(
@@ -271,6 +283,8 @@ class UsuarioService:
 
     @staticmethod
     def _ensure_can_deactivate(usuario, actor_id):
+        """Impide autodesactivación y dejar el sistema sin administradores."""
+
         if actor_id and usuario.id_usuario == actor_id:
             raise UsuarioServiceError(
                 "No puedes desactivar tu propia cuenta",

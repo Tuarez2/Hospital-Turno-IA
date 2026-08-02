@@ -1,3 +1,11 @@
+/*
+ * Estilos base de OptiShift AI.
+ *
+ * Pertenece a la capa frontend. Complementa Tailwind con tokens visuales,
+ * componentes compartidos, estados de carga y comportamiento responsive usado
+ * por las plantillas administrativas y del portal de empleado.
+ */
+
 :root {
   color-scheme: light;
 }
@@ -42,6 +50,15 @@ input,
 textarea,
 select {
   max-width: 100%;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
 }
 
 textarea {
@@ -178,10 +195,15 @@ textarea {
   display: flex;
 }
 
+.modal [role="dialog"]:focus {
+  outline: none;
+}
+
 .toast {
   transform: translateY(1rem);
   opacity: 0;
   pointer-events: none;
+  max-width: min(24rem, calc(100vw - 1.5rem));
   transition: transform 0.25s ease, opacity 0.25s ease;
 }
 
@@ -197,6 +219,18 @@ textarea {
 
 .side-panel.is-open {
   transform: translateX(0);
+}
+
+.conflict-side-panel {
+  width: min(440px, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+}
+
+@media (max-width: 640px) {
+  .conflict-side-panel {
+    width: 100%;
+  }
 }
 
 .mobile-sidebar {
@@ -225,6 +259,12 @@ textarea {
 
 @media (max-width: 768px) {
   .responsive-table {
-    min-width: 720px;
+    min-width: 640px;
+  }
+}
+
+@media (max-width: 480px) {
+  .responsive-table {
+    min-width: 560px;
   }
 }

@@ -1,8 +1,16 @@
+"""Modelo de asignaciones individuales dentro de un horario.
+
+Este módulo pertenece a la capa de datos. Cada detalle vincula empleado, turno,
+cargo, área y fecha dentro de una cabecera de Horario.
+"""
+
 from database.connection import db
 from utils.datetime_utils import utc_now
 
 
 class HorarioDetalle(db.Model):
+    """Asignación concreta de un empleado a un turno en una fecha."""
+
     __tablename__ = "horario_detalles"
 
     id_detalle = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -50,6 +58,7 @@ class HorarioDetalle(db.Model):
     )
 
     __table_args__ = (
+        # Un mismo empleado no puede repetirse en el mismo horario, día y turno.
         db.UniqueConstraint(
             "id_horario",
             "fecha",
@@ -70,9 +79,13 @@ class HorarioDetalle(db.Model):
     area = db.relationship("Area", back_populates="horario_detalles", lazy=True)
 
     def __repr__(self):
+        """Devuelve una representación corta útil para depuración."""
+
         return f"<HorarioDetalle {self.id_horario} - {self.fecha}>"
 
     def to_dict(self):
+        """Serializa la asignación con referencias usadas por API y frontend."""
+
         return {
             "id_detalle": self.id_detalle,
             "id_horario": self.id_horario,

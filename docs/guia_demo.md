@@ -37,12 +37,15 @@ pytest -p no:cacheprovider
 Crear `.env` en la raíz:
 
 ```env
-SECRET_KEY=clave-secreta-local
+SECRET_KEY=CAMBIAR_POR_UNA_CLAVE_SEGURA
 MYSQL_HOST=localhost
-MYSQL_USER=root
-MYSQL_PASSWORD=tu_password
+MYSQL_USER=tu_usuario_mysql
+MYSQL_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
 MYSQL_DB=optishift_ai
 MYSQL_ALLOW_EMPTY_PASSWORD=false
+FLASK_DEBUG=false
+OPTISHIFT_ADMIN_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
+OPTISHIFT_SEED_EMPLOYEE_PASSWORD=CAMBIAR_POR_UNA_CONTRASENA_SEGURA
 ```
 
 Usar `MYSQL_ALLOW_EMPTY_PASSWORD=true` solo en entorno local si el usuario MySQL
@@ -55,12 +58,9 @@ flask db --directory database/migrations upgrade
 python scripts/create_admin.py
 ```
 
-Credenciales oficiales de demo:
-
-```text
-Correo: admin@optishift.local
-Contraseña: Admin123!
-```
+La cuenta administradora inicial debe configurarse localmente mediante
+`OPTISHIFT_ADMIN_PASSWORD` o mediante ingreso interactivo en terminal. El
+repositorio no incluye credenciales reales ni predeterminadas.
 
 Si existen datos antiguos de prueba, limpiar y volver a cargar:
 
@@ -91,7 +91,9 @@ El escenario académico crea 100 empleados ficticios con correos
 requerimientos se cargan como plantillas globales distribuidas por área, turno
 y cargo. La IA las expande para cualquier semana seleccionada sin crear
 registros fechados duplicados. Los datos son
-ficticios y sólo deben usarse en entorno académico/local.
+ficticios y sólo deben usarse en entorno académico/local. Antes de ejecutar el
+seed deben estar definidas `OPTISHIFT_ADMIN_PASSWORD` y
+`OPTISHIFT_SEED_EMPLOYEE_PASSWORD`.
 
 Antes de generar horarios con IA, revisar cobertura:
 
@@ -110,6 +112,9 @@ APTO PARA GENERACIÓN
 ```bash
 python app.py
 ```
+
+`python app.py` inicia con debug desactivado por defecto. Solo debe activarse
+de forma explícita en desarrollo local mediante `FLASK_DEBUG=true`.
 
 Abrir:
 

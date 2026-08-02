@@ -1,3 +1,9 @@
+"""Pruebas API del módulo de cargos.
+
+Este módulo pertenece a la capa de pruebas. Valida creación, edición,
+duplicados y baja lógica de cargos.
+"""
+
 import os
 import sys
 import unittest
