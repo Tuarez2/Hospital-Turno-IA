@@ -90,9 +90,9 @@ class FrontendVisualAuditTestCase(unittest.TestCase):
         script = read("static/js/main.js")
         self.assertIn("fecha: getValue(\"[data-availability-field='date']\")", script)
         self.assertNotIn("nextDayISO(getValue(\"[data-availability-field='day']\"))", script)
-        self.assertIn("await openModal(\"modal-reset-password\")", script)
+        self.assertIn("await openModal(\"modal-reset-password\", { trigger: button })", script)
         self.assertIn("await closeModal(qs(\"#modal-empleado\"), { force: true })", script)
-        self.assertNotRegex(script, r"(?<!await\s)openModal\(\"modal-reset-password\"\)")
+        self.assertNotRegex(script, r"(?<!await\s)openModal\(\"modal-reset-password\"")
 
     def test_renderizado_de_fecha_no_desplaza_dia_en_utc_menos_5(self):
         script = read("static/js/main.js")

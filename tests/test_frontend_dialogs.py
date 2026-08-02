@@ -96,6 +96,71 @@ class FrontendDialogsTestCase(unittest.TestCase):
         self.assertIn("openPromptDialog({", extract_function(source, "resetEmployeeUserPassword"))
         self.assertIn("openConfirmDialog({", extract_function(source, "closeModal"))
 
+    def test_dialogos_globales_retiran_inert_y_resuelven_una_sola_vez(self):
+        source = read_file(MAIN_JS_PATH)
+        self.assertIn('root?.removeAttribute("inert")', extract_function(source, "openDialogRoot"))
+        self.assertIn('root.setAttribute("inert", "")', extract_function(source, "closeDialogRoot"))
+        self.assertGreaterEqual(source.count("let settled = false;"), 2)
+        self.assertGreaterEqual(source.count("if (settled) return;"), 2)
+        self.assertIn("event.stopPropagation();", extract_function(source, "openConfirmDialog"))
+        self.assertIn("event.stopPropagation();", extract_function(source, "openPromptDialog"))
+
+    def test_botones_de_guardado_no_usan_cierre_generico_de_modal(self):
+        source = read_file(MAIN_JS_PATH)
+        modal_close_block = source[source.index('qsa("[data-modal-close]")'):source.index('qsa(".modal").forEach')]
+        self.assertNotIn("trigger.matches(", modal_close_block)
+
+        forbidden = (
+            "data-requirement-save",
+            "data-employee-save",
+            "data-cargo-save",
+            "data-area-save",
+            "data-turno-save",
+            "data-user-save",
+            "data-user-reset-save",
+            "data-permission-save",
+            "data-my-permission-save",
+            "data-password-save",
+            "data-save-schedule",
+            "data-discard-schedule",
+            "data-conflict-assign",
+        )
+        offenders = []
+        for directory, _, filenames in os.walk(os.path.join(ROOT_DIR, "templates")):
+            for filename in filenames:
+                if not filename.endswith(".html"):
+                    continue
+                path = os.path.join(directory, filename)
+                markup = read_file(path)
+                for match in re.finditer(r"<button\b[^>]*>", markup):
+                    tag = match.group(0)
+                    if "data-modal-close" not in tag:
+                        continue
+                    if any(action in tag for action in forbidden):
+                        offenders.append((os.path.relpath(path, ROOT_DIR), tag))
+        self.assertEqual(offenders, [])
+
+    def test_dispatcher_global_captura_errores_async_de_acciones(self):
+        source = read_file(MAIN_JS_PATH)
+        self.assertIn('document.addEventListener("click", async (event) => {', source)
+        self.assertIn("try {", source[source.index('document.addEventListener("click", async (event) => {'):])
+        self.assertIn("} catch (error) {", source)
+        self.assertIn("if (!error?.userMessage) showToast", source)
+
+    def test_templates_no_declaran_ids_duplicados_en_el_mismo_archivo(self):
+        duplicates = {}
+        for directory, _, filenames in os.walk(os.path.join(ROOT_DIR, "templates")):
+            for filename in filenames:
+                if not filename.endswith(".html"):
+                    continue
+                path = os.path.join(directory, filename)
+                markup = read_file(path)
+                ids = re.findall(r'id="([^"]+)"', markup)
+                repeated = sorted({item for item in ids if ids.count(item) > 1})
+                if repeated:
+                    duplicates[os.path.relpath(path, ROOT_DIR)] = repeated
+        self.assertEqual(duplicates, {})
+
     def test_dialogos_globales_cancelan_sin_api_y_restauran_foco(self):
         source = read_file(MAIN_JS_PATH)
         script = textwrap.dedent(
@@ -135,11 +200,13 @@ class FrontendDialogsTestCase(unittest.TestCase):
                 id,
                 dataset: {{}},
                 classList: createClassList(),
-                attributes: {{}},
+                attributes: {{ inert: "" }},
                 onclick: null,
                 onkeydown: null,
                 setAttribute(name, value) {{ this.attributes[name] = value; }},
                 getAttribute(name) {{ return this.attributes[name]; }},
+                removeAttribute(name) {{ delete this.attributes[name]; }},
+                hasAttribute(name) {{ return Object.prototype.hasOwnProperty.call(this.attributes, name); }},
               }};
             }}
             const dialogs = {{
@@ -166,7 +233,15 @@ class FrontendDialogsTestCase(unittest.TestCase):
             const aiExistingCancel = makeButton("aiExistingCancel");
             const scheduleCancel = makeButton("scheduleCancel");
             const resetButton = makeButton("resetButton");
-            const modalDirty = {{ id: "dirty-modal", dataset: {{ dirty: "true" }}, classList: createClassList() }};
+            const modalDirty = {{
+              id: "dirty-modal",
+              dataset: {{ dirty: "true" }},
+              classList: createClassList(),
+              attributes: {{}},
+              setAttribute(name, value) {{ this.attributes[name] = value; }},
+              getAttribute(name) {{ return this.attributes[name]; }},
+              removeAttribute(name) {{ delete this.attributes[name]; }},
+            }};
             modalDirty.classList.add("is-open");
             const bodyClassList = createClassList();
             global.window = {{
@@ -215,6 +290,7 @@ class FrontendDialogsTestCase(unittest.TestCase):
             function qsa(selector) {{
               if (selector === ".modal.is-open") return [modalDirty, dialogs.confirmRoot, dialogs.promptRoot].filter((item) => item.classList.contains("is-open"));
               if (selector === ".loader") return [];
+              if (selector === "input[type='password'], input[autocomplete='current-password'], input[autocomplete='new-password']") return [];
               return [];
             }}
             function showToast() {{}}
@@ -222,6 +298,9 @@ class FrontendDialogsTestCase(unittest.TestCase):
             async function apiPatch() {{ fetchCalls += 1; return {{}}; }}
             async function initEmployees() {{ global.initEmployeesCalled = (global.initEmployeesCalled || 0) + 1; }}
             async function initSchedules() {{ global.initSchedulesCalled = (global.initSchedulesCalled || 0) + 1; }}
+            {extract_function(source, "isGlobalDialogRoot")}
+            {extract_function(source, "updateBodyScrollLock")}
+            {extract_function(source, "prepareModalAccessibility")}
             {extract_function(source, "setLoading")}
             {extract_function(source, "modalHasUnsavedChanges")}
             {extract_function(source, "openDialogRoot")}
@@ -231,6 +310,7 @@ class FrontendDialogsTestCase(unittest.TestCase):
             {extract_function(source, "showPromptError")}
             {extract_function(source, "hidePromptError")}
             {extract_function(source, "clearPromptSensitiveState")}
+            {extract_function(source, "clearSensitiveFields")}
             {extract_function(source, "validateTemporaryPassword")}
             {extract_function(source, "openConfirmDialog")}
             {extract_function(source, "openPromptDialog")}
@@ -240,6 +320,7 @@ class FrontendDialogsTestCase(unittest.TestCase):
             {extract_function(source, "resetEmployeeUserPassword")}
             const nativePasswordPattern = /^(?=.*[A-Za-z])(?=.*\\d).{{8,}}$/;
             const globalDialogs = {{ confirm: null, prompt: null, active: null }};
+            const modalFocusState = new WeakMap();
             const apiState = {{ aiExistingHorarioId: 99, empleados: [{{ id_empleado: 5, nombres: "Ana", apellidos: "Pérez", usuario: {{ activo: true }} }}], employeeDetailId: 5, horarioId: 44 }};
             function updateAiExistingNotice() {{ global.noticeUpdates = (global.noticeUpdates || 0) + 1; }}
             async function refreshAiStatus() {{ global.aiStatusRefresh = (global.aiStatusRefresh || 0) + 1; }}
@@ -271,15 +352,18 @@ class FrontendDialogsTestCase(unittest.TestCase):
               const cancelExistingPromise = cancelExistingAiSchedule(aiExistingCancel);
               assert.strictEqual(dialogs.confirmRoot.classList.contains("is-open"), true);
               assert.strictEqual(dialogs.confirmRoot.getAttribute("aria-hidden"), "false");
+              assert.strictEqual(dialogs.confirmRoot.hasAttribute("inert"), false);
               assert.strictEqual(dialogs.confirmAccept.focusCount, 1);
-              dialogs.confirmRoot.onkeydown({{ key: "Escape", preventDefault() {{}} }});
+              dialogs.confirmRoot.onkeydown({{ key: "Escape", preventDefault() {{}}, stopPropagation() {{}} }});
               await cancelExistingPromise;
               assert.strictEqual(fetchCalls, 0);
               assert.strictEqual(global.aiStatusRefresh || 0, 0);
               assert.strictEqual(aiExistingCancel.focusCount, 1);
+              assert.strictEqual(dialogs.confirmRoot.getAttribute("aria-hidden"), "true");
+              assert.strictEqual(dialogs.confirmRoot.hasAttribute("inert"), true);
 
               const cancelSchedulePromise = cancelSchedule(scheduleCancel);
-              dialogs.confirmRoot.onkeydown({{ key: "Enter", preventDefault() {{}} }});
+              dialogs.confirmRoot.onkeydown({{ key: "Enter", preventDefault() {{}}, stopPropagation() {{}} }});
               await cancelSchedulePromise;
               assert.strictEqual(fetchCalls, 1);
               assert.strictEqual(global.initSchedulesCalled, 1);
@@ -293,7 +377,7 @@ class FrontendDialogsTestCase(unittest.TestCase):
               dialogs.promptInput.value = "Temporal123";
               dialogs.promptToggle.onclick();
               assert.strictEqual(dialogs.promptInput.type, "text");
-              dialogs.promptRoot.onkeydown({{ key: "Enter", target: dialogs.promptInput, preventDefault() {{}} }});
+              dialogs.promptRoot.onkeydown({{ key: "Enter", target: dialogs.promptInput, preventDefault() {{}}, stopPropagation() {{}} }});
               await promptPromise;
               assert.strictEqual(fetchCalls, 2);
               assert.strictEqual(dialogs.promptInput.value, "");
@@ -305,7 +389,19 @@ class FrontendDialogsTestCase(unittest.TestCase):
               const closeResult = await closePromise;
               assert.strictEqual(closeResult, false);
               assert.strictEqual(modalDirty.classList.contains("is-open"), true);
+              assert.strictEqual(modalDirty.getAttribute("aria-hidden"), undefined);
               assert.strictEqual(fetchCalls, 2);
+
+              const closeConfirmedPromise = closeModal(modalDirty, {{ trigger: resetButton }});
+              const acceptHandler = dialogs.confirmAccept.onclick;
+              acceptHandler();
+              acceptHandler();
+              const closeConfirmedResult = await closeConfirmedPromise;
+              assert.strictEqual(closeConfirmedResult, true);
+              assert.strictEqual(modalDirty.classList.contains("is-open"), false);
+              assert.strictEqual(modalDirty.dataset.dirty, "false");
+              assert.strictEqual(dialogs.confirmRoot.classList.contains("is-open"), false);
+              assert.strictEqual(dialogs.confirmRoot.hasAttribute("inert"), true);
             }})().catch((error) => {{
               console.error(error);
               process.exit(1);

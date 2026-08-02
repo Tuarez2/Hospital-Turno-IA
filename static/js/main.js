@@ -16,6 +16,16 @@ const globalDialogs = {
   active: null,
 };
 const modalFocusState = new WeakMap();
+const panelFocusState = new WeakMap();
+
+function isGlobalDialogRoot(element) {
+  return element?.id === "global-dialog-confirm" || element?.id === "global-dialog-prompt";
+}
+
+function updateBodyScrollLock() {
+  const hasBlockingLayer = qsa(".modal.is-open").length || Boolean(qs("[data-mobile-sidebar].is-open"));
+  document.body.classList.toggle("overflow-hidden", hasBlockingLayer);
+}
 
 // Utilidades visuales transversales usadas por todas las pantallas.
 function showToast(message = "Operación completada correctamente.", type = "success") {
@@ -44,17 +54,17 @@ function showToast(message = "Operación completada correctamente.", type = "suc
   showToast.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
 }
 
-async function openModal(id) {
+async function openModal(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return;
   if (!(await closeAllModals())) return;
   modal.dataset.dirty = "false";
-   prepareModalAccessibility(modal);
+  prepareModalAccessibility(modal);
   modal.classList.add("is-open");
   modal.setAttribute("aria-hidden", "false");
   modal.removeAttribute("inert");
-  modalFocusState.set(modal, document.activeElement);
-  document.body.classList.add("overflow-hidden");
+  modalFocusState.set(modal, options.trigger || document.activeElement);
+  updateBodyScrollLock();
   focusFirstElement(modal);
 }
 
@@ -80,7 +90,8 @@ async function closeModal(modal, options = {}) {
     const button = loader.closest("button");
     if (button) setLoading(button, false);
   });
-  if (!qsa(".modal.is-open").length) document.body.classList.remove("overflow-hidden");
+  clearSensitiveFields(target);
+  updateBodyScrollLock();
   const previousFocus = modalFocusState.get(target);
   if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
   modalFocusState.delete(target);
@@ -103,9 +114,11 @@ function openPanel(id) {
   const panel = document.getElementById(id);
   if (!panel) return;
   closeAllPanels();
+  panelFocusState.set(panel, document.activeElement);
   panel.classList.add("is-open");
   panel.setAttribute("aria-hidden", "false");
   panel.removeAttribute("inert");
+  focusFirstElement(panel);
 }
 
 function closePanel(panel) {
@@ -113,6 +126,9 @@ function closePanel(panel) {
   panel.classList.remove("is-open");
   panel.setAttribute("aria-hidden", "true");
   panel.setAttribute("inert", "");
+  const previousFocus = panelFocusState.get(panel);
+  if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+  panelFocusState.delete(panel);
 }
 
 function closeAllPanels() {
@@ -122,12 +138,16 @@ function closeAllPanels() {
 function setLoading(button, isLoading, loadingText = "Procesando...") {
   if (!button) return;
   if (isLoading) {
+    if (button.dataset.loading === "true") return;
+    button.dataset.loading = "true";
     button.dataset.originalHtml = button.innerHTML;
     button.disabled = true;
     button.innerHTML = `<span class="loader"></span><span>${loadingText}</span>`;
   } else {
     button.disabled = false;
     button.innerHTML = button.dataset.originalHtml || button.innerHTML;
+    delete button.dataset.loading;
+    delete button.dataset.originalHtml;
   }
 }
 
@@ -158,6 +178,7 @@ document.addEventListener("DOMContentLoaded", () => {
     modal.setAttribute("aria-hidden", "true");
     modal.setAttribute("inert", "");
     modal.addEventListener("click", async (event) => {
+      if (isGlobalDialogRoot(modal)) return;
       if (event.target === modal) await closeModal(modal, { trigger: document.activeElement });
     });
     modal.addEventListener("keydown", (event) => trapFocus(event, modal));
@@ -171,12 +192,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("keydown", async (event) => {
     if (event.key !== "Escape") return;
+    if (globalDialogs.active) return;
     const modal = qsa(".modal.is-open").at(-1);
     if (modal) {
       await closeModal(modal, { trigger: document.activeElement });
       return;
     }
     closeAllPanels();
+    const mobileSidebar = qs("[data-mobile-sidebar]");
+    const mobileBackdrop = qs("[data-mobile-backdrop]");
+    if (mobileSidebar?.classList.contains("is-open")) {
+      mobileSidebar.classList.remove("is-open");
+      mobileSidebar.setAttribute("aria-hidden", "true");
+      mobileSidebar.setAttribute("inert", "");
+      if (mobileBackdrop) mobileBackdrop.classList.add("hidden");
+      updateBodyScrollLock();
+    }
     qsa("[data-notification-dropdown]").forEach((dropdown) => dropdown.classList.add("hidden"));
   });
 
@@ -193,7 +224,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   qsa("[data-modal-target]").forEach((trigger) => {
     trigger.addEventListener("click", async () => {
-      await openModal(trigger.dataset.modalTarget);
+      await openModal(trigger.dataset.modalTarget, { trigger });
     });
   });
 
@@ -214,7 +245,7 @@ document.addEventListener("DOMContentLoaded", () => {
     mobileSidebar.setAttribute("aria-hidden", "false");
     mobileSidebar.removeAttribute("inert");
     if (mobileBackdrop) mobileBackdrop.classList.remove("hidden");
-    document.body.classList.add("overflow-hidden");
+    updateBodyScrollLock();
   };
   const closeMobileSidebar = () => {
     if (!mobileSidebar) return;
@@ -222,7 +253,7 @@ document.addEventListener("DOMContentLoaded", () => {
     mobileSidebar.setAttribute("aria-hidden", "true");
     mobileSidebar.setAttribute("inert", "");
     if (mobileBackdrop) mobileBackdrop.classList.add("hidden");
-    document.body.classList.remove("overflow-hidden");
+    updateBodyScrollLock();
   };
   if (mobileMenu && mobileSidebar) {
     mobileMenu.addEventListener("click", openMobileSidebar);
@@ -335,6 +366,7 @@ function openConfirmDialog({ title, message, confirmText, cancelText, variant = 
     globalDialogs.active = { type: "confirm", resolve, previousFocus, variant };
     openDialogRoot(dialog.root);
     dialog.accept.focus();
+    let settled = false;
 
     const cleanup = () => {
       dialog.root.onclick = null;
@@ -347,6 +379,8 @@ function openConfirmDialog({ title, message, confirmText, cancelText, variant = 
       globalDialogs.active = null;
     };
     const finish = (value) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve(value);
     };
@@ -356,15 +390,19 @@ function openConfirmDialog({ title, message, confirmText, cancelText, variant = 
     dialog.close.onclick = () => finish(false);
     dialog.root.onclick = (event) => {
       if (event.target !== dialog.root) return;
+      event.preventDefault();
+      event.stopPropagation();
       finish(false);
     };
     dialog.root.onkeydown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         finish(false);
       }
       if (event.key === "Enter") {
         event.preventDefault();
+        event.stopPropagation();
         finish(true);
       }
     };
@@ -407,6 +445,7 @@ function openPromptDialog({
     openDialogRoot(dialog.root);
     dialog.input.focus();
     dialog.input.select?.();
+    let settled = false;
 
     const cleanup = () => {
       dialog.root.onclick = null;
@@ -421,6 +460,8 @@ function openPromptDialog({
       globalDialogs.active = null;
     };
     const finish = (value) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve(value);
     };
@@ -443,15 +484,19 @@ function openPromptDialog({
     dialog.close.onclick = () => finish(null);
     dialog.root.onclick = (event) => {
       if (event.target !== dialog.root) return;
+      event.preventDefault();
+      event.stopPropagation();
       finish(null);
     };
     dialog.root.onkeydown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         finish(null);
       }
       if (allowEnter && event.key === "Enter" && event.target !== dialog.toggle) {
         event.preventDefault();
+        event.stopPropagation();
         trySubmit();
       }
     };
@@ -467,16 +512,19 @@ function openPromptDialog({
 function openDialogRoot(root) {
   closeDialogRoot(globalDialogs.confirm?.root);
   closeDialogRoot(globalDialogs.prompt?.root);
+  prepareModalAccessibility(root);
   root?.classList.add("is-open");
   root?.setAttribute("aria-hidden", "false");
-  document.body.classList.add("overflow-hidden");
+  root?.removeAttribute("inert");
+  updateBodyScrollLock();
 }
 
 function closeDialogRoot(root) {
   if (!root) return;
   root.classList.remove("is-open");
   root.setAttribute("aria-hidden", "true");
-  if (!qsa(".modal.is-open").length) document.body.classList.remove("overflow-hidden");
+  root.setAttribute("inert", "");
+  updateBodyScrollLock();
 }
 
 function restoreDialogFocus(element) {
@@ -522,6 +570,13 @@ function clearPromptSensitiveState() {
   dialog.toggle.textContent = "Mostrar";
   dialog.toggle.setAttribute("aria-pressed", "false");
   hidePromptError();
+}
+
+function clearSensitiveFields(scope) {
+  qsa("input[type='password'], input[autocomplete='current-password'], input[autocomplete='new-password']", scope)
+    .forEach((input) => {
+      input.value = "";
+    });
 }
 
 function validateTemporaryPassword(value) {
@@ -785,7 +840,7 @@ document.addEventListener("submit", (event) => {
   if (event.target.matches("[data-ai-form]")) handleAiGeneration(event.target);
 }, true);
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   const button = event.target.closest(
     "[data-cargo-save], [data-area-save], [data-turno-save], [data-employee-save], [data-employee-user-toggle], [data-employee-user-reset], [data-user-save], [data-user-toggle], [data-user-reset-open], [data-user-reset-save], [data-availability-save], [data-preference-save], [data-requirement-save], [data-requirement-filter-apply], [data-requirement-filter-clear], [data-requirement-show-more], [data-confirm-action], [data-permission-save], [data-my-permission-save], [data-password-save], [data-save-schedule], [data-discard-schedule], [data-cancel-schedule], [data-ai-run], [data-ai-save], [data-ai-view], [data-ai-existing-view], [data-ai-existing-cancel], [data-toggle-status], [data-cargo-view], [data-area-view], [data-turno-view], [data-employee-view], [data-availability-edit], [data-preference-edit], [data-requirement-edit], [data-requirement-view], [data-permission-view], [data-schedule-turn-toggle], [data-assignment-open], [data-conflict-open], [data-conflict-resolve], [data-conflict-assign], [data-shift-view], [data-logout], [data-catalog-tab], [data-employee-clear-filters], [data-area-edit]"
   );
@@ -813,54 +868,58 @@ document.addEventListener("click", (event) => {
   event.stopPropagation();
   event.stopImmediatePropagation();
 
-  if (button.matches("[data-cargo-save]")) saveCargo(button);
-  if (button.matches("[data-area-save]")) saveArea(button);
-  if (button.matches("[data-turno-save]")) saveTurno(button);
-  if (button.matches("[data-employee-save]")) saveEmployee(button);
-  if (button.matches("[data-employee-user-toggle]")) toggleEmployeeUserAccess(button);
-  if (button.matches("[data-employee-user-reset]")) resetEmployeeUserPassword(button);
-  if (button.matches("[data-user-save]")) saveUser(button);
-  if (button.matches("[data-user-toggle]")) toggleUserStatus(button);
-  if (button.matches("[data-user-reset-open]")) openUserResetModal(button);
-  if (button.matches("[data-user-reset-save]")) resetUserPassword(button);
-  if (button.matches("[data-availability-save]")) saveAvailability(button);
-  if (button.matches("[data-preference-save]")) savePreference(button);
-  if (button.matches("[data-requirement-save]")) saveRequirement(button);
-  if (button.matches("[data-requirement-filter-apply]")) applyRequirementDateFilter();
-  if (button.matches("[data-requirement-filter-clear]")) clearRequirementDateFilter();
-  if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
-  if (button.matches("[data-confirm-action]")) changePermissionStatus(button);
-  if (button.matches("[data-permission-save]")) savePermission(button);
-  if (button.matches("[data-my-permission-save]")) saveMyPermission(button);
-  if (button.matches("[data-password-save]")) savePassword(button);
-  if (button.matches("[data-save-schedule]")) saveScheduleDraft(button);
-  if (button.matches("[data-discard-schedule]")) discardScheduleDraft(button);
-  if (button.matches("[data-cancel-schedule]")) cancelSchedule(button);
-  if (button.matches("[data-ai-run]")) handleAiGeneration(qs("[data-ai-form]"), button);
-  if (button.matches("[data-ai-save]")) saveAiProposal(button);
-  if (button.matches("[data-ai-view]")) viewAiSchedule();
-  if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
-  if (button.matches("[data-ai-existing-cancel]")) cancelExistingAiSchedule(button);
-  if (button.matches("[data-toggle-status]")) toggleEntityStatus(button);
-  if (button.matches("[data-cargo-view]")) showCargoDetail(button);
-  if (button.matches("[data-area-view]")) showAreaDetail(button);
-  if (button.matches("[data-area-edit]")) editArea(button);
-  if (button.matches("[data-turno-view]")) showTurnoDetail(button);
-  if (button.matches("[data-employee-view]")) showEmployeeDetail(button);
-  if (button.matches("[data-availability-edit]")) editAvailability(button);
-  if (button.matches("[data-preference-edit]")) editPreference(button);
-  if (button.matches("[data-requirement-edit]")) editRequirement(button);
-  if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
-  if (button.matches("[data-permission-view]")) showPermissionDetail(button);
-  if (button.matches("[data-schedule-turn-toggle]")) toggleScheduleTurnDetail(button);
-  if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
-  if (button.matches("[data-conflict-open]")) showConflictDetail(button);
-  if (button.matches("[data-conflict-resolve]")) resolveConflict(button);
-  if (button.matches("[data-conflict-assign]")) assignConflictCandidate(button);
-  if (button.matches("[data-shift-view]")) showShiftDetail(button);
-  if (button.matches("[data-logout]")) logout();
-  if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
-  if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
+  try {
+    if (button.matches("[data-cargo-save]")) await saveCargo(button);
+    if (button.matches("[data-area-save]")) await saveArea(button);
+    if (button.matches("[data-turno-save]")) await saveTurno(button);
+    if (button.matches("[data-employee-save]")) await saveEmployee(button);
+    if (button.matches("[data-employee-user-toggle]")) await toggleEmployeeUserAccess(button);
+    if (button.matches("[data-employee-user-reset]")) await resetEmployeeUserPassword(button);
+    if (button.matches("[data-user-save]")) await saveUser(button);
+    if (button.matches("[data-user-toggle]")) await toggleUserStatus(button);
+    if (button.matches("[data-user-reset-open]")) await openUserResetModal(button);
+    if (button.matches("[data-user-reset-save]")) await resetUserPassword(button);
+    if (button.matches("[data-availability-save]")) await saveAvailability(button);
+    if (button.matches("[data-preference-save]")) await savePreference(button);
+    if (button.matches("[data-requirement-save]")) await saveRequirement(button);
+    if (button.matches("[data-requirement-filter-apply]")) await applyRequirementDateFilter();
+    if (button.matches("[data-requirement-filter-clear]")) await clearRequirementDateFilter();
+    if (button.matches("[data-requirement-show-more]")) showMoreRequirements();
+    if (button.matches("[data-confirm-action]")) await changePermissionStatus(button);
+    if (button.matches("[data-permission-save]")) await savePermission(button);
+    if (button.matches("[data-my-permission-save]")) await saveMyPermission(button);
+    if (button.matches("[data-password-save]")) await savePassword(button);
+    if (button.matches("[data-save-schedule]")) await saveScheduleDraft(button);
+    if (button.matches("[data-discard-schedule]")) await discardScheduleDraft(button);
+    if (button.matches("[data-cancel-schedule]")) await cancelSchedule(button);
+    if (button.matches("[data-ai-run]")) await handleAiGeneration(qs("[data-ai-form]"), button);
+    if (button.matches("[data-ai-save]")) await saveAiProposal(button);
+    if (button.matches("[data-ai-view]")) viewAiSchedule();
+    if (button.matches("[data-ai-existing-view]")) viewExistingAiSchedule();
+    if (button.matches("[data-ai-existing-cancel]")) await cancelExistingAiSchedule(button);
+    if (button.matches("[data-toggle-status]")) await toggleEntityStatus(button);
+    if (button.matches("[data-cargo-view]")) showCargoDetail(button);
+    if (button.matches("[data-area-view]")) showAreaDetail(button);
+    if (button.matches("[data-area-edit]")) await editArea(button);
+    if (button.matches("[data-turno-view]")) showTurnoDetail(button);
+    if (button.matches("[data-employee-view]")) showEmployeeDetail(button);
+    if (button.matches("[data-availability-edit]")) editAvailability(button);
+    if (button.matches("[data-preference-edit]")) editPreference(button);
+    if (button.matches("[data-requirement-edit]")) await editRequirement(button);
+    if (button.matches("[data-requirement-view]")) showRequirementDetail(button);
+    if (button.matches("[data-permission-view]")) await showPermissionDetail(button);
+    if (button.matches("[data-schedule-turn-toggle]")) toggleScheduleTurnDetail(button);
+    if (button.matches("[data-assignment-open]")) showAssignmentDetail(button);
+    if (button.matches("[data-conflict-open]")) showConflictDetail(button);
+    if (button.matches("[data-conflict-resolve]")) await resolveConflict(button);
+    if (button.matches("[data-conflict-assign]")) await assignConflictCandidate(button);
+    if (button.matches("[data-shift-view]")) showShiftDetail(button);
+    if (button.matches("[data-logout]")) await logout();
+    if (button.matches("[data-catalog-tab]")) switchCatalogTab(button.dataset.catalogTab);
+    if (button.matches("[data-employee-clear-filters]")) clearEmployeeFilters();
+  } catch (error) {
+    if (!error?.userMessage) showToast("No se pudo completar la acción.", "error");
+  }
 }, true);
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -912,7 +971,7 @@ document.addEventListener("click", async (event) => {
     setValue("[data-requirement-field='shift']", "");
     setValue("[data-requirement-field='minimum']", "1");
   }
-  await openModal(trigger.dataset.modalTarget);
+  await openModal(trigger.dataset.modalTarget, { trigger });
 });
 
 async function loadCatalogs() {
@@ -1176,7 +1235,7 @@ async function openUserResetModal(button) {
   if (saveButton) saveButton.dataset.id = button.dataset.id;
   setValue("[data-user-reset-field='password']", "");
   setText("[data-user-reset-label]", `Nueva contraseña para ${button.dataset.name || "usuario"}.`);
-  await openModal("modal-reset-password");
+  await openModal("modal-reset-password", { trigger: button });
 }
 
 async function resetUserPassword(button) {
@@ -1778,7 +1837,7 @@ async function showPermissionDetail(button) {
   setText("[data-permission-detail='status']", titleCase(permiso.estado || "PENDIENTE"));
   setText("[data-permission-detail='reason']", permiso.motivo || "Sin motivo registrado.");
   setText("[data-permission-detail='resolution']", permiso.observaciones || "Sin observación/resolución registrada.");
-  await openModal("modal-permiso-detalle");
+  await openModal("modal-permiso-detalle", { trigger: button });
 }
 
 async function changePermissionStatus(button) {
@@ -2707,7 +2766,7 @@ async function resolveConflict(button) {
   );
   setText("[data-conflict-resolve-detail='motivo']", button.dataset.motivo || "Requerimiento sin cubrir.");
   renderConflictCandidates(elegibles, bloqueados);
-  await openModal("modal-resolver-conflicto");
+  await openModal("modal-resolver-conflicto", { trigger: button });
 }
 
 function renderConflictCandidates(elegibles, bloqueados) {
@@ -3075,7 +3134,7 @@ async function editRequirement(button) {
   setValue("[data-requirement-field='cargo']", button.dataset.cargo);
   setValue("[data-requirement-field='shift']", button.dataset.shift);
   setValue("[data-requirement-field='minimum']", button.dataset.minimum);
-  await openModal("modal-requerimiento");
+  await openModal("modal-requerimiento", { trigger: button });
 }
 
 function showCargoDetail(button) {
@@ -3101,7 +3160,7 @@ function showAreaDetail(button) {
 
 async function editArea(button) {
   prepareAreaModal(button);
-  await openModal("modal-area");
+  await openModal("modal-area", { trigger: button });
 }
 
 function switchCatalogTab(tab) {
